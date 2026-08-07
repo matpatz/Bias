@@ -13,7 +13,7 @@ local function ReadJson(Path: string): any
 end
 
 local Configs = ReadJson("./src/Data/Config.json")
-local UserConfigs = ReadJson("./src/Data/UserConfigs.json")
+--local UserConfigs = ReadJson("./src/Data/UserConfigs.json")
 
 function Config:Get(Key: string): any
     local Current = Configs

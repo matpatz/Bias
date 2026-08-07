@@ -6,14 +6,8 @@
 bin/
 src/Temp/
 
-bot
-tools
-Programs
+Deobfuscator
 scratch
-
-src/Data/files/
-src/Data/Obfuscated.db
-src/Data/UserConfigs.json
 
 Changelog
 Changelogs

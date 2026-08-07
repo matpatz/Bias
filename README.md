@@ -83,31 +83,6 @@ Use these macros in your source code to control obfuscation behavior:
 | `VTX_OMIT_VM` | Omits VM processing only |
 | `VTX_INDEX_TO_NUM` | Converts named table keys to numeric indices |
 
-## Configuration
-
-Step toggles and developer settings are in `src/Data/Config.json`.
-
-## Obfuscation Pipeline
-
-Steps execute in order:
-
-1. **Watermark** -- adds a `--[[ Bias --]]` comment
-2. **Macros** -- expands `VTX_*` macros and eliminates dead code
-3. **Add Vararg** -- adds vararg support
-4. **Control Flow Flattening** -- state machine dispatch for `VTX_CFF`-marked functions
-5. **Arithmetic to Expression** -- replaces operators with bit32 equivalents
-6. **Anti-Tamper** -- injects integrity/tamper-check code
-7. **Pad Payload** -- inserts dummy statements as noise
-8. **Vmify** -- compiles AST into custom VM bytecode (the core step)
-9. **Encrypt Strings** -- encrypts string literals with per-build keys (skipped when Vmify is active, handled internally by the VM)
-10. **Numbers to Expressions** -- converts numeric literals to bit expressions
-11. **Bool to Expression** -- converts boolean literals to opaque expressions
-12. **Split Strings** -- splits string literals into concatenated fragments (disabled by default)
-13. **Constant Array** -- replaces global accesses with a lookup table
-14. **Add Proto** -- wraps code in an IIFE capturing globals as parameters
-15. **Proxify Locals** -- wraps locals in proxy tables
-16. **Compression** -- LZ77-style compression of the entire output (disabled by default, experimental)
-
 ## Example
 
 ### Input
@@ -136,42 +111,6 @@ Run the test suite (frktest):
 ```
 
 Each case in `Tests/cases/` is obfuscated, executed, and its output is compared against the expected results in `Tests/expected/`. `Tests/pipeline.luau` adds parser round-trip and config unit tests.
-
-## Project Structure
-
-```
-src/
-├── Cycle.luau              # Entry point (lune run src/Cycle)
-├── cli.luau                # CLI argument parsing & config overrides
-├── Main.luau               # Core obfuscation pipeline
-├── Input.luau              # Default test input
-├── Modules/                # Runtime modules
-│   ├── Ast/                # Luau parser + renderer
-│   ├── VmCompiler/         # VM bytecode compiler
-│   └── ...
-├── Steps/                  # Obfuscation transforms (each is a step)
-├── Data/                   # Config + runtime data (gitignored caches)
-└── Temp/                   # Generated output (gitignored)
-
-Tests/                      # Test suite (.\bin\lune.exe run Tests/_run.luau)
-tools/                      # Standalone tooling
-├── compile.luau            # Luau source → bytecode
-├── disassemble.luau        # Bytecode → readable disassembly
-├── bytecode-info.luau      # Bytecode metadata dump
-├── Deobfuscator/           # Deobfuscator tool
-└── EnvLogger/              # Env logger tooling
-
-Programs/                   # First-party + vendored programs
-├── bin/                    # Built .NET wrappers (gitignored; via build.ps1)
-├── voltex/                 # .NET wrapper around src/cli.luau
-├── envlogger/              # Env logger wrapper
-├── renamer/                # Renamer wrapper
-├── 25ms/                   # 25ms env logger wrapper
-├── disassembler/           # Luau disassembler module (main.lua)
-└── vendor/                 # Third-party tools (darklua, hercules, ironbrew-2, luna)
-
-bin/                        # Bundled binaries (lune.exe, luaia.exe; gitignored)
-```
 
 ## License
 
