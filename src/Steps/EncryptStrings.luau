@@ -1,0 +1,277 @@
+local ModuleHandler = require("../Modules/ModuleHandler")
+local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
+
+local EncryptStrings = StepHandler:AddStep("EncryptStrings")
+
+local Floor, Byte, Char, Repeat = math.floor, string.byte, string.char, string.rep
+
+local Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz{[|]~!#$%&*+,-./;>?@^_\`"
+do
+	local Characters = {}
+	for Index = 1, #Alphabet do
+		Characters[Index] = Alphabet:sub(Index, Index)
+	end
+	math.randomseed(os.clock())
+	for Position = #Characters, 2, -1 do
+		local SwapPosition = math.random(1, Position)
+		Characters[Position], Characters[SwapPosition] = Characters[SwapPosition], Characters[Position]
+	end
+	Alphabet = table.concat(Characters)
+end
+local ByteMap = {}
+for Index = 1, #Alphabet do
+    ByteMap[Index - 1] = Byte(Alphabet, Index)
+end
+
+local function Encode85(StringValue: string): (string, number)
+    local Pad = (4 - #StringValue % 4) % 4
+    local Padded = StringValue .. Repeat("\0", Pad)
+    local Result = {}
+    for Index = 1, #Padded, 4 do
+        local Byte1, Byte2, Byte3, Byte4 = Byte(Padded, Index, Index + 3)
+        local Number = Byte1 * 16777216 + Byte2 * 65536 + Byte3 * 256 + Byte4
+
+        Result[#Result + 1] = Char(
+            ByteMap[Floor(Number / 52200625) % 85],
+            ByteMap[Floor(Number / 614125) % 85],
+            ByteMap[Floor(Number / 7225) % 85],
+            ByteMap[Floor(Number / 85) % 85],
+            ByteMap[Number % 85]
+        )
+    end
+    return table.concat(Result), #StringValue
+end
+
+local function Mojibake(StringValue: string): string
+    local Characters = {}
+    for Index = 1, #StringValue do
+        Characters[#Characters + 1] = utf8.char(bit32.bxor(Byte(StringValue, Index), 128))
+    end
+    return table.concat(Characters)
+end
+
+local function XorEncode(StringValue: string, Key: number): string
+    local Characters = {}
+    for Index = 1, #StringValue do
+        Characters[#Characters + 1] = Char(bit32.bxor(Byte(StringValue, Index), Key))
+    end
+    return table.concat(Characters)
+end
+
+local DecoderSource = [=[
+local function XorDecode(EncodedString, Key)
+    local Result = {}
+    local Byte = string.byte
+    local Char = string.char
+    for Index = 1, #EncodedString do
+        Result[#Result + 1] = Char(bit32.bxor(Byte(EncodedString, Index), Key))
+    end
+    return table.concat(Result)
+end
+local function MojibakeDecode(EncodedString)
+    local Result = {}
+    local Byte = string.byte
+    local Char = string.char
+    for _, Codepoint in utf8.codes(EncodedString) do
+        Result[#Result + 1] = Char(bit32.bxor(Codepoint, 128))
+    end
+    return table.concat(Result)
+end
+local Base85Alphabet = "]=] .. Alphabet .. [=["
+local function Decode85(EncodedString, OriginalLength)
+    local AlphabetBuffer = buffer.fromstring(Base85Alphabet)
+    local LookupTable = table.create(256, 0)
+    for Index = 0, 84 do
+        LookupTable[buffer.readu8(AlphabetBuffer, Index)] = Index
+    end
+
+    local Result = {}
+    local Floor = math.floor
+    local Byte = string.byte
+    local Char = string.char
+    for Index = 1, #EncodedString, 5 do
+        local Byte1, Byte2, Byte3, Byte4, Byte5 = Byte(EncodedString, Index, Index + 4)
+        local Value = LookupTable[Byte1] * 52200625 +
+                      LookupTable[Byte2] * 614125 +
+                      LookupTable[Byte3] * 7225 +
+                      LookupTable[Byte4] * 85 +
+                      LookupTable[Byte5]
+
+        Result[#Result + 1] = Char(
+            Floor(Value / 16777216) % 256,
+            Floor(Value / 65536) % 256,
+            Floor(Value / 256) % 256,
+            Value % 256
+        )
+    end
+
+    local DecodedString = table.concat(Result)
+    return OriginalLength and string.sub(DecodedString, 1, OriginalLength) or DecodedString
+end
+]=]
+
+local function IsNode(Value: any): boolean
+    return type(Value) == "table" and type(Value.type) == "string"
+end
+
+local function WalkChildren(Node: table, Visit: (table, table, any) -> (), Parent: table?, Key: any)
+    for Index = 1, #Node do
+        local Child = Node[Index]
+        if IsNode(Child) then
+            Visit(Child, Node, Index)
+            WalkChildren(Child, Visit, Node, Index)
+        elseif type(Child) == "table" then
+            WalkChildren(Child, Visit, Node, Index)
+        end
+    end
+    for Field, Value in next, Node do
+        if type(Field) == "string" then
+            if IsNode(Value) then
+                Visit(Value, Node, Field)
+                WalkChildren(Value, Visit, Node, Field)
+            elseif type(Value) == "table" then
+                WalkChildren(Value, Visit, Node, Field)
+            end
+        end
+    end
+end
+
+local function MakeDecodeCall(Encoded: string, Length: number): table
+    local Key = math.random(1, 255)
+    local Mojibaked = Mojibake(XorEncode(Encoded, Key))
+    return {
+        type = "CallExpression",
+        base = { type = "Identifier", name = "Decode85", isLocal = true },
+        arguments = {
+            {
+                type = "CallExpression",
+                base = { type = "Identifier", name = "XorDecode", isLocal = true },
+                arguments = {
+                    {
+                        type = "CallExpression",
+                        base = { type = "Identifier", name = "MojibakeDecode", isLocal = true },
+                        arguments = {
+                            { type = "StringLiteral", value = Mojibaked, raw = '"' .. Mojibaked .. '"' },
+                        },
+                    },
+                    { type = "NumericLiteral", value = Key, raw = tostring(Key) },
+                },
+            },
+            { type = "NumericLiteral", value = Length, raw = tostring(Length) },
+        },
+    }
+end
+
+EncryptStrings.Collected = {}
+EncryptStrings.Seen = {}
+
+function EncryptStrings:RegisterString(StringValue: string): number
+    local Id = self.Seen[StringValue]
+    if not Id then
+        Id = #self.Collected + 1
+        self.Collected[Id] = StringValue
+        self.Seen[StringValue] = Id
+    end
+    return Id
+end
+
+function EncryptStrings:apply(ast: table, pipeline: table): table
+    if pipeline.Config.Steps.Vmify and pipeline.Config.Steps.Vmify.Enabled then
+        return ast
+    end
+
+    local function Encrypt(Node)
+        local Id = self:RegisterString(Node.value)
+        for Key in next, Node do
+            Node[Key] = nil
+        end
+        Node.type = "IndexExpression"
+        Node.base = { type = "Identifier", name = "Strings", isLocal = true }
+        Node.index = { type = "NumericLiteral", value = Id, raw = tostring(Id) }
+        Node.indexer = "["
+    end
+
+    WalkChildren(ast, function(Node, Parent, Key)
+        if Node.type ~= "StringLiteral" then
+            return
+        end
+
+        if Parent.type == "StringCallExpression" and Key == "argument" then
+            Parent.type = "CallExpression"
+            Parent.arguments = { Node }
+            Parent.argument = nil
+        end
+
+        if Parent.type == "MemberCallExpression" and Key == "argument" then
+            Parent.type = "CallExpression"
+            Parent.arguments = { Node }
+            Parent.argument = nil
+        end
+
+            Encrypt(Node)
+        end)
+
+    if #self.Collected == 0 then
+        return ast
+    end
+
+	if not EncryptStrings.CachedDecoderAst then
+		EncryptStrings.CachedDecoderAst = Parser:Parse(DecoderSource)
+	end
+	local DecoderAst = EncryptStrings.CachedDecoderAst
+
+	for _, Global in next, DecoderAst.globals do
+        local Found = false
+        for _, Existing in next, ast.globals do
+            if Existing.name == Global.name then
+                Found = true
+                break
+            end
+        end
+        if not Found then
+            table.insert(ast.globals, Global)
+        end
+    end
+
+    local DecoderCount = #DecoderAst.body
+    for Index = #DecoderAst.body, 1, -1 do
+        table.insert(ast.body, 1, DecoderAst.body[Index])
+    end
+
+    local Entries = {}
+    for _, StringValue in next, self.Collected do
+        local Encoded, Length = Encode85(StringValue)
+        Entries[#Entries + 1] = {
+            type = "TableValue",
+            value = MakeDecodeCall(Encoded, Length),
+        }
+    end
+
+    local StringsDeclaration = {
+        type = "LocalStatement",
+        variables = { { type = "Identifier", name = "Strings", isLocal = true } },
+        init = {
+            {
+                type = "TableConstructorExpression",
+                fields = Entries,
+            },
+        },
+    }
+
+    table.insert(ast.body, DecoderCount + 1, StringsDeclaration)
+
+    table.insert(pipeline.Tables, "Decode85")
+    table.insert(pipeline.Tables, "XorDecode")
+    table.insert(pipeline.Tables, "MojibakeDecode")
+    table.insert(pipeline.Tables, "Strings")
+
+    return ast
+end
+
+EncryptStrings.Encode85 = Encode85
+EncryptStrings.Mojibake = Mojibake
+EncryptStrings.XorEncode = XorEncode
+EncryptStrings.DecoderSource = DecoderSource
+EncryptStrings.Alphabet = Alphabet
+
+return EncryptStrings

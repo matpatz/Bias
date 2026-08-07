@@ -1,0 +1,12 @@
+1
+true
+dead code elim works
+omit works
+vm works
+cff works
+omit cff works
+no virt works
+encstr works
+encstr works
+12345
+compress works
