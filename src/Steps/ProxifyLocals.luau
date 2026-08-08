@@ -80,8 +80,23 @@ local function WalkLHSBase(Node: table)
 	end
 end
 
+-- VM runtime function names that should not be proxified (their internal
+-- locals are already tightly coupled to the generated VM dispatch).
+local VmRuntimeFunctions = {
+	Decode85 = true, DecodeStrings = true, XorDecode = true, MojibakeDecode = true,
+	Call = true, Pack = true, Run = true,
+}
+
+local function ShouldSkipBody(Name: string?): boolean
+	return Name ~= nil and VmRuntimeFunctions[Name] == true
+end
+
 WalkProxify = function(Node: table)
 	if type(Node) ~= "table" then
+		return
+	end
+
+	if Node.__vmRuntime then
 		return
 	end
 
@@ -92,8 +107,10 @@ WalkProxify = function(Node: table)
 				DeclareLocal(Param.name, false)
 			end
 		end
-		for _, Statement in next, Node.body or {} do
-			WalkProxify(Statement)
+		if not ShouldSkipBody(Node.identifier and Node.identifier.name) then
+			for _, Statement in next, Node.body or {} do
+				WalkProxify(Statement)
+			end
 		end
 		PopScope()
 		return
@@ -249,7 +266,13 @@ WalkProxify = function(Node: table)
 	end
 end
 
-function ProxifyLocals:apply(ast: table): table
+function ProxifyLocals:apply(ast: table, pipeline: table): table
+	-- After Vmify the entire AST body is VM runtime code (the VM compiler
+	-- already obfuscates its own locals).  Wrapping them again in {v=…}
+	-- only adds bloat.
+	if pipeline and pipeline.__vmRuntimeApplied then
+		return ast
+	end
 	PushScope()
 	WalkProxify(ast)
 	PopScope()

@@ -146,7 +146,7 @@ local function SerializeProtocol(CompilerInstance: table, ProtocolNode: table): 
 		SerializeSubprotos(ProtocolNode.Subprotos),
 		ProtocolNode.NumParams,
 		ProtocolNode.IsVararg and "true" or "false",
-		ProtocolNode.Scope.NextSlot - 1
+		(ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot) - 1
 	)
 end
 
@@ -269,6 +269,28 @@ local OpcodeTemplates = {
             end
         ]=]
     },
+    FORITER = {
+        [=[
+            local IterValue = Registers[InstructionBuffer[2]]
+            if type(IterValue) == "table" then
+                local IterMeta = getmetatable(IterValue)
+                if IterMeta and IterMeta.__iter then
+                    IterValue = IterMeta.__iter(IterValue)
+                end
+            end
+            Registers[InstructionBuffer[2]] = IterValue
+        ]=],
+        [=[
+            local IterRegister = InstructionBuffer[2]
+            local IterCandidate = Registers[IterRegister]
+            if typeof(IterCandidate) == "table" then
+                local IterHandler = getmetatable(IterCandidate)
+                if IterHandler and IterHandler.__iter then
+                    Registers[IterRegister] = IterHandler.__iter(IterCandidate)
+                end
+            end
+        ]=],
+    },
     RETURN = {
         [=[
 
@@ -297,17 +319,17 @@ local OpcodeTemplates = {
     CJTRUE = { "if Registers[InstructionBuffer[2]] ~= nil and Registers[InstructionBuffer[2]] ~= false then InstructionPointer = InstructionBuffer[3] end", "local ConditionalValue = Registers[InstructionBuffer[2]]; if ConditionalValue ~= nil and ConditionalValue ~= false then InstructionPointer = InstructionBuffer[3] end", "local ConditionalValue = Registers[InstructionBuffer[2]]; if ConditionalValue ~= nil and ConditionalValue ~= false then local ConditionalTarget = InstructionBuffer[3]; InstructionPointer = ConditionalTarget end" },
     CJFALSE = { "if Registers[InstructionBuffer[2]] == nil or Registers[InstructionBuffer[2]] == false then InstructionPointer = InstructionBuffer[3] end", "local ConditionalValue = Registers[InstructionBuffer[2]]; if not ConditionalValue or ConditionalValue == nil then InstructionPointer = InstructionBuffer[3] end", "local ConditionalValue = Registers[InstructionBuffer[2]]; if ConditionalValue == nil or ConditionalValue == false then local ConditionalTarget = InstructionBuffer[3]; InstructionPointer = ConditionalTarget end" },
     ADD = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] + Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand + RightOperand", "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[2]] + Registers[InstructionBuffer[4]]", "local _LeftAddend = Registers[InstructionBuffer[3]]; local _RightAddend = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftAddend + _RightAddend" },
-    SUB = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand - RightOperand", "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] + (-Registers[InstructionBuffer[4]])", "local _LeftSubtrahend = Registers[InstructionBuffer[3]]; local _RightSubtrahend = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftSubtrahend - _RightSubtrahend" },
+    SUB = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand - RightOperand", "local _LeftSubtrahend = Registers[InstructionBuffer[3]]; local _RightSubtrahend = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftSubtrahend - _RightSubtrahend", "local SubLeftOperand = Registers[InstructionBuffer[3]]; local SubRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = SubLeftOperand - SubRightOperand" },
     MUL = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand * RightOperand", "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[2]] * Registers[InstructionBuffer[4]]", "local _LeftMultiplicand = Registers[InstructionBuffer[3]]; local _RightMultiplicand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftMultiplicand * _RightMultiplicand" },
-    DIV = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand / RightOperand", "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * (1 / Registers[InstructionBuffer[4]])", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftDividend / _RightDivisor" },
+    DIV = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand / RightOperand", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftDividend / _RightDivisor", "local DivLeftOperand = Registers[InstructionBuffer[3]]; local DivRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DivLeftOperand / DivRightOperand" },
     MOD = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] % Registers[InstructionBuffer[4]]", "local DividendValue = Registers[InstructionBuffer[3]]; local DivisorValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DividendValue % DivisorValue", "local ModuloOperand = Registers[InstructionBuffer[3]]; local ModuloDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = ModuloOperand % ModuloDivisor" },
     POW = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ^ Registers[InstructionBuffer[4]]", "local BaseValue = Registers[InstructionBuffer[3]]; local ExponentValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = BaseValue ^ ExponentValue", "local _BaseOperand = Registers[InstructionBuffer[3]]; local _ExponentOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _BaseOperand ^ _ExponentOperand" },
     CONCAT = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]", "local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString", "local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]" },
-    EQ = { "Registers[InstructionBuffer[2]] = rawequal(Registers[InstructionBuffer[3]], Registers[InstructionBuffer[4]])", "local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = rawequal(LeftComp, RightComp)", "local _EqualityLeft = Registers[InstructionBuffer[3]]; local _EqualityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = rawequal(_EqualityLeft, _EqualityRight)" },
-    NE = { "Registers[InstructionBuffer[2]] = not rawequal(Registers[InstructionBuffer[3]], Registers[InstructionBuffer[4]])", "local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = not rawequal(LeftComp, RightComp)", "local _InequalityLeft = Registers[InstructionBuffer[3]]; local _InequalityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = not rawequal(_InequalityLeft, _InequalityRight)" },
+    EQ = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] == Registers[InstructionBuffer[4]]", "local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftComp == RightComp", "local _EqualityLeft = Registers[InstructionBuffer[3]]; local _EqualityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _EqualityLeft == _EqualityRight" },
+    NE = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ~= Registers[InstructionBuffer[4]]", "local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftComp ~= RightComp", "local _InequalityLeft = Registers[InstructionBuffer[3]]; local _InequalityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _InequalityLeft ~= _InequalityRight" },
     LT = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] < Registers[InstructionBuffer[4]]", "local LeftBound = Registers[InstructionBuffer[3]]; local RightBound = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftBound < RightBound", "local _LessThanLeft = Registers[InstructionBuffer[3]]; local _LessThanRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LessThanLeft < _LessThanRight" },
     LE = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] <= Registers[InstructionBuffer[4]]", "local LeftBound = Registers[InstructionBuffer[3]]; local RightBound = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftBound <= RightBound", "local _LessEqualLeft = Registers[InstructionBuffer[3]]; local _LessEqualRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LessEqualLeft <= _LessEqualRight" },
-    UNM = { "Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]", "Registers[InstructionBuffer[2]] = 0 - Registers[InstructionBuffer[3]]", "local SourceValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -SourceValue", "Registers[InstructionBuffer[2]] = 0 - Registers[InstructionBuffer[3]]" },
+    UNM = { "Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]", "local SourceValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -SourceValue", "Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]", "local NegSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -NegSource" },
     BNOT = { "Registers[InstructionBuffer[2]] = bit32.bnot(Registers[InstructionBuffer[3]])", "local SourceBits = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(SourceBits)", "local _BitNotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(_BitNotSource)" },
     NOT = { "Registers[InstructionBuffer[2]] = not Registers[InstructionBuffer[3]]", "if Registers[InstructionBuffer[3]] then Registers[InstructionBuffer[2]] = false else Registers[InstructionBuffer[2]] = true end", "Registers[InstructionBuffer[2]] = not Registers[InstructionBuffer[3]] == true", "local _NotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = not _NotSource" },
     LEN = { "Registers[InstructionBuffer[2]] = #Registers[InstructionBuffer[3]]", "local LengthValue = #Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LengthValue", "local LengthSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = #LengthSource" },
@@ -363,17 +385,17 @@ local OpcodeTemplates = {
     LOAD_TMP = { "TmpAccumulator = Registers[InstructionBuffer[3]]", "local SourceValue = Registers[InstructionBuffer[3]]; TmpAccumulator = SourceValue" },
     STORE_TMP = { "Registers[InstructionBuffer[2]] = TmpAccumulator", "local ResultValue = TmpAccumulator; Registers[InstructionBuffer[2]] = ResultValue" },
     IMPL_ADD = { "TmpAccumulator = TmpAccumulator + Registers[InstructionBuffer[4]]", "local LeftSide = TmpAccumulator; local RightSide = Registers[InstructionBuffer[4]]; TmpAccumulator = LeftSide + RightSide", "TmpAccumulator = TmpAccumulator + Registers[InstructionBuffer[4]]", "local _ImplAddRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator + _ImplAddRight" },
-    IMPL_SUB = { "TmpAccumulator = TmpAccumulator - Registers[InstructionBuffer[4]]", "local LeftSide = TmpAccumulator; local RightSide = Registers[InstructionBuffer[4]]; TmpAccumulator = LeftSide - RightSide", "TmpAccumulator = TmpAccumulator + (-Registers[InstructionBuffer[4]])", "local _ImplSubRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator - _ImplSubRight" },
+    IMPL_SUB = { "TmpAccumulator = TmpAccumulator - Registers[InstructionBuffer[4]]", "local LeftSide = TmpAccumulator; local RightSide = Registers[InstructionBuffer[4]]; TmpAccumulator = LeftSide - RightSide", "local _ImplSubRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator - _ImplSubRight" },
     IMPL_MUL = { "TmpAccumulator = TmpAccumulator * Registers[InstructionBuffer[4]]", "local LeftSide = TmpAccumulator; local RightSide = Registers[InstructionBuffer[4]]; TmpAccumulator = LeftSide * RightSide", "local _ImplMulRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator * _ImplMulRight" },
     IMPL_DIV = { "TmpAccumulator = TmpAccumulator / Registers[InstructionBuffer[4]]", "local DividendValue = TmpAccumulator; local DivisorValue = Registers[InstructionBuffer[4]]; TmpAccumulator = DividendValue / DivisorValue", "local DivideRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator / DivideRight" },
     IMPL_MOD = { "TmpAccumulator = TmpAccumulator % Registers[InstructionBuffer[4]]", "local _ImplModRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator % _ImplModRight" },
     IMPL_POW = { "TmpAccumulator = TmpAccumulator ^ Registers[InstructionBuffer[4]]", "local _ImplPowRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator ^ _ImplPowRight" },
     IMPL_CONCAT = { "TmpAccumulator = TmpAccumulator .. Registers[InstructionBuffer[4]]", "local _ImplConcatRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator .. _ImplConcatRight" },
-    IMPL_EQ = { "TmpAccumulator = rawequal(TmpAccumulator, Registers[InstructionBuffer[4]])", "local EqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = rawequal(TmpAccumulator, EqualRight)" },
-    IMPL_NE = { "TmpAccumulator = not rawequal(TmpAccumulator, Registers[InstructionBuffer[4]])", "local NotEqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = not rawequal(TmpAccumulator, NotEqualRight)" },
+    IMPL_EQ = { "TmpAccumulator = TmpAccumulator == Registers[InstructionBuffer[4]]", "local EqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator == EqualRight" },
+    IMPL_NE = { "TmpAccumulator = TmpAccumulator ~= Registers[InstructionBuffer[4]]", "local NotEqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator ~= NotEqualRight" },
     IMPL_LT = { "TmpAccumulator = TmpAccumulator < Registers[InstructionBuffer[4]]", "local _ImplLessThanRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator < _ImplLessThanRight" },
     IMPL_LE = { "TmpAccumulator = TmpAccumulator <= Registers[InstructionBuffer[4]]", "local LessEqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator <= LessEqualRight" },
-    IMPL_UNM = { "TmpAccumulator = -TmpAccumulator", "TmpAccumulator = 0 - TmpAccumulator", "local _ImplUnaryMinusValue = TmpAccumulator; TmpAccumulator = -_ImplUnaryMinusValue" },
+    IMPL_UNM = { "TmpAccumulator = -TmpAccumulator", "local _ImplUnaryMinusValue = TmpAccumulator; TmpAccumulator = -_ImplUnaryMinusValue" },
     IMPL_NOT = { "TmpAccumulator = not TmpAccumulator", "if TmpAccumulator then TmpAccumulator = false else TmpAccumulator = true end", "local _ImplNotValue = TmpAccumulator; TmpAccumulator = not _ImplNotValue" },
     IMPL_BNOT = { "TmpAccumulator = bit32.bnot(TmpAccumulator)", "local BitNotValue = TmpAccumulator; TmpAccumulator = bit32.bnot(BitNotValue)" },
     IMPL_LEN = { "TmpAccumulator = #TmpAccumulator", "local _ImplLengthValue = TmpAccumulator; TmpAccumulator = #_ImplLengthValue" },
@@ -426,12 +448,12 @@ local OpcodeTemplates = {
         "MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] .. MicroStack[MicroStackTop + 1]",
     },
     MOS_EQ = {
-        "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = rawequal(MicroStack[MicroStackTop], MosR)",
-        "MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = rawequal(MicroStack[MicroStackTop], MicroStack[MicroStackTop + 1])",
+        "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] == MosR",
+        "MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] == MicroStack[MicroStackTop + 1]",
     },
     MOS_NE = {
-        "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = not rawequal(MicroStack[MicroStackTop], MosR)",
-        "MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = not rawequal(MicroStack[MicroStackTop], MicroStack[MicroStackTop + 1])",
+        "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] ~= MosR",
+        "MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] ~= MicroStack[MicroStackTop + 1]",
     },
     MOS_LT = {
         "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] < MosR",
@@ -479,7 +501,7 @@ local OpcodeGroups = {
 	{ opcodes = { "GETTABLE", "SETTABLE", "GETFIELD", "SETFIELD", "NEWTABLE", "GETGLOBAL", "SETGLOBAL" } },
 	{ opcodes = { "MOVE", "GETUPVAL", "SETUPVAL" } },
 	{ opcodes = { "JUMP", "CJTRUE", "CJFALSE" } },
-	{ opcodes = { "CALL", "RETURN", "CLOSURE", "SELF", "VARARG", "CRASH" } },
+	{ opcodes = { "CALL", "RETURN", "CLOSURE", "SELF", "VARARG", "CRASH", "FORITER" } },
 	{ opcodes = { "LOAD_TMP", "STORE_TMP", "IMPL_ADD", "IMPL_SUB", "IMPL_MUL", "IMPL_DIV", "IMPL_MOD", "IMPL_POW", "IMPL_CONCAT", "IMPL_EQ", "IMPL_NE", "IMPL_LT", "IMPL_LE", "IMPL_UNM", "IMPL_NOT", "IMPL_BNOT", "IMPL_LEN" } },
 	{ opcodes = { "FUSE_ADD_CONST", "FUSE_SUB_CONST", "FUSE_MUL_CONST", "FUSE_DIV_CONST", "FUSE_NOT_CONST", "FUSE_UNM_CONST" } },
 	{ opcodes = { "MOS_LOAD", "MOS_LOAD_NUM", "MOS_STORE", "MOS_ADD", "MOS_SUB", "MOS_MUL", "MOS_DIV", "MOS_MOD", "MOS_POW", "MOS_CAT", "MOS_EQ", "MOS_NE", "MOS_LT", "MOS_LE", "MOS_UNM", "MOS_NOT", "MOS_BNOT", "MOS_LEN" } },

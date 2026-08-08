@@ -2,7 +2,7 @@ local ModuleHandler = require("../ModuleHandler")
 local Opcodes = ModuleHandler:AddModule("Opcodes")
 
 -- Opcode set. Every instruction is 4 ints: {op, A, B, C}.
--- Opernd semantics (matched by runtime below):
+-- Operand semantics (matched by runtime below):
 --   MOVE A B:         R[A] = R[B]
 --   LOADNUM A K:      R[A] = Numbers[K]
 --   LOADSTR A K:      R[A] = Strings[K]
@@ -17,6 +17,7 @@ local Opcodes = ModuleHandler:AddModule("Opcodes")
 --   GETFIELD A B K:   R[A] = R[B][Strings[K]]
 --   SETFIELD A B K:   R[A][Strings[K]] = R[B]   (B=value register, K=const idx in C)
 --   NEWTABLE A:       R[A] = {}
+--   FORITER A:        if type(R[A])=="table" and mt.__iter then R[A]=mt.__iter(R[A])
 --   CALL A N R_:      callee=R[A]; args=R[A+1..A+N] (N<0 => expand all from A+1 while not nil);
 --                     results into R[A..] (C<0 => multi fill; C>0 => C results)
 --   RETURN A C:       return R[A..A+C-1] (C<0 => multi: from A while not nil)
@@ -33,6 +34,7 @@ Opcodes.Standard = {
 	"GETGLOBAL", "SETGLOBAL", "GETUPVAL", "SETUPVAL",
 	"GETTABLE", "SETTABLE", "GETFIELD", "SETFIELD",
 	"NEWTABLE", "LISTFILL", "CALL", "RETURN", "JUMP", "CJTRUE", "CJFALSE",
+	"FORITER",
 	"ADD", "SUB", "MUL", "DIV", "MOD", "POW", "CONCAT",
 	"EQ", "NE", "LT", "LE",
 	"UNM", "BNOT", "NOT", "LEN",

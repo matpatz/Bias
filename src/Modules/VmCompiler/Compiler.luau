@@ -269,6 +269,11 @@ end
 
 function Compiler:CompileTable(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
 	Protocol:Emit(Opcodes.NEWTABLE, Destination)
+	-- Ensure working registers are allocated above Destination (Destination may
+	-- equal NextSlot when the table is a call argument allocated via Allocate)
+	if ScopeData.NextSlot <= Destination then
+		ScopeData.NextSlot = Destination + 1
+	end
 	local ArrayKey = ScopeData:Allocate(1)
 	Protocol:Emit(Opcodes.LOADNUM, ArrayKey, Protocol:AddNumber(1))
 	local OneRegister = ScopeData:Allocate(1)
@@ -305,7 +310,12 @@ function Compiler:CompileCall(Protocol: table, ScopeData: table, ExpressionNode:
 	local IsSelf = (ExpressionNode.base.type == "MemberExpression" and ExpressionNode.base.indexer == ":")
 	local Arguments = ExpressionNode.arguments or {}
 	local ArgumentCount = #Arguments + (IsSelf and 1 or 0)
-	-- reserve arg region (base+1 .. base+nargs) so nested temps cannot overwrite it
+	-- reserve arg region (base+1 .. base+nargs) so nested temps cannot overwrite it.
+	-- Ensure the reserved range starts after the function register (BaseVal may equal
+	-- NextSlot when called from CallStatement, which would overlap).
+	if ScopeData.NextSlot < BaseVal + 1 then
+		ScopeData.NextSlot = BaseVal + 1
+	end
 	ScopeData:Allocate(ArgumentCount)
 
 	if IsSelf then
@@ -355,7 +365,7 @@ function Compiler:CompileStatement(Protocol: table, ScopeData: table, Expression
 	if NodeType == "LocalStatement" then self:CompileLocal(Protocol, ScopeData, ExpressionNode)
 	elseif NodeType == "AssignmentStatement" then self:CompileAssignment(Protocol, ScopeData, ExpressionNode)
 	elseif NodeType == "CallStatement" then
-		local BaseVal = ScopeData:Allocate(1); ScopeData.NextSlot = ScopeData.NextSlot - 1
+		local BaseVal = ScopeData:Allocate(1)
 		self:CompileCall(Protocol, ScopeData, NormalizeCall(ExpressionNode.expression), BaseVal, 0)
 	elseif NodeType == "ReturnStatement" then self:CompileReturn(Protocol, ScopeData, ExpressionNode)
 	elseif NodeType == "IfStatement" then self:CompileIf(Protocol, ScopeData, ExpressionNode)
@@ -490,7 +500,11 @@ function Compiler:CompileReturn(Protocol: table, ScopeData: table, ExpressionNod
 		end
 	end
 	Protocol:Emit(Opcodes.RETURN, BaseVal, IsMultiExpression(Arguments[Amount]) and -1 or Amount, 0)
-	-- return is terminal; reset slot cursor to free temps
+	-- return is terminal; update max slot before freeing temps so NumLocals
+	-- accounts for all registers used during return-value compilation.
+	if ScopeData.NextSlot > (Protocol.MaxSlot or 0) then
+		Protocol.MaxSlot = ScopeData.NextSlot
+	end
 	ScopeData.NextSlot = BaseVal
 end
 
@@ -588,6 +602,7 @@ function Compiler:CompileForGeneric(Protocol: table, ScopeData: table, Expressio
 			self:CompileExpression(Protocol, ScopeData, IteratorNode, BaseVal + (Index - 1))
 		end
 	end
+	Protocol:Emit(Opcodes.FORITER, BaseVal)
 	local ControlSlots = {}
 	for _, Value in next, ExpressionNode.variables do
 		TableLib.insert(ControlSlots, ScopeData:Declare(Value.name))

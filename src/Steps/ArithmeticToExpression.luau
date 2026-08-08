@@ -82,6 +82,29 @@ local function IsNumericLiteral(Node: table): boolean
 	return IsNode(Node) and Node.type == "NumericLiteral"
 end
 
+local NumericSafeOps = {
+	["+"] = true, ["-"] = true, ["*"] = true, ["/"] = true, ["%"] = true, ["^"] = true,
+	["<<"] = true, [">>"] = true, ["&"] = true, ["|"] = true, ["~"] = true,
+}
+
+-- True when the subexpression can only ever evaluate to a number, so algebraic
+-- rewrites (which dispatch different operators / metamethods) stay correct.
+local function IsSafeNumeric(Node: any): boolean
+	if not IsNode(Node) then
+		return false
+	end
+	if Node.type == "NumericLiteral" then
+		return true
+	elseif Node.type == "UnaryExpression" and Node.operator == "-" then
+		return IsSafeNumeric(Node.argument)
+	elseif Node.type == "UnaryExpression" and Node.operator == "not" then
+		return false
+	elseif Node.type == "BinaryExpression" and NumericSafeOps[Node.operator] then
+		return IsSafeNumeric(Node.left) and IsSafeNumeric(Node.right)
+	end
+	return false
+end
+
 local function TransformEquality(Left: table, Right: table): table
 	if IsNumericLiteral(Left) and IsNumericLiteral(Right) and Random(1, 2) == 1 then
 		return BinOp("==", Bit32Call("bxor", CloneNode(Left), CloneNode(Right)), NumNode(0))
@@ -129,9 +152,13 @@ local function WalkTransform(Node: table)
 		local Operator = Node.operator
 		local Replacement
 		if Operator == "+" then
-			Replacement = TransformAddition(Node.left, Node.right)
+			if IsSafeNumeric(Node.left) and IsSafeNumeric(Node.right) then
+				Replacement = TransformAddition(Node.left, Node.right)
+			end
 		elseif Operator == "-" then
-			Replacement = TransformSubtraction(Node.left, Node.right)
+			if IsSafeNumeric(Node.left) and IsSafeNumeric(Node.right) then
+				Replacement = TransformSubtraction(Node.left, Node.right)
+			end
 		elseif Operator == "==" then
 			Replacement = TransformEquality(Node.left, Node.right)
 		elseif Operator == "~=" then
@@ -144,6 +171,9 @@ local function WalkTransform(Node: table)
 		end
 	elseif Node.type == "UnaryExpression" and Node.operator == "-" then
 		if Random(1, 4) ~= 1 then
+			return
+		end
+		if not IsSafeNumeric(Node.argument) then
 			return
 		end
 

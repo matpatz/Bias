@@ -99,6 +99,10 @@ function Vmify:apply(ast: table, Pipeline: table): table
 
 	local NewAst = Parser:Parse(OutputSource)
 
+	-- Signal that the VM runtime has replaced the AST body so ProxifyLocals
+	-- can skip it (its locals are already obfuscated by the VM compiler).
+	Pipeline.__vmRuntimeApplied = true
+
 	ast.body = NewAst.body
 	ast.globals = NewAst.globals
 
