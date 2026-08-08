@@ -431,31 +431,41 @@ function Parser:ToSource(Ast: table, Minify: boolean?): string
 	Timing:Start("Minifer", true)
 	local source
 	if Minify then
-		local Lula = require("../../libs/luaia")
-		local Header = Renderer.renderHeader(Ast)
-		local Body = Renderer.renderBody(Ast)
-		local Minified, MinifyErrors = Lula.Minify(Body, {
-			Rules = {
-				-- `--no-bools --no-dce` per the luaia CLI; RenameTableKeys is left
-				-- off because luaia's table-key renaming corrupts the VM runtime's
-				-- generated protocol tables (Protos), making Protos[0] nil.
-				LocalizeBooleans = false,
-				DeadCodeElimination = false,
-				RenameTableKeys = false,
-			},
-		})
-		if Minified then
-			source = Header .. Minified
-		else
-			-- luaia failed to parse; fall back to the in-repo minifier.
-			source = Renderer.renderMinified(Ast)
-		end
+		source = Parser:MinifyWithLuaia(Ast) or Renderer.renderMinified(Ast)
 	else
 		source = Renderer.renderPretty(Ast)
 	end
 	Timing:Stop("Minifer")
 
 	return source
+end
+
+-- Shells out to the rokit-managed `luaia` CLI to minify the final output.
+-- No vendored copy required — updates just need `rokit install`. Falls back to
+-- the in-repo minifier if luaia can't run. `--table-keys` is not used because
+-- luaia's table-key renaming corrupts the VM's `Protos` protocol tables.
+function Parser:MinifyWithLuaia(Ast: table): string?
+	local Process = require("@lune/process")
+	local Fs = require("@lune/fs")
+	local Home = Process.env.USERPROFILE or Process.env.HOME or ""
+	local LuaiaPath = Home .. "/.rokit/bin/" .. (Process.os == "windows" and "luaia.exe" or "luaia")
+	if not Fs.isFile(LuaiaPath) then
+		return nil
+	end
+
+	local Header = Renderer.renderHeader(Ast)
+	local Body = Renderer.renderBody(Ast)
+
+	local TempFile = Process.cwd .. "/LuaiaInput.luau"
+	Fs.writeFile(TempFile, Body)
+
+	local Result = Process.exec(LuaiaPath, { TempFile, "--no-bools", "--no-dce", "--table-keys" })
+	Fs.removeFile(TempFile)
+
+	if Result and Result.ok then
+		return Header .. Result.stdout
+	end
+	return nil
 end
 
 return Parser
