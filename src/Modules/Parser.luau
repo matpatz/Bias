@@ -431,7 +431,25 @@ function Parser:ToSource(Ast: table, Minify: boolean?): string
 	Timing:Start("Minifer", true)
 	local source
 	if Minify then
-		source = Renderer.renderMinified(Ast)
+		local Lula = require("../../libs/luaia")
+		local Header = Renderer.renderHeader(Ast)
+		local Body = Renderer.renderBody(Ast)
+		local Minified, MinifyErrors = Lula.Minify(Body, {
+			Rules = {
+				-- `--no-bools --no-dce` per the luaia CLI; RenameTableKeys is left
+				-- off because luaia's table-key renaming corrupts the VM runtime's
+				-- generated protocol tables (Protos), making Protos[0] nil.
+				LocalizeBooleans = false,
+				DeadCodeElimination = false,
+				RenameTableKeys = false,
+			},
+		})
+		if Minified then
+			source = Header .. Minified
+		else
+			-- luaia failed to parse; fall back to the in-repo minifier.
+			source = Renderer.renderMinified(Ast)
+		end
 	else
 		source = Renderer.renderPretty(Ast)
 	end

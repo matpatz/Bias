@@ -797,4 +797,16 @@ function Renderer.renderPretty(ast)
 	return body
 end
 
+-- Header only (watermark + hotcomments), with a trailing newline, or "" when empty.
+function Renderer.renderHeader(ast)
+	local Header = buildHeader(ast)
+	if #Header == 0 then return "" end
+	return table.concat(Header, "\n") .. "\n"
+end
+
+-- Body only (no header), used as the input for external minifiers that strip comments.
+function Renderer.renderBody(ast)
+	return fmtBody(arr(ast.body), 0)
+end
+
 return Renderer
