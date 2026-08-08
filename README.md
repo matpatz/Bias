@@ -66,50 +66,9 @@ Run `build.ps1` to embed the config, bundle the obfuscator with darklua, cross-c
 
 Artifacts land in `build/release/`. Tagging a commit `v*` on GitHub triggers the release workflow (`.github/workflows/release.yml`) which reproduces this build and publishes the zips as a GitHub release.
 
-## Obfuscation Techniques
-
-| Technique | Description |
-|---|---|
-| VM Virtualization | Compiles code to a custom register-based VM with randomized opcodes |
-| Control Flow Flattening | Converts conditionals into state machine dispatch |
-| String Encryption | Encrypts string literals with per-build keys |
-| Arithmetic Transformation | Replaces operators with equivalent bit32 expressions |
-| Number Obfuscation | Converts numeric literals to opaque bit expressions |
-| Boolean Obfuscation | Replaces booleans with arithmetic expressions |
-| Constant Array | Replaces global member accesses with a lookup table |
-| Proxy Locals | Wraps local values in proxy tables |
-| Anti-Tamper | Injects integrity checks |
-| Macro System | Compile-time macros for controlling virtualization and encryption |
-| String Splitting | Splits string literals into concatenated fragments |
-| Compression | LZ77-style compression of the entire output |
-
 ## Macros
 
-Use these macros in your source code to control obfuscation behavior:
-
-| Macro | Description |
-|---|---|
-| `VTX_OBFUSCATED` | Replaced with `true` at compile time |
-| `VTX_LINE` | Replaced with the current source line number |
-| `VTX_ENCSTR(str)` | Encrypts a string literal |
-| `VTX_ENC_STR(str)` | Alias of `VTX_ENCSTR` |
-| `VTX_ENCNUM(num)` | Encrypts a number literal |
-| `VTX_ENCFUNC(func)` | Encrypts a function with explicit keys |
-| `VTX_ENC_FUNC(func)` | Alias of `VTX_ENCFUNC` |
-| `VTX_COMPRESS(str)` | Compresses a string literal |
-| `VTX_CRASH()` | Crashes execution with an error |
-| `VTX_JIT` | Marks a function as non-virtualized |
-| `VTX_JIT_MAX` | Non-virtualized with maximum JIT optimization |
-| `VTX_NO_VIRTUALIZE` | Prevents virtualization of a function |
-| `VTX_NO_UPVALUES` | Disables upvalue handling |
-| `VTX_CFF` | Forces control flow flattening |
-| `VTX_VM` | Forces VM virtualization |
-| `VTX_INLINE` | Marks a function for inlining |
-| `VTX_OMIT` | Omits all processing |
-| `VTX_OMIT_FUNCTION` | Alias of `VTX_OMIT` |
-| `VTX_OMIT_CFF` | Omits CFF processing only |
-| `VTX_OMIT_VM` | Omits VM processing only |
-| `VTX_INDEX_TO_NUM` | Converts named table keys to numeric indices |
+Macros let you control obfuscation behavior from your source code. See [MACROS.md](MACROS.md) for the full list.
 
 ## Example
 
