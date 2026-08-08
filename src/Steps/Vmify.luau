@@ -90,7 +90,13 @@ function Vmify:apply(ast: table, Pipeline: table): table
 	end
 
 	local OutputSource = VmCompiler.CompileChunk(ast)
-	require("@lune/fs").writeFile("src/Temp/CrashOutput.luau", OutputSource)
+
+	if Pipeline.Config.Debug.TempFiles then
+		pcall(function()
+			require("@lune/fs").writeFile("src/Temp/CrashOutput.luau", OutputSource)
+		end)
+	end
+
 	local NewAst = Parser:Parse(OutputSource)
 
 	ast.body = NewAst.body

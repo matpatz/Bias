@@ -4,16 +4,24 @@ local Config = ModuleHandler:AddModule("Config")
 
 local Fs, Serde = require("@lune/fs"), require("@lune/serde")
 
-local function ReadJson(Path: string): any
-	local Content = Fs.readFile(Path)
-	if Content and Content:sub(1, 3) == "\239\187\191" then
+local function DecodeJson(Content: string): any
+	if Content:sub(1, 3) == "\239\187\191" then
 		Content = Content:sub(4)
 	end
 	return Serde.decode("json", Content)
 end
 
-local Configs = ReadJson("./src/Data/Config.json")
---local UserConfigs = ReadJson("./src/Data/UserConfigs.json")
+-- The config is embedded into bundled / standalone builds so the obfuscator is
+-- self-contained at runtime. When run from the repo (dev), prefer the live
+-- Config.json so edits are picked up without regenerating the embedded copy.
+local ConfigJsonPath = "./src/Data/Config.json"
+local Configs = DecodeJson(require("../Data/EmbeddedConfig"))
+if Fs.isFile(ConfigJsonPath) then
+	Configs = DecodeJson(Fs.readFile(ConfigJsonPath))
+end
+
+-- Per-user configs are bot-only (UserConfigs.json is gitignored and not shipped).
+local UserConfigs = {}
 
 function Config:Get(Key: string): any
     local Current = Configs

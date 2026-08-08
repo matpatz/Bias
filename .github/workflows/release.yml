@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rokit (lune + darklua)
+        uses: CompeyDev/setup-rokit@v0.2.1
+        with:
+          toolchain-file: rokit.toml
+
+      - name: Bundle the obfuscator
+        run: |
+          lune run scripts/embed-config.luau
+          darklua process --config .darklua.bundle.json src/cli.luau build/bias.bundle.luau
+
+      - name: Build standalone binaries for every Rokit platform
+        run: |
+          mkdir -p build/release
+          lune build build/bias.bundle.luau -o build/release/bias-windows-x86_64.exe -t windows-x86_64
+          lune build build/bias.bundle.luau -o build/release/bias-windows-aarch64.exe -t windows-aarch64
+          lune build build/bias.bundle.luau -o build/release/bias-macos-x86_64 -t macos-x86_64
+          lune build build/bias.bundle.luau -o build/release/bias-macos-aarch64 -t macos-aarch64
+          lune build build/bias.bundle.luau -o build/release/bias-linux-x86_64 -t linux-x86_64
+          lune build build/bias.bundle.luau -o build/release/bias-linux-aarch64 -t linux-aarch64
+
+      - name: Package Rokit release zips
+        shell: bash
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${VERSION#v}"
+          cd build/release
+          RELEASE_DIR="$(pwd)"
+          package() {
+            local target="$1" bin="$2" src="$3"
+            local tmp; tmp="$(mktemp -d)"
+            cp "$src" "$tmp/$bin"
+            chmod +x "$tmp/$bin" 2>/dev/null || true
+            (cd "$tmp" && zip "$RELEASE_DIR/bias-${VERSION}-${target}.zip" "$bin")
+            rm -rf "$tmp"
+          }
+          package windows-x86_64 bias.exe bias-windows-x86_64.exe
+          package windows-aarch64 bias.exe bias-windows-aarch64.exe
+          package macos-x86_64 bias bias-macos-x86_64
+          package macos-aarch64 bias bias-macos-aarch64
+          package linux-x86_64 bias bias-linux-x86_64
+          package linux-aarch64 bias bias-linux-aarch64
+          ls -la
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/release/*.zip
+          generate_release_notes: true

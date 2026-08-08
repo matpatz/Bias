@@ -20,6 +20,24 @@ lune run src/Cycle
 
 ## Installation
 
+### Via Rokit (standalone binary)
+
+Bias is published as a [Rokit](https://github.com/rojo-rbx/rokit) tool. To install it in a project:
+
+```bash
+rokit add matpatz/bias
+```
+
+You can now run it from any directory:
+
+```bash
+bias <input> <output> [userId] [--help] [--debug] [key=value...]
+```
+
+The standalone binary is fully self-contained (the config is embedded at build time), so no source checkout or Luau toolchain is required on the user's machine.
+
+### From source
+
 ### Requirements
 
 - [Lune](https://github.com/lune-org/lune) -- Luau runtime (managed via `rokit.toml`, or use the bundled `bin/lune.exe`)
@@ -37,6 +55,16 @@ lune run src/Cycle Input.luau Obfuscated.luau
 lune run src/Cycle Input.luau Obfuscated.luau --debug
 lune run src/Cycle Input.luau Obfuscated.luau Steps.Vmify.Enabled=true
 ```
+
+### Building a release
+
+Run `build.ps1` to embed the config, bundle the obfuscator with darklua, cross-compile standalone binaries for every Rokit platform, and package them into release zips:
+
+```powershell
+.\build.ps1 -Version 0.1.0
+```
+
+Artifacts land in `build/release/`. Tagging a commit `v*` on GitHub triggers the release workflow (`.github/workflows/release.yml`) which reproduces this build and publishes the zips as a GitHub release.
 
 ## Obfuscation Techniques
 
