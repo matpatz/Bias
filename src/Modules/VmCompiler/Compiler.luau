@@ -37,7 +37,11 @@ end
 
 local function NormalizeCall(Amount: table): table
 	if Amount.type == "MemberCallExpression" then
-		return { type = "CallExpression", base = Amount.base, arguments = { Amount.argument } }
+		return {
+			type = "CallExpression",
+			base = { type = "MemberExpression", base = Amount.base, identifier = Amount.method, indexer = ":" },
+			arguments = Amount.arguments,
+		}
 	elseif Amount.type == "StringCallExpression" then
 		return {
 			type = "CallExpression", base = Amount.base,
@@ -146,7 +150,7 @@ function Compiler:CompileExpression(Protocol: table, ScopeData: table, Expressio
 		local IndexRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.index, ScopeData:Allocate(1))
 		Protocol:Emit(Opcodes.GETTABLE, Destination, BaseRegister, IndexRegister)
 		return Destination
-	elseif NodeType == "CallExpression" or NodeType == "StringCallExpression" or NodeType == "TableCallExpression" then
+	elseif NodeType == "CallExpression" or NodeType == "StringCallExpression" or NodeType == "TableCallExpression" or NodeType == "MemberCallExpression" then
 		return self:CompileCall(Protocol, ScopeData, NormalizeCall(ExpressionNode), Destination, 1)
 	elseif NodeType == "TableConstructorExpression" then
 		return self:CompileTable(Protocol, ScopeData, ExpressionNode, Destination)
@@ -265,14 +269,23 @@ end
 
 function Compiler:CompileTable(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
 	Protocol:Emit(Opcodes.NEWTABLE, Destination)
-	local ArrayIndex = 0
+	local ArrayKey = ScopeData:Allocate(1)
+	Protocol:Emit(Opcodes.LOADNUM, ArrayKey, Protocol:AddNumber(1))
+	local OneRegister = ScopeData:Allocate(1)
+	Protocol:Emit(Opcodes.LOADNUM, OneRegister, Protocol:AddNumber(1))
 	for _, FieldNode in next, ExpressionNode.fields do
 		if FieldNode.type == "TableValue" then
-			ArrayIndex = ArrayIndex + 1
-			local ValueRegister = self:CompileExpression(Protocol, ScopeData, FieldNode.value, ScopeData:Allocate(1))
-			local KeyRegister = ScopeData:Allocate(1)
-			Protocol:Emit(Opcodes.LOADNUM, KeyRegister, Protocol:AddNumber(ArrayIndex))
-			Protocol:Emit(Opcodes.SETTABLE, Destination, ValueRegister, KeyRegister)
+			local Value = FieldNode.value
+			if IsMultiExpression(Value) then
+				-- expand all results (varargs / calls) into consecutive array keys
+				local ValueBase = ScopeData:Allocate(1)
+				self:CompileMulti(Protocol, ScopeData, NormalizeCall(Value), ValueBase, -1)
+				Protocol:Emit(Opcodes.LISTFILL, Destination, ValueBase, ArrayKey)
+			else
+				local ValueRegister = self:CompileExpression(Protocol, ScopeData, Value, ScopeData:Allocate(1))
+				Protocol:Emit(Opcodes.SETTABLE, Destination, ValueRegister, ArrayKey)
+				Protocol:Emit(Opcodes.ADD, ArrayKey, ArrayKey, OneRegister)
+			end
 		elseif FieldNode.type == "TableKeyString" then
 			local ValueRegister = self:CompileExpression(Protocol, ScopeData, FieldNode.value, ScopeData:Allocate(1))
 			Protocol:Emit(Opcodes.SETFIELD, Destination, ValueRegister, Protocol:AddString(FieldNode.key.name))
@@ -606,12 +619,8 @@ function Compiler:CompileFunctionDecl(Protocol: table, ScopeData: table, Express
 			local NodeType = ScopeData:Allocate(1)
 			Protocol:Emit(Opcodes.CLOSURE, NodeType, SubProtocol.Index)
 			local BaseRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.identifier.base, ScopeData:Allocate(1))
-			if ExpressionNode.identifier.indexer == "." then
-				Protocol:Emit(Opcodes.SETFIELD, BaseRegister, NodeType, Protocol:AddString(ExpressionNode.identifier.identifier.name))
-			else
-				local kR = self:CompileExpression(Protocol, ScopeData, ExpressionNode.identifier.identifier, ScopeData:Allocate(1))
-				Protocol:Emit(Opcodes.SETTABLE, BaseRegister, NodeType, kR)
-			end
+			-- dot and colon method declarations both register the same string key
+			Protocol:Emit(Opcodes.SETFIELD, BaseRegister, NodeType, Protocol:AddString(ExpressionNode.identifier.identifier.name))
 			ScopeData.NextSlot = ScopeData.NextSlot - 1
 		else
 			self:CompileFunctionBody(SubProtocol, ExpressionNode)

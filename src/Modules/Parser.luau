@@ -131,6 +131,9 @@ function convertStatInner(node)
 
 	elseif k == "StatFunction" then
 		local parameters = convertLocals(node.func.args)
+		if node.func.self then
+			table.insert(parameters, 1, { type = "Identifier", name = "self", isLocal = true })
+		end
 		if node.func.vararg then
 			parameters[#parameters + 1] = { type = "VarargLiteral", value = "...", raw = "..." }
 		end

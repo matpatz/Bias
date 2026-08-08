@@ -25,13 +25,18 @@ function AddProto:apply(ast: table, pipeline: table): table
         body = OldBody,
     }
 
+    -- Wrap as `return (function(...) <body> end)(...)` so a top-level `return`
+    -- in the wrapped program is not discarded. The main proto must propagate
+    -- the wrapper's result (e.g. module tables) instead of dropping it.
     local Invoke = {
-        type = "CallStatement",
-        expression = {
-            type = "CallExpression",
-            base = Proto,
-            arguments = {
-                { type = "VarargLiteral", value = "...", raw = "..." },
+        type = "ReturnStatement",
+        arguments = {
+            {
+                type = "CallExpression",
+                base = Proto,
+                arguments = {
+                    { type = "VarargLiteral", value = "...", raw = "..." },
+                },
             },
         },
     }

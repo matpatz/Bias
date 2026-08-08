@@ -220,6 +220,11 @@ local OpcodeTemplates = {
     GETFIELD = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]][Strings[InstructionBuffer[4]]]", "local TableRef = Registers[InstructionBuffer[3]]; local FieldKey = Strings[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = TableRef[FieldKey]", "local _FieldSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = _FieldSource[Strings[InstructionBuffer[4]]]" },
     SETFIELD = { "Registers[InstructionBuffer[2]][Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]", "local TableRef = Registers[InstructionBuffer[2]]; local FieldKey = Strings[InstructionBuffer[4]]; TableRef[FieldKey] = Registers[InstructionBuffer[3]]", "local FieldDestination = Registers[InstructionBuffer[2]]; FieldDestination[Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]" },
     NEWTABLE = { "Registers[InstructionBuffer[2]] = {}", "Registers[InstructionBuffer[2]] = {}", "local _NewTable = {}; Registers[InstructionBuffer[2]] = _NewTable" },
+    LISTFILL = {
+        "local ListFillTable = Registers[InstructionBuffer[2]]; local ListFillBase = InstructionBuffer[3]; local ListFillKey = Registers[InstructionBuffer[4]]; for ListFillIndex = ListFillBase, StackTop - 1 do ListFillTable[ListFillKey] = Registers[ListFillIndex]; ListFillKey = ListFillKey + 1 end; Registers[InstructionBuffer[4]] = ListFillKey",
+        "local FillTable = Registers[InstructionBuffer[2]]; local FillStart = InstructionBuffer[3]; local FillKey = Registers[InstructionBuffer[4]]; for FillCursor = FillStart, StackTop - 1 do FillTable[FillKey] = Registers[FillCursor]; FillKey = FillKey + 1 end; Registers[InstructionBuffer[4]] = FillKey",
+        "local FlushTable = Registers[InstructionBuffer[2]]; local FlushBase = InstructionBuffer[3]; local FlushKey = Registers[InstructionBuffer[4]]; while FlushBase < StackTop do FlushTable[FlushKey] = Registers[FlushBase]; FlushKey = FlushKey + 1; FlushBase = FlushBase + 1 end; Registers[InstructionBuffer[4]] = FlushKey",
+    },
     CALL = {
         [=[
 
