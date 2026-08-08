@@ -19,8 +19,8 @@ local LuauParseErrorLimit = 100
 
 -- // Requires modules
 
-local Confusables = require"@self/Confusables"
-local Syntax = require"@self/Syntax"
+local Confusables = require("./Confusables")
+local Syntax = require("./Syntax")
 local string = string
 local table = table
 local buffer = buffer

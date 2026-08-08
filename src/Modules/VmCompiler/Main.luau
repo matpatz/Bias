@@ -135,8 +135,9 @@ local function SerializeSubprotos(NodeType: table): string
 end
 
 local function SerializeProtocol(CompilerInstance: table, ProtocolNode: table): string
+	local FN = CompilerInstance.FieldNames
 	return string.format(
-		"[%d]={Code=%s,Numbers=%s,Strings=%s,UpvalueRefs=%s,Subprotos=%s,NumParams=%d,IsVararg=%s,NumLocals=%d}",
+		"[%d]={" .. FN.Code .. "=%s," .. FN.Numbers .. "=%s," .. FN.Strings .. "=%s," .. FN.UpvalueRefs .. "=%s," .. FN.Subprotos .. "=%s," .. FN.NumParams .. "=%d," .. FN.IsVararg .. "=%s," .. FN.NumLocals .. "=%d}",
 		ProtocolNode.Index,
 		SerializeCode(CompilerInstance, ProtocolNode.Code, ProtocolNode.Index),
 		SerializeNumbers(ProtocolNode.Numbers),
@@ -314,7 +315,7 @@ local OpcodeTemplates = {
         [=[
 
             local SubProto = Protos[InstructionBuffer[3]]
-            local SubUpvalues = SubProto.UpvalueRefs
+            local SubUpvalues = SubProto.%FIELD_UPVALUEREFS%
             local NewUpvalues = {}
             for Index = 1, #SubUpvalues do 
                 local UpvalueDefinition = SubUpvalues[Index]
@@ -723,10 +724,10 @@ end
 
 local function Call(ProtoId, Args, Upvalues, Env)
     local Proto = Protos[ProtoId]
-    local Code = Proto.Code
-    local ProtoNumbers = Proto.Numbers
-    local Strings = Proto.Strings
-    local UpvalueRefs = Proto.UpvalueRefs
+    local Code = Proto.%FIELD_CODE%
+    local ProtoNumbers = Proto.%FIELD_NUMBERS%
+    local Strings = Proto.%FIELD_STRINGS%
+    local UpvalueRefs = Proto.%FIELD_UPVALUEREFS%
     local UpvaluesList = Upvalues or {}
     local UpvalueBoxes = {}
     local RealRegisters = {}
@@ -745,11 +746,11 @@ local function Call(ProtoId, Args, Upvalues, Env)
     local MicroStack = {}
     local MicroStackTop = 0
     local StackBase = 0
-    local StackTop = Proto.NumLocals + 1
+    local StackTop = Proto.%FIELD_NUMLOCALS% + 1
     local Varargs = {}
     local _ReturnValues = nil
     
-    local NumParams = Proto.NumParams
+    local NumParams = Proto.%FIELD_NUMPARAMS%
     
     do
         local PassedArgs = Args or {}
@@ -757,7 +758,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
         for Index = 1, NumParams do 
             Registers[Index] = PassedArgs[Index] 
         end
-        if Proto.IsVararg then
+        if Proto.%FIELD_ISVARARG% then
             for Index = NumParams + 1, ArgsCount do 
                 Varargs[Index - NumParams] = PassedArgs[Index] 
             end
@@ -921,6 +922,11 @@ return Run(...)
     Runtime = string.gsub(Runtime, "%%STR_PHASE_THRESHOLD%%", tostring(math.random(5, 10)))
     Runtime = string.gsub(Runtime, "%%NUM_PHASE_THRESHOLD%%", tostring(math.random(3, 7)))
 
+    local FN = CompilerInstance.FieldNames
+    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals"}) do
+        Runtime = string.gsub(Runtime, "%%FIELD_" .. Field:upper() .. "%%", FN[Field])
+    end
+
     if CompilerInstance.VmSecurity.GarbageCollection then
         local function ReplacePlain(Str: string, Search: string, Replacement: string): string
             local Start, Finish = Str:find(Search, 1, true)
@@ -995,6 +1001,11 @@ function VmCompiler.CompileChunk(ast: table): string
     self.DispatchKey = DispatchKey
     self.OpcodeIdToName = OpcodeIdToName
     self.StackMode = math.random(1, 2) == 1
+    local FieldNames = {}
+    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals"}) do
+        FieldNames[Field] = GenerateIdentifer.GenerateLowercase(math.random(3, 8))
+    end
+    self.FieldNames = FieldNames
 
     local MainProtocol = self:NewProtocol(nil)
     MainProtocol.IsVararg = true
