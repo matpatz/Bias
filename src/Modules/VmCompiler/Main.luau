@@ -169,13 +169,20 @@ local function ComputeIntegrityHash(CodeBlobs: {string?}, Count: number): number
 end
 
 local function GenerateIntegrityCheck(CodeBlobs: {string?}, Count: number, ExpectedHash: number): string
-	local Lines = { "local IntegrityHash = 0", "local HashPosition = 0", "local function HashByte(B) IntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13)) IntegrityHash = bit32.rshift(IntegrityHash, 17) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5)) end" }
+	local BlobNames = {}
 	for Index = 0, Count - 1 do
 		if CodeBlobs[Index] then
-			Lines[#Lines + 1] = "for BlobIndex = 1, #CodeBlob" .. Index .. " do HashPosition = HashPosition + 1 HashByte(string.byte(CodeBlob" .. Index .. ", BlobIndex)) end"
+			BlobNames[#BlobNames + 1] = "CodeBlob" .. Index
 		end
 	end
-	Lines[#Lines + 1] = "if IntegrityHash ~= " .. ExpectedHash .. " then DecryptionKey = bit32.bxor(DecryptionKey, 4294967295) end"
+	local Lines = {
+		"local CodeBlobs = {" .. table.concat(BlobNames, ",") .. "}",
+		"local IntegrityHash = 0",
+		"local HashPosition = 0",
+		"local function HashByte(B) IntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13)) IntegrityHash = bit32.rshift(IntegrityHash, 17) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5)) end",
+		"for BlobIndex = 1, #CodeBlobs do local Blob = CodeBlobs[BlobIndex] for ByteIndex = 1, #Blob do HashPosition = HashPosition + 1 HashByte(string.byte(Blob, ByteIndex)) end end",
+		"if IntegrityHash ~= " .. ExpectedHash .. " then DecryptionKey = bit32.bxor(DecryptionKey, 4294967295) end",
+	}
 	return table.concat(Lines, "\n")
 end
 
@@ -250,7 +257,7 @@ local OpcodeTemplates = {
             local Result
             local ClosureData = ClosureRegistry[Func]
             if ClosureData then 
-                Result = Pack(Call(ClosureData.Proto, PassedArgs, ClosureData.Upvalues, ClosureData.Env))
+                Result = Pack(Call(ClosureData.%FIELD_PROTO%, PassedArgs, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%))
             else 
                 Result = Pack(Func(table.unpack(PassedArgs, 1, PassedArgs.n)))
             end
@@ -351,9 +358,9 @@ local OpcodeTemplates = {
                     NewUpvalues[Index] = UpvaluesList[UpvalueDefinition[2]]
                 end 
             end 
-            local ClosureData = { Proto = InstructionBuffer[3], Upvalues = NewUpvalues, Env = Env }
+            local ClosureData = { %FIELD_PROTO% = InstructionBuffer[3], %FIELD_UPVALUES% = NewUpvalues, %FIELD_ENV% = Env }
             local VmClosure = function(...)
-                return Call(ClosureData.Proto, { n = select("#", ...), ... }, ClosureData.Upvalues, ClosureData.Env)
+                return Call(ClosureData.%FIELD_PROTO%, { n = select("#", ...), ... }, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%)
             end
             ClosureRegistry[VmClosure] = ClosureData
             Registers[InstructionBuffer[2]] = VmClosure
@@ -569,6 +576,9 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
     local Decoded = nil
     local Offsets = nil
     local KeyByte = StringKey % 256
+    if KeyByte == 0 then
+        KeyByte = 1
+    end
     local AccessCount = 0
     local MutateSeed = bit32.bxor(StringKey, 2654435761)
     local PhaseThreshold = %STR_PHASE_THRESHOLD%
@@ -945,7 +955,7 @@ return Run(...)
     Runtime = string.gsub(Runtime, "%%NUM_PHASE_THRESHOLD%%", tostring(math.random(3, 7)))
 
     local FN = CompilerInstance.FieldNames
-    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals"}) do
+    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "Proto", "Upvalues", "Env"}) do
         Runtime = string.gsub(Runtime, "%%FIELD_" .. Field:upper() .. "%%", FN[Field])
     end
 
@@ -1024,8 +1034,14 @@ function VmCompiler.CompileChunk(ast: table): string
     self.OpcodeIdToName = OpcodeIdToName
     self.StackMode = math.random(1, 2) == 1
     local FieldNames = {}
-    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals"}) do
-        FieldNames[Field] = GenerateIdentifer.GenerateLowercase(math.random(3, 8))
+    local UsedFieldNames = {}
+    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "Proto", "Upvalues", "Env"}) do
+        local Name
+        repeat
+            Name = GenerateIdentifer.GenerateLowercase(math.random(3, 8))
+        until not UsedFieldNames[Name]
+        UsedFieldNames[Name] = true
+        FieldNames[Field] = Name
     end
     self.FieldNames = FieldNames
 
