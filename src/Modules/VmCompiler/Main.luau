@@ -150,6 +150,46 @@ local function SerializeProtocol(CompilerInstance: table, ProtocolNode: table): 
 	)
 end
 
+local function DumpProtocol(ProtocolNode: table): table
+	local DumpedCode = {}
+	for InstrIndex = 1, #ProtocolNode.Code do
+		local Instr = ProtocolNode.Code[InstrIndex]
+		DumpedCode[InstrIndex] = { Instr[1], Instr[2], Instr[3], Instr[4] }
+	end
+	local DumpedNumbers = {}
+	for Index = 1, #ProtocolNode.Numbers do
+		DumpedNumbers[Index] = ProtocolNode.Numbers[Index]
+	end
+	local DumpedStrings = {}
+	for Index = 1, #ProtocolNode.Strings do
+		DumpedStrings[Index] = ProtocolNode.Strings[Index]
+	end
+	local DumpedUpvalues = {}
+	for Index = 1, #ProtocolNode.UpvalueReferences do
+		local Reference = ProtocolNode.UpvalueReferences[Index]
+		if Reference then
+			DumpedUpvalues[Index] = { Reference[1], Reference[2] }
+		else
+			DumpedUpvalues[Index] = { 0, 0 }
+		end
+	end
+	local DumpedSubprotos = {}
+	for Index = 1, #ProtocolNode.Subprotos do
+		DumpedSubprotos[Index] = ProtocolNode.Subprotos[Index].Index
+	end
+	return {
+		Index = ProtocolNode.Index,
+		Code = DumpedCode,
+		Numbers = DumpedNumbers,
+		Strings = DumpedStrings,
+		UpvalueReferences = DumpedUpvalues,
+		Subprotos = DumpedSubprotos,
+		NumParams = ProtocolNode.NumParams,
+		IsVararg = ProtocolNode.IsVararg,
+		NumLocals = (ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot) - 1,
+	}
+end
+
 local function ComputeIntegrityHash(CodeBlobs: {string?}, Count: number): number
 	local Hash, Position = 0, 0
 	for Index = 0, Count - 1 do
@@ -1067,10 +1107,9 @@ function VmCompiler.CompileChunk(ast: table): string
             local Serde = require("@lune/serde")
             local OrderedProtos = {}
             for Index = 0, self.NextProto - 1 do
-                OrderedProtos[#OrderedProtos + 1] = self.Protos[Index]
+                OrderedProtos[#OrderedProtos + 1] = DumpProtocol(self.Protos[Index])
             end
-            local Encoded, EncodeErr = pcall(Serde.encode, "json", OrderedProtos, true)
-            if not Encoded then warn("TempBytecode encode failed:", EncodeErr) return end
+            local Encoded = Serde.encode("json", OrderedProtos, true)
             local Ok, Err = pcall(Fs.writeFile, "src/Temp/TempBytecode.json", Encoded)
             if not Ok then warn("TempBytecode write failed:", Err) end
         end)

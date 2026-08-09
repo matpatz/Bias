@@ -2,8 +2,8 @@
     "Comment": "Debug/DeveloperSettings are not configs a user can change",
     "Debug": {
         "ConsoleOutput": true,
-        "LuneCompatibility": true,
-        "TempFiles": false
+        "LuneCompatibility": false,
+        "TempFiles": true
     },
     "DeveloperSettings": {
         "Watermark": "--[[ Bias --]]",

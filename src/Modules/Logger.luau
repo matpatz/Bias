@@ -1,7 +1,7 @@
 local ModuleHandler = require("./ModuleHandler")
 
 local Logger = ModuleHandler:AddModule("Logger")
-local Config = ModuleHandler:GetModule("Config")
+local Config -- = ModuleHandler:GetModule("Config")
 
 local Original = print; print = function(...)
     Config = ModuleHandler:GetModule("Config")

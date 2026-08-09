@@ -130,21 +130,9 @@ end]=])
 for MatchWord in string.gmatch([[ ]=] .. SourceString .. [=[ ]],]=] .. EncodedGmatchPattern .. [=[) do
 	MatchTable[#MatchTable + 1] = MatchWord
 end
-if MatchTable[1] ~= [[ ]=] .. Expected .. [=[ ]] then
+if MatchTable[1] ~= [[]=] .. Expected .. [=[]] then
 	DecryptionKey = bit32.bxor(DecryptionKey,]=] .. CorruptKey .. [=[)
 end]=])
-
-	CorruptKey = RandomCorruptKey()
-	AddCheck([=[if _VERSION ~=]=] .. WrapString("Luau") .. [=[ then
-	DecryptionKey = bit32.bxor(DecryptionKey,]=] .. CorruptKey .. [=[)
-end]=])
-
-	CorruptKey = RandomCorruptKey()
-	AddCheck([=[
-	local CompiledFunction = loadstring(]=] .. WrapString("return 123") .. [=[)
-	if not CompiledFunction or CompiledFunction() ~= 123 then
-		DecryptionKey = bit32.bxor(DecryptionKey,]=] .. CorruptKey .. [=[)
-	end]=])
 
 	CorruptKey = RandomCorruptKey()
 	local IterationCount = math.random(3, 8)
@@ -192,8 +180,9 @@ end]=])
 	local EncodedTypeNum = WrapString("number")
 	local EncodedTypeStr = WrapString("string")
 	local EncodedTypeFunc = WrapString("function")
+	local EncodedTypeTable = WrapString("table")
 	local EncodedTestVal = WrapString("s")
-	AddCheck([=[local TypeChecks = { { nil,]=] .. EncodedTypeNil .. [=[ }, { true,]=] .. EncodedTypeBool .. [=[ }, { 42,]=] .. EncodedTypeNum .. [=[ }, {]=] .. EncodedTestVal .. [=[,]=] .. EncodedTypeStr .. [=[ }, { function() end,]=] .. EncodedTypeFunc .. [=[ }, {}, {} }
+	AddCheck([=[local TypeChecks = { { nil,]=] .. EncodedTypeNil .. [=[ }, { true,]=] .. EncodedTypeBool .. [=[ }, { 42,]=] .. EncodedTypeNum .. [=[ }, {]=] .. EncodedTestVal .. [=[,]=] .. EncodedTypeStr .. [=[ }, { function() end,]=] .. EncodedTypeFunc .. [=[ }, { {},]=] .. EncodedTypeTable .. [=[ } }
 local AllPassed = true
 for DiscardedIndex, CurrentEntry in next, TypeChecks do
 	if typeof(CurrentEntry[1]) ~= CurrentEntry[2] then
@@ -206,7 +195,9 @@ if not AllPassed then
 end]=])
 
 	CorruptKey = RandomCorruptKey()
-	AddCheck([=[local NestedSpawnSuccess, NestedSpawnResult = pcall(task.spawn, task.spawn(function() end))
+	AddCheck([=[local Spawn = task.spawn
+local SpawnedThread = Spawn(function() end)
+local NestedSpawnSuccess, NestedSpawnResult = pcall(Spawn, SpawnedThread)
 if NestedSpawnSuccess ~= true then
 	DecryptionKey = bit32.bxor(DecryptionKey,]=] .. CorruptKey .. [=[)
 end]=])
@@ -245,24 +236,28 @@ end]=])
 	CorruptKey = RandomCorruptKey()
 	local TestGlobalName = "_G" .. tostring(math.random(10000, 99999))
 	local TestGlobalValue = math.random(1, 2147483647)
-	AddCheck([=[do
-	local Env = getfenv()
-	if type(Env) ~= typeof({}) then
-		DecryptionKey = bit32.bxor(DecryptionKey,]=] .. CorruptKey .. [=[)
-	else
-		rawset(Env,]=] .. WrapString(TestGlobalName) .. [=[,]=] .. TestGlobalValue .. [=[)
-		if Env[]=] .. WrapString(TestGlobalName) .. [=[] ~=]=] .. TestGlobalValue .. [=[ then
-			DecryptionKey = bit32.bxor(DecryptionKey,]=] .. CorruptKey .. [=[)
-		end
-		rawset(Env,]=] .. WrapString(TestGlobalName) .. [=[, nil)
-	end
-	end]=])
+	local EncodedGlobalName = WrapString(TestGlobalName)
+	AddCheck("do\n"
+		.. "local Env = getfenv()\n"
+		.. "local GlobalKey = " .. EncodedGlobalName .. "\n"
+		.. "if type(Env) ~= typeof({}) then\n"
+		.. "\tDecryptionKey = bit32.bxor(DecryptionKey," .. CorruptKey .. ")\n"
+		.. "else\n"
+		.. "\tEnv[GlobalKey] = " .. TestGlobalValue .. "\n"
+		.. "\tif Env[GlobalKey] ~= " .. TestGlobalValue .. " then\n"
+		.. "\t\tDecryptionKey = bit32.bxor(DecryptionKey," .. CorruptKey .. ")\n"
+		.. "\tend\n"
+		.. "\tEnv[GlobalKey] = nil\n"
+		.. "end\n"
+		.. "end")
 
 	CorruptKey = RandomCorruptKey()
 	local RandomMinimum = math.random(1, 50)
 	local RandomMaximum = math.random(100, 200)
-	AddCheck([=[local Rng = Random.new()
-local RandomResult = Rng:NextInteger(]=] .. RandomMinimum .. [=[,]=] .. RandomMaximum .. [=[)
+	AddCheck([=[local RandomConstructor = Random.new
+local Rng = RandomConstructor()
+local NextInteger = Rng.NextInteger
+local RandomResult = NextInteger(Rng,]=] .. RandomMinimum .. [=[,]=] .. RandomMaximum .. [=[)
 if RandomResult <]=] .. RandomMinimum .. [=[ or RandomResult >]=] .. RandomMaximum .. [=[ then
 	DecryptionKey = bit32.bxor(DecryptionKey,]=] .. CorruptKey .. [=[)
 end]=])
