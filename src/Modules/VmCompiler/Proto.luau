@@ -1,6 +1,7 @@
 local ModuleHandler = require("../ModuleHandler")
 local Proto = ModuleHandler:AddModule("Proto")
 Proto.__index = Proto
+local math_random = math.random
 
 function Proto.New(Index: number): Proto
 	local self = setmetatable({
@@ -17,7 +18,7 @@ function Proto.New(Index: number): Proto
 		Scope = nil,    -- top scope of this function, set after creation
 		Breaks = {},
 		Continues = {},
-		StringKey = math.random(1, 2147483647),
+		StringKey = math_random(1, 2147483647),
 	}, Proto)
 	return self
 end

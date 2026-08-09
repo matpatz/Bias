@@ -8,6 +8,10 @@ require("./Opcodes")
 require("./Compiler")
 
 local Scope, Proto, Opcodes, Compiler = ModuleHandler:GetModule("Scope"), ModuleHandler:GetModule("Proto"), ModuleHandler:GetModule("Opcodes"), ModuleHandler:GetModule("Compiler")
+local bit32_bxor, bit32_lshift, bit32_rshift = bit32.bxor, bit32.lshift, bit32.rshift
+local math_floor, math_random = math.floor, math.random
+local string_byte, string_char, string_format, string_gsub, string_sub = string.byte, string.char, string.format, string.gsub, string.sub
+local table_concat, table_create, table_sort = table.concat, table.create, table.sort
 
 -- VmCompiler: compiles AST (luaparse format) into VM protos and emits a self-contained
 -- Luau runtime source string executed via a dispatch loop
@@ -24,9 +28,9 @@ local function DeriveKey(Seed: number, Position: number): number
 	if Seed == 0 then
 		return 0
 	end
-	local DerivedKey = bit32.bxor(Seed, bit32.lshift(Position % 65536, 16))
-	DerivedKey = bit32.bxor(DerivedKey, bit32.rshift(DerivedKey, 13))
-	DerivedKey = bit32.bxor(DerivedKey, bit32.lshift(DerivedKey, 8))
+	local DerivedKey = bit32_bxor(Seed, bit32_lshift(Position % 65536, 16))
+	DerivedKey = bit32_bxor(DerivedKey, bit32_rshift(DerivedKey, 13))
+	DerivedKey = bit32_bxor(DerivedKey, bit32_lshift(DerivedKey, 8))
 	return DerivedKey % 4294967296
 end
 
@@ -34,10 +38,10 @@ local function GenerateKeyDerivation(BuildKey: number): string
 	if BuildKey == 0 then
 		return "local DecryptionKey = 0"
 	end
-	local ByteZero, ByteOne, ByteTwo, ByteThree = BuildKey % 256, math.floor(BuildKey / 256) % 256, math.floor(BuildKey / 65536) % 256, math.floor(BuildKey / 16777216) % 256
+	local ByteZero, ByteOne, ByteTwo, ByteThree = BuildKey % 256, math_floor(BuildKey / 256) % 256, math_floor(BuildKey / 65536) % 256, math_floor(BuildKey / 16777216) % 256
 	local Entries = { { 0, ByteZero }, { 8, ByteOne }, { 16, ByteTwo }, { 24, ByteThree } }
 	for SwapIndex = 4, 2, -1 do
-		local SwapTarget = math.random(1, SwapIndex)
+		local SwapTarget = math_random(1, SwapIndex)
 		Entries[SwapIndex], Entries[SwapTarget] = Entries[SwapTarget], Entries[SwapIndex]
 	end
 	local Lines = { "local DecryptionKey = 0" }
@@ -47,14 +51,14 @@ local function GenerateKeyDerivation(BuildKey: number): string
 		end
 	end
 	Lines[#Lines + 1] = "if type(DecryptionKey) ~= type(0) then DecryptionKey = 0 end"
-	return table.concat(Lines, "\n")
+	return table_concat(Lines, "\n")
 end
 
 local function SerializeCode(CompilerInstance: table, NodeType: table, ProtoIndex: number): string
 	local Alphabet = EncryptStrings.Alphabet
 	local InstructionCount = #NodeType
 	local TotalFields = InstructionCount * 4
-	local Encoded = table.create(TotalFields)
+	local Encoded = table_create(TotalFields)
 	local FlatIndex = 0
 	for InstrIndex = 1, InstructionCount do
 		local Instr = NodeType[InstrIndex]
@@ -62,13 +66,13 @@ local function SerializeCode(CompilerInstance: table, NodeType: table, ProtoInde
 			FlatIndex = FlatIndex + 1
 			local RawValue = Instr[FieldIndex]
 			if CompilerInstance.VmSecurity.EncryptBytecode then
-				RawValue = bit32.bxor(RawValue, DeriveKey(CompilerInstance.BuildKey, FlatIndex))
+				RawValue = bit32_bxor(RawValue, DeriveKey(CompilerInstance.BuildKey, FlatIndex))
 			end
 			RawValue = RawValue % 4294967296
-			local DigitHigh1 = math.floor(RawValue / 52200625) % 85
-			local DigitHigh2 = math.floor(RawValue / 614125) % 85
-			local DigitMid = math.floor(RawValue / 7225) % 85
-			local DigitLow2 = math.floor(RawValue / 85) % 85
+			local DigitHigh1 = math_floor(RawValue / 52200625) % 85
+			local DigitHigh2 = math_floor(RawValue / 614125) % 85
+			local DigitMid = math_floor(RawValue / 7225) % 85
+			local DigitLow2 = math_floor(RawValue / 85) % 85
 			local DigitLow1 = RawValue % 85
 			Encoded[FlatIndex] = Alphabet:sub(DigitHigh1 + 1, DigitHigh1 + 1)
 				.. Alphabet:sub(DigitHigh2 + 1, DigitHigh2 + 1)
@@ -77,17 +81,17 @@ local function SerializeCode(CompilerInstance: table, NodeType: table, ProtoInde
 				.. Alphabet:sub(DigitLow1 + 1, DigitLow1 + 1)
 		end
 	end
-	local Blob = table.concat(Encoded)
+	local Blob = table_concat(Encoded)
 	CompilerInstance.CodeBlobs[ProtoIndex] = Blob
 	return 'DecodeCode(CodeBlob' .. ProtoIndex .. ', ' .. CompilerInstance.BuildKey .. ", " .. InstructionCount .. ")"
 end
 
 local function SerializeNumbers(NodeType: {number}): string
-	local NumberStrings = table.create(#NodeType)
+	local NumberStrings = table_create(#NodeType)
 	for Index = 1, #NodeType do
 		NumberStrings[Index] = tostring(NodeType[Index])
 	end
-	return 'DecodeNumbers("' .. table.concat(NumberStrings, ",") .. '", ' .. #NodeType .. ')'
+	return 'DecodeNumbers("' .. table_concat(NumberStrings, ",") .. '", ' .. #NodeType .. ')'
 end
 
 local function SerializeStrings(NodeType: {string}, StringKey: number): string
@@ -100,20 +104,20 @@ local function SerializeStrings(NodeType: {string}, StringKey: number): string
 		StringLengths[Index] = #NodeType[Index]
 	end
 	
-	local CombinedPlaintext = table.concat(NodeType)
+	local CombinedPlaintext = table_concat(NodeType)
 	local KeyByte = StringKey % 256
 	if KeyByte == 0 then
 		KeyByte = 1
 	end
 	local XoredBytes = {}
 	for Index = 1, #CombinedPlaintext do
-		local Byte = string.byte(CombinedPlaintext, Index)
-		XoredBytes[Index] = string.char(bit32.bxor(Byte, KeyByte))
+		local Byte = string_byte(CombinedPlaintext, Index)
+		XoredBytes[Index] = string_char(bit32_bxor(Byte, KeyByte))
 	end
-	local XoredString = table.concat(XoredBytes)
+	local XoredString = table_concat(XoredBytes)
 	local Encoded, TotalLen = EncryptStrings.Encode85(XoredString)
 	
-	return 'DecodeStrings("' .. Encoded .. '", ' .. TotalLen .. ', {' .. table.concat(StringLengths, ",") .. '}, ' .. #NodeType .. ', ' .. StringKey .. ')'
+	return 'DecodeStrings("' .. Encoded .. '", ' .. TotalLen .. ', {' .. table_concat(StringLengths, ",") .. '}, ' .. #NodeType .. ', ' .. StringKey .. ')'
 end
 
 local function SerializeUpvalues(NodeType: table): string
@@ -125,18 +129,18 @@ local function SerializeUpvalues(NodeType: table): string
 			ProtocolNode[Index] = "{0,0}"
 		end
 	end
-	return "{" .. table.concat(ProtocolNode, ",") .. "}"
+	return "{" .. table_concat(ProtocolNode, ",") .. "}"
 end
 
 local function SerializeSubprotos(NodeType: table): string
 	local ProtocolNode = {}
 	for Index = 1, #NodeType do ProtocolNode[Index] = tostring(NodeType[Index].Index) end
-	return "{" .. table.concat(ProtocolNode, ",") .. "}"
+	return "{" .. table_concat(ProtocolNode, ",") .. "}"
 end
 
 local function SerializeProtocol(CompilerInstance: table, ProtocolNode: table): string
 	local FN = CompilerInstance.FieldNames
-	return string.format(
+	return string_format(
 		"[%d]={" .. FN.Code .. "=%s," .. FN.Numbers .. "=%s," .. FN.Strings .. "=%s," .. FN.UpvalueRefs .. "=%s," .. FN.Subprotos .. "=%s," .. FN.NumParams .. "=%d," .. FN.IsVararg .. "=%s," .. FN.NumLocals .. "=%d}",
 		ProtocolNode.Index,
 		SerializeCode(CompilerInstance, ProtocolNode.Code, ProtocolNode.Index),
@@ -197,11 +201,11 @@ local function ComputeIntegrityHash(CodeBlobs: {string?}, Count: number): number
 		if Blob then
 			for CharIndex = 1, #Blob do
 				Position = Position + 1
-				local Byte = string.byte(Blob, CharIndex)
-				Hash = bit32.bxor(Hash, Byte + Position)
-				Hash = bit32.bxor(Hash, bit32.lshift(Hash, 13))
-				Hash = bit32.rshift(Hash, 17)
-				Hash = bit32.bxor(Hash, bit32.lshift(Hash, 5))
+				local Byte = string_byte(Blob, CharIndex)
+				Hash = bit32_bxor(Hash, Byte + Position)
+				Hash = bit32_bxor(Hash, bit32_lshift(Hash, 13))
+				Hash = bit32_rshift(Hash, 17)
+				Hash = bit32_bxor(Hash, bit32_lshift(Hash, 5))
 			end
 		end
 	end
@@ -216,33 +220,33 @@ local function GenerateIntegrityCheck(CodeBlobs: {string?}, Count: number, Expec
 		end
 	end
 	local Lines = {
-		"local CodeBlobs = {" .. table.concat(BlobNames, ",") .. "}",
+		"local CodeBlobs = {" .. table_concat(BlobNames, ",") .. "}",
 		"local IntegrityHash = 0",
 		"local HashPosition = 0",
 		"local function HashByte(B) IntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13)) IntegrityHash = bit32.rshift(IntegrityHash, 17) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5)) end",
 		"for BlobIndex = 1, #CodeBlobs do local Blob = CodeBlobs[BlobIndex] for ByteIndex = 1, #Blob do HashPosition = HashPosition + 1 HashByte(string.byte(Blob, ByteIndex)) end end",
 		"if IntegrityHash ~= " .. ExpectedHash .. " then DecryptionKey = bit32.bxor(DecryptionKey, 4294967295) end",
 	}
-	return table.concat(Lines, "\n")
+	return table_concat(Lines, "\n")
 end
 
 local function GenerateEnvironmentChecks(): string
     local Checks = {}
 
-    local PcallTestError, PcallCorruptKey = math.random(100000, 999999), math.random(1, 2147483647)
+    local PcallTestError, PcallCorruptKey = math_random(100000, 999999), math_random(1, 2147483647)
     Checks[#Checks + 1] = "do local _, PcallResult = pcall(function() error(" .. PcallTestError .. ", 0) end) if _ and PcallResult ~= " .. PcallTestError .. " then DecryptionKey = bit32.bxor(DecryptionKey, " .. PcallCorruptKey .. ") end end"
 
-    local TestString = GenerateIdentifer.GenerateLowercase(math.random(6, 12))
-    local SubStart = math.random(1, #TestString - 1)
-    local SubEnd = math.random(SubStart + 1, #TestString)
-    local ExpectedSub = string.sub(TestString, SubStart, SubEnd)
-    local StringCorruptKey = math.random(1, 2147483647)
+    local TestString = GenerateIdentifer.GenerateLowercase(math_random(6, 12))
+    local SubStart = math_random(1, #TestString - 1)
+    local SubEnd = math_random(SubStart + 1, #TestString)
+    local ExpectedSub = string_sub(TestString, SubStart, SubEnd)
+    local StringCorruptKey = math_random(1, 2147483647)
     Checks[#Checks + 1] = "if string.sub(\"" .. TestString .. "\", " .. SubStart .. ", " .. SubEnd .. ") ~= \"" .. ExpectedSub .. "\" then DecryptionKey = bit32.bxor(DecryptionKey, " .. StringCorruptKey .. ") end"
 
-    local RawEqualCorruptKey, RawEqualTestValue = math.random(1, 2147483647), math.random(10000, 99999)
+    local RawEqualCorruptKey, RawEqualTestValue = math_random(1, 2147483647), math_random(10000, 99999)
     Checks[#Checks + 1] = "if not rawequal(" .. RawEqualTestValue .. ", " .. RawEqualTestValue .. ") then DecryptionKey = bit32.bxor(DecryptionKey," .. RawEqualCorruptKey .. ") end"
 
-    local UnpackTestValue, UnpackCorruptKey, UnpackKey = math.random(10000, 99999), math.random(1, 2147483647), math.random(1, 5)
+    local UnpackTestValue, UnpackCorruptKey, UnpackKey = math_random(10000, 99999), math_random(1, 2147483647), math_random(1, 5)
     Checks[#Checks + 1] = "if ({unpack({[" .. UnpackKey .. "]=" .. UnpackTestValue .. "})})[1] ~= " .. UnpackTestValue .. " then DecryptionKey = bit32.bxor(DecryptionKey," .. UnpackCorruptKey .. ") end"
 
     for _, Extra in next, VmCompiler.ExtraEnvChecks do
@@ -250,7 +254,7 @@ local function GenerateEnvironmentChecks(): string
     end
     VmCompiler.ExtraEnvChecks = {}
 
-    return table.concat(Checks, "\n")
+    return table_concat(Checks, "\n")
 end
 
 local OpcodeTemplates = {
@@ -531,7 +535,7 @@ local OpcodeTemplates = {
 local FakeTemplates = {
     "local DiscardRegister = Registers[InstructionBuffer[2]]",
     "local DiscardRegister = InstructionBuffer[3] + InstructionBuffer[4]",
-    "if InstructionBuffer[2] == " .. math.random(10000, 99999) .. " then InstructionPointer = 0 end",
+    "if InstructionBuffer[2] == " .. math_random(10000, 99999) .. " then InstructionPointer = 0 end",
     "local FakeKey = InstructionBuffer[2]; local FakeValue = Registers[FakeKey]",
     "local FakeLeft = InstructionBuffer[3]; local FakeRight = InstructionBuffer[4]; FakeLeft = FakeLeft + FakeRight",
     "if InstructionBuffer[4] ~= 0 then local FakeDiscard = Registers[InstructionBuffer[2]] end",
@@ -555,14 +559,14 @@ local OpcodeGroups = {
 }
 
 local NeutralNoise = {
-	function() return "local NeutralUnused" .. math.random(10000, 99999) .. " = nil" end,
-	function() return "if nil then error(" .. math.random(10000, 99999) .. ") end" end,
-	function() return "local DiscardRegister = " .. math.random(1, 100) .. " + " .. math.random(1, 100) .. " - " .. math.random(1, 100) end,
-	function() return "if typeof({}) ~= typeof(" .. ({ "true", "false", "0", "\"\"", "nil", "buffer.create(0)" })[math.random(1, 6)] .. ") then end" end,
-	function() return "if " .. math.random(0, 99) .. " == " .. math.random(100, 199) .. " then return end" end,
-	function() return "do local DiscardRegister" .. math.random(10000, 99999) .. " = nil end" end,
-	function() return "local NeutralUnused" .. math.random(10000, 99999) .. " = " .. math.random(0, 255) end,
-	function() return "if false then return " .. math.random(10000, 99999) .. " end" end,
+	function() return "local NeutralUnused" .. math_random(10000, 99999) .. " = nil" end,
+	function() return "if nil then error(" .. math_random(10000, 99999) .. ") end" end,
+	function() return "local DiscardRegister = " .. math_random(1, 100) .. " + " .. math_random(1, 100) .. " - " .. math_random(1, 100) end,
+	function() return "if typeof({}) ~= typeof(" .. ({ "true", "false", "0", "\"\"", "nil", "buffer.create(0)" })[math_random(1, 6)] .. ") then end" end,
+	function() return "if " .. math_random(0, 99) .. " == " .. math_random(100, 199) .. " then return end" end,
+	function() return "do local DiscardRegister" .. math_random(10000, 99999) .. " = nil end" end,
+	function() return "local NeutralUnused" .. math_random(10000, 99999) .. " = " .. math_random(0, 255) end,
+	function() return "if false then return " .. math_random(10000, 99999) .. " end" end,
 }
 
 local function GenerateNeutralNoise(): string
@@ -572,12 +576,12 @@ local function GenerateNeutralNoise(): string
 	for _ = 1, Count do
 		local Idx
 		repeat
-			Idx = math.random(1, #NeutralNoise)
+			Idx = math_random(1, #NeutralNoise)
 		until not Used[Idx]
 		Used[Idx] = true
 		Lines[#Lines + 1] = NeutralNoise[Idx]()
 	end
-	return table.concat(Lines, "\n				")
+	return table_concat(Lines, "\n				")
 end
 
 function VmCompiler.EmitRuntime(CompilerInstance: table, ProtosSource: string, BlobVarsStr: string, IntegrityCheckCode: string, EnvironmentChecksCode: string): string
@@ -881,7 +885,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
         end
     end
     if #GlobalAliasDeclLines > 0 then
-        Emit(table.concat(GlobalAliasDeclLines, "\n") .. "\n")
+        Emit(table_concat(GlobalAliasDeclLines, "\n") .. "\n")
     end
 
     local StackModeActive = CompilerInstance.StackMode
@@ -900,11 +904,11 @@ local function Call(ProtoId, Args, Upvalues, Env)
 
     local function ProcessHandler(OpcodeName: string): string
         local Templates = OpcodeTemplates[OpcodeName]
-        local Implementation = Templates[math.random(1, #Templates)]
+        local Implementation = Templates[math_random(1, #Templates)]
         if StackModeActive then
             Implementation = TransformToStackMode(Implementation)
         end
-        local NoiseSuffix = math.random(1, 100) <= 40 and ("\n" .. GenerateNeutralNoise()) or ""
+        local NoiseSuffix = math_random(1, 100) <= 40 and ("\n" .. GenerateNeutralNoise()) or ""
         local HandlerCode = Implementation .. NoiseSuffix
         for FnName, Alias in next, GlobalAliasMap do
             HandlerCode = HandlerCode:gsub(FnName:gsub("%.", "%%.") .. "%(", Alias .. "(")
@@ -915,33 +919,33 @@ local function Call(ProtoId, Args, Upvalues, Env)
     local DispatchKey = CompilerInstance.DispatchKey or 0
     local AllOpcodeEntries = {}
     for OpcodeName, OpcodeId in next, NameToId do
-        AllOpcodeEntries[#AllOpcodeEntries + 1] = { Id = bit32.bxor(OpcodeId, DispatchKey), Name = OpcodeName }
+        AllOpcodeEntries[#AllOpcodeEntries + 1] = { Id = bit32_bxor(OpcodeId, DispatchKey), Name = OpcodeName }
     end
-    table.sort(AllOpcodeEntries, function(A, B) return A.Id < B.Id end)
+    table_sort(AllOpcodeEntries, function(A, B) return A.Id < B.Id end)
 
     local BSTIndent = "        "
     local function GenerateDispatchBST(StartIndex: number, FinishIndex: number, Indent: string): string
         if StartIndex == FinishIndex then
             local Entry = AllOpcodeEntries[StartIndex]
-            local IsFake = string.sub(Entry.Name, 1, 5) == "FAKE_"
+            local IsFake = string_sub(Entry.Name, 1, 5) == "FAKE_"
             local HandlerCode
             if IsFake then
-                local Implementation = FakeTemplates[math.random(1, #FakeTemplates)]
-                local NoiseSuffix = math.random(1, 100) <= 40 and ("\n" .. GenerateNeutralNoise()) or ""
+                local Implementation = FakeTemplates[math_random(1, #FakeTemplates)]
+                local NoiseSuffix = math_random(1, 100) <= 40 and ("\n" .. GenerateNeutralNoise()) or ""
                 HandlerCode = Implementation .. NoiseSuffix
             else
                 HandlerCode = ProcessHandler(Entry.Name)
             end
-            return string.format(
+            return string_format(
                 "%sif OpcodeValue == %d then\n%s%s\n%send\n",
                 Indent, Entry.Id, Indent, HandlerCode, Indent
             )
         end
-        local MidIndex = math.floor((StartIndex + FinishIndex) / 2)
+        local MidIndex = math_floor((StartIndex + FinishIndex) / 2)
         local PivotValue = AllOpcodeEntries[MidIndex].Id
         local LeftCode = GenerateDispatchBST(StartIndex, MidIndex, Indent .. "    ")
         local RightCode = GenerateDispatchBST(MidIndex + 1, FinishIndex, Indent .. "    ")
-        return string.format(
+        return string_format(
             "%sif OpcodeValue <= %d then\n%s%selse\n%s%send\n",
             Indent, PivotValue, LeftCode, Indent, RightCode, Indent
         )
@@ -985,18 +989,18 @@ end
 return Run(...)
 ]], DispatchKey, DispatchCode))
 
-    local Runtime = table.concat(Parts)
-    Runtime = string.gsub(Runtime, "%%PROTOS%%", (string.gsub(ProtosSource, "%%", "%%%%")))
-    Runtime = string.gsub(Runtime, "%%KEY_DERIV%%", GenerateKeyDerivation(CompilerInstance.BuildKey))
-    Runtime = string.gsub(Runtime, "%%BLOB_VARS%%", (string.gsub(BlobVarsStr, "%%", "%%%%")))
-    Runtime = string.gsub(Runtime, "%%INTEGRITY_CHECK%%", (string.gsub(IntegrityCheckCode, "%%", "%%%%")))
-    Runtime = string.gsub(Runtime, "%%ENVIRONMENT_CHECKS%%", (string.gsub(EnvironmentChecksCode, "%%", "%%%%")))
-    Runtime = string.gsub(Runtime, "%%STR_PHASE_THRESHOLD%%", tostring(math.random(5, 10)))
-    Runtime = string.gsub(Runtime, "%%NUM_PHASE_THRESHOLD%%", tostring(math.random(3, 7)))
+    local Runtime = table_concat(Parts)
+    Runtime = string_gsub(Runtime, "%%PROTOS%%", (string_gsub(ProtosSource, "%%", "%%%%")))
+    Runtime = string_gsub(Runtime, "%%KEY_DERIV%%", GenerateKeyDerivation(CompilerInstance.BuildKey))
+    Runtime = string_gsub(Runtime, "%%BLOB_VARS%%", (string_gsub(BlobVarsStr, "%%", "%%%%")))
+    Runtime = string_gsub(Runtime, "%%INTEGRITY_CHECK%%", (string_gsub(IntegrityCheckCode, "%%", "%%%%")))
+    Runtime = string_gsub(Runtime, "%%ENVIRONMENT_CHECKS%%", (string_gsub(EnvironmentChecksCode, "%%", "%%%%")))
+    Runtime = string_gsub(Runtime, "%%STR_PHASE_THRESHOLD%%", tostring(math_random(5, 10)))
+    Runtime = string_gsub(Runtime, "%%NUM_PHASE_THRESHOLD%%", tostring(math_random(3, 7)))
 
     local FN = CompilerInstance.FieldNames
     for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "Proto", "Upvalues", "Env"}) do
-        Runtime = string.gsub(Runtime, "%%FIELD_" .. Field:upper() .. "%%", FN[Field])
+        Runtime = string_gsub(Runtime, "%%FIELD_" .. Field:upper() .. "%%", FN[Field])
     end
 
     if CompilerInstance.VmSecurity.GarbageCollection then
@@ -1033,7 +1037,7 @@ return Run(...)
     return Runtime
 end
 
-function VmCompiler.CompileChunk(ast: table): string
+function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?): string
     local ModuleHandler = require("../ModuleHandler")
     local Config = ModuleHandler:GetModule("Config")
     local VmSecurity = Config:Get("DeveloperSettings/VmSecurity") or { DispatcherBuckets = 4, InjectFakeInstructions = false, EncryptBytecode = false, FakeInstructionCount = 5 }
@@ -1042,7 +1046,7 @@ function VmCompiler.CompileChunk(ast: table): string
     for Index = 1, TotalOpcodes do
         local OpcodeId
         repeat
-            OpcodeId = math.random(0, 536870911) * 4 + math.random(0, 3)
+            OpcodeId = math_random(0, 536870911) * 4 + math_random(0, 3)
         until not UsedIds[OpcodeId]
         UsedIds[OpcodeId] = true
         AvailableIds[Index] = OpcodeId
@@ -1062,23 +1066,24 @@ function VmCompiler.CompileChunk(ast: table): string
         OpcodeIdToName[OpcodeId] = OpcodeName
     end
     
-    local BuildKey = VmSecurity.EncryptBytecode and math.random(1, 2147483647) or 0
+    local BuildKey = VmSecurity.EncryptBytecode and math_random(1, 2147483647) or 0
 
     local EncryptJumps = Config:Get("Steps/ControlFlowFlattening/Encrypt_jumps")
-    local DispatchKey = EncryptJumps and math.random(1, 2147483647) or 0
+    local DispatchKey = EncryptJumps and math_random(1, 2147483647) or 0
     
     local self = Compiler.New()
     self.VmSecurity = VmSecurity
     self.BuildKey = BuildKey
     self.DispatchKey = DispatchKey
     self.OpcodeIdToName = OpcodeIdToName
-    self.StackMode = math.random(1, 2) == 1
+    self.StackMode = math_random(1, 2) == 1
+    self.MacroMetadata = MacroMetadata or {}
     local FieldNames = {}
     local UsedFieldNames = {}
     for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "Proto", "Upvalues", "Env"}) do
         local Name
         repeat
-            Name = GenerateIdentifer.GenerateLowercase(math.random(3, 8))
+            Name = GenerateIdentifer.GenerateLowercase(math_random(3, 8))
         until not UsedFieldNames[Name]
         UsedFieldNames[Name] = true
         FieldNames[Field] = Name
@@ -1119,7 +1124,7 @@ function VmCompiler.CompileChunk(ast: table): string
     for Index = 0, self.NextProto - 1 do
         SourceParts[#SourceParts + 1] = SerializeProtocol(self, self.Protos[Index])
     end
-    local ProtosSource = "{" .. table.concat(SourceParts, ",") .. "}"
+    local ProtosSource = "{" .. table_concat(SourceParts, ",") .. "}"
 
     local BlobVarLines = {}
     for Index = 0, self.NextProto - 1 do
@@ -1127,7 +1132,7 @@ function VmCompiler.CompileChunk(ast: table): string
             BlobVarLines[#BlobVarLines + 1] = "local CodeBlob" .. Index .. " = \"" .. self.CodeBlobs[Index] .. "\""
         end
     end
-    local BlobVarsStr = table.concat(BlobVarLines, "\n")
+    local BlobVarsStr = table_concat(BlobVarLines, "\n")
     local IntegrityHash = ComputeIntegrityHash(self.CodeBlobs, self.NextProto)
     local IntegrityCheckCode, EnvironmentChecksCode = GenerateIntegrityCheck(self.CodeBlobs, self.NextProto, IntegrityHash), GenerateEnvironmentChecks()
 

@@ -4,6 +4,7 @@ local StepHandler = ModuleHandler:GetModule("StepHandler")
 local BoolToExpression = StepHandler:AddStep("BoolToExpression")
 
 local Random = math.random
+local table_insert = table.insert
 
 local function NumNode(Value: number): table
     return {
@@ -91,11 +92,14 @@ local function IsNode(Value: any): boolean
 end
 
 local function CollectLiterals(Node: table, Accumulator: {table})
+    if Node.type == "FunctionDeclaration" and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
+        return
+    end
     for Index = 1, #Node do
         local Child = Node[Index]
         if IsNode(Child) then
             if Child.type == "BooleanLiteral" then
-                table.insert(Accumulator, Child)
+                table_insert(Accumulator, Child)
             end
             CollectLiterals(Child, Accumulator)
         elseif type(Child) == "table" then
@@ -106,7 +110,7 @@ local function CollectLiterals(Node: table, Accumulator: {table})
         if type(Field) == "string" then
             if IsNode(Value) then
                 if Value.type == "BooleanLiteral" then
-                    table.insert(Accumulator, Value)
+                    table_insert(Accumulator, Value)
                 end
                 CollectLiterals(Value, Accumulator)
             elseif type(Value) == "table" then

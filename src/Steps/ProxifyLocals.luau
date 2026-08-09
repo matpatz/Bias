@@ -2,6 +2,7 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 
 local ProxifyLocals = StepHandler:AddStep("ProxifyLocals")
+local table_insert, table_remove = table.insert, table.remove
 
 local function IsNode(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
@@ -36,13 +37,13 @@ end
 local ScopeStack, ProxifyStack = {}, {}
 
 local function PushScope()
-	table.insert(ScopeStack, {})
-	table.insert(ProxifyStack, {})
+	table_insert(ScopeStack, {})
+	table_insert(ProxifyStack, {})
 end
 
 local function PopScope()
-	table.remove(ScopeStack)
-	table.remove(ProxifyStack)
+	table_remove(ScopeStack)
+	table_remove(ProxifyStack)
 end
 
 local function DeclareLocal(Name: string, ShouldProxy: boolean)

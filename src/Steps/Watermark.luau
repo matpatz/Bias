@@ -2,6 +2,7 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 
 local Watermark = StepHandler:AddStep("Watermark")
+local table_insert = table.insert
 
 function Watermark:apply(ast: table, pipeline: table): table
     local DeveloperSettings = pipeline.Config.DeveloperSettings
@@ -10,7 +11,7 @@ function Watermark:apply(ast: table, pipeline: table): table
         error("Watermark: no watermark configured in DeveloperSettings.Watermark")
     end
 
-    table.insert(ast.comments, {
+    table_insert(ast.comments, {
         type = "Comment",
         raw = WatermarkText,
         isWatermark = true,

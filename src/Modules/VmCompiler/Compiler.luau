@@ -3,9 +3,15 @@ local Scope, Proto, Opcodes = ModuleHandler:GetModule("Scope"), ModuleHandler:Ge
 
 local Compiler = ModuleHandler:AddModule("Compiler")
 Compiler.__index = Compiler
+local math_floor, math_max, math_random = math.floor, math.max, math.random
+local table_create, table_insert, table_remove = table.create, table.insert, table.remove
 
 function Compiler.New(): Compiler
-	return setmetatable({ Protos = {}, NextProto = 0, CodeBlobs = {} }, Compiler)
+	return setmetatable({ Protos = {}, NextProto = 0, CodeBlobs = {}, MacroMetadata = {} }, Compiler)
+end
+
+function Compiler:GetMacroMeta(FunctionNode: table): table
+	return self.MacroMetadata[FunctionNode] or {}
 end
 
 function Compiler:NewProtocol(ParentScope: table?): table
@@ -17,7 +23,7 @@ function Compiler:NewProtocol(ParentScope: table?): table
 		-- the parent scope of a sub-proto's top scope is the enclosing function's top scope,
 		-- enabling upvalue resolution across the boundary.
 		ProtocolNode.Scope.Parent = ParentScope.Scope
-		table.insert(ParentScope.Subprotos, ProtocolNode)
+		table_insert(ParentScope.Subprotos, ProtocolNode)
 		ProtocolNode.Parent = ParentScope
 	end
 	self.Protos[self.NextProto] = ProtocolNode
@@ -59,7 +65,7 @@ local function PatchLoopBreaks(Protocol: table, ...: number): number
 	for _, br in next, Protocol.Breaks[#Protocol.Breaks] do
 		Protocol:PatchJump(br, End)
 	end
-	TableLib.remove(Protocol.Breaks)
+	table_remove(Protocol.Breaks)
 	return End
 end
 
@@ -71,7 +77,7 @@ local function PatchLoopContinues(Protocol: table)
 			Protocol:PatchJump(JumpIdx, Target)
 		end
 	end
-	TableLib.remove(Protocol.Continues)
+	table_remove(Protocol.Continues)
 end
 
 -- Resolve an identifier to a local slot, an upvalue (registering + upref recursively), or a global.
@@ -213,7 +219,7 @@ function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNod
 	local MicroOpName = MicroOpMap[OpcodeIndex]
 	local MosOpName = MosBinOpMap[OpcodeIndex]
 	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream
-	local Roll = math.random(1, 3)
+	local Roll = math_random(1, 3)
 	if MicroOpName and Roll == 1 then
 		local FirstOperand = Swapped and RightRegister or LeftRegister
 		local SecondOperand = Swapped and LeftRegister or RightRegister
@@ -252,7 +258,7 @@ function Compiler:CompileUnary(Protocol: table, ScopeData: table, ExpressionNode
 	local MicroOpName = UnaryMicroOpMap[OpcodeIndex]
 	local MosOpName = MosUnaryOpMap[OpcodeIndex]
 	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream
-	local Roll = math.random(1, 3)
+	local Roll = math_random(1, 3)
 	if MicroOpName and Roll == 1 then
 		Protocol:Emit(Opcodes.LOAD_TMP, 0, ArgumentRegister)
 		Protocol:Emit(Opcodes[MicroOpName], 0)
@@ -381,14 +387,14 @@ function Compiler:CompileStatement(Protocol: table, ScopeData: table, Expression
 			error("VmCompiler: break outside loop")
 		end
 		local JumpIdx = Protocol:Emit(Opcodes.JUMP, 0, 0, 0)
-		TableLib.insert(BreakTargets[#BreakTargets], JumpIdx)
+		table_insert(BreakTargets[#BreakTargets], JumpIdx)
 	elseif NodeType == "ContinueStatement" then
 		local ContinueTargets = Protocol.Continues
 		if #ContinueTargets == 0 then
 			error("VmCompiler: continue outside loop")
 		end
 		local JumpIdx = Protocol:Emit(Opcodes.JUMP, 0, 0, 0)
-		TableLib.insert(ContinueTargets[#ContinueTargets], JumpIdx)
+		table_insert(ContinueTargets[#ContinueTargets], JumpIdx)
 	else
 		error("VmCompiler: unsupported statement: " .. tostring(NodeType))
 	end
@@ -398,7 +404,7 @@ function Compiler:CompileLocal(Protocol: table, ScopeData: table, ExpressionNode
 	local Variables = ExpressionNode.variables
 	local Initializers = ExpressionNode.init or {}
 	local Slots = {}
-	for _, Value in next, Variables do TableLib.insert(Slots, ScopeData:Declare(Value.name)) end
+	for _, Value in next, Variables do table_insert(Slots, ScopeData:Declare(Value.name)) end
 	if #Initializers == 0 then
 		return
 	end
@@ -518,7 +524,7 @@ function Compiler:CompileIf(Protocol: table, ScopeData: table, ExpressionNode: t
 			local JumpFalse = Protocol:Emit(Opcodes.CJFALSE, ConditionRegister, 0, 0)
 			self:CompileStatements(Protocol, ScopeData, clause.body)
 			local JumpEnd = Protocol:Emit(Opcodes.JUMP, 0, 0, 0)
-			TableLib.insert(endJumps, JumpEnd)
+			table_insert(endJumps, JumpEnd)
 			Protocol:PatchJump(JumpFalse, Protocol:GetInstructionCount())
 		end
 	end
@@ -528,8 +534,8 @@ function Compiler:CompileIf(Protocol: table, ScopeData: table, ExpressionNode: t
 end
 
 function Compiler:CompileWhile(Protocol: table, ScopeData: table, ExpressionNode: table)
-	TableLib.insert(Protocol.Breaks, {})
-	TableLib.insert(Protocol.Continues, {})
+	table_insert(Protocol.Breaks, {})
+	table_insert(Protocol.Continues, {})
 	local Start = Protocol:GetInstructionCount()
 	local ConditionRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.condition, ScopeData:Allocate(1))
 	local JumpFalse = Protocol:Emit(Opcodes.CJFALSE, ConditionRegister, 0, 0)
@@ -540,8 +546,8 @@ function Compiler:CompileWhile(Protocol: table, ScopeData: table, ExpressionNode
 end
 
 function Compiler:CompileRepeat(Protocol: table, ScopeData: table, ExpressionNode: table)
-	TableLib.insert(Protocol.Breaks, {})
-	TableLib.insert(Protocol.Continues, {})
+	table_insert(Protocol.Breaks, {})
+	table_insert(Protocol.Continues, {})
 	local Inner = Scope.New(ScopeData)
 	local Start = Protocol:GetInstructionCount()
 	self:CompileStatements(Protocol, Inner, ExpressionNode.body)
@@ -553,8 +559,8 @@ function Compiler:CompileRepeat(Protocol: table, ScopeData: table, ExpressionNod
 end
 
 function Compiler:CompileForNumeric(Protocol: table, ScopeData: table, ExpressionNode: table)
-	TableLib.insert(Protocol.Breaks, {})
-	TableLib.insert(Protocol.Continues, {})
+	table_insert(Protocol.Breaks, {})
+	table_insert(Protocol.Continues, {})
 	local BaseVal = ScopeData:Allocate(3)
 	self:CompileExpression(Protocol, ScopeData, ExpressionNode.start, BaseVal)
 	self:CompileExpression(Protocol, ScopeData, ExpressionNode["end"], BaseVal + 1)
@@ -593,7 +599,7 @@ function Compiler:CompileForGeneric(Protocol: table, ScopeData: table, Expressio
 	TableLib.insert(Protocol.Breaks, {})
 	TableLib.insert(Protocol.Continues, {})
 	local VariableCount = #ExpressionNode.variables
-	local BaseVal = ScopeData:Allocate(3 + math.max(VariableCount, 3))
+	local BaseVal = ScopeData:Allocate(3 + math_max(VariableCount, 3))
 	local Iterators = ExpressionNode.iterators
 	for Index, IteratorNode in next, Iterators do
 		if Index == #Iterators and IsMultiExpression(IteratorNode) then
@@ -605,7 +611,7 @@ function Compiler:CompileForGeneric(Protocol: table, ScopeData: table, Expressio
 	Protocol:Emit(Opcodes.FORITER, BaseVal)
 	local ControlSlots = {}
 	for _, Value in next, ExpressionNode.variables do
-		TableLib.insert(ControlSlots, ScopeData:Declare(Value.name))
+		table_insert(ControlSlots, ScopeData:Declare(Value.name))
 	end
 
 	local CallSite = BaseVal + 3
@@ -678,7 +684,7 @@ function Compiler:InjectFakeInstructions(Protocol: table)
 
     local Code = Protocol.Code
     local OriginalLen = #Code
-    local NewCode = table.create(OriginalLen + math.floor(OriginalLen / 2))
+	local NewCode = table_create(OriginalLen + math_floor(OriginalLen / 2))
     local OldToNew, FakeOpcodeIds = {}, {}
     for OpcodeId, OpcodeName in next, self.OpcodeIdToName do
         if OpcodeName:sub(1, 5) == "FAKE_" then
@@ -691,9 +697,9 @@ function Compiler:InjectFakeInstructions(Protocol: table)
         OldPosition = OldPosition + 1
         NewPosition = NewPosition + 1
         OldToNew[OldPosition] = NewPosition
-        if #FakeOpcodeIds > 0 and math.random(1, 10) <= 2 then
-            local FakeOpcodeId = FakeOpcodeIds[math.random(1, #FakeOpcodeIds)]
-            NewCode[NewPosition] = { FakeOpcodeId, math.random(0, 255), math.random(0, 255), math.random(0, 255) }
+		if #FakeOpcodeIds > 0 and math_random(1, 10) <= 2 then
+			local FakeOpcodeId = FakeOpcodeIds[math_random(1, #FakeOpcodeIds)]
+			NewCode[NewPosition] = { FakeOpcodeId, math_random(0, 255), math_random(0, 255), math_random(0, 255) }
             NewPosition = NewPosition + 1
         end
         NewCode[NewPosition] = Code[OldPosition]
@@ -732,13 +738,13 @@ function Compiler:FuseInstructions(Protocol: table): number
 			local NextA = NextInstr[2]
 			local NextB = NextInstr[3]
 			local NextC = NextInstr[4]
-			if NextC == OperandA and math.random(1, 3) == 1 then
+			if NextC == OperandA and math_random(1, 3) == 1 then
 				if NextOp == Opcodes.ADD then FusedOpcode = Opcodes.FUSE_ADD_CONST
 				elseif NextOp == Opcodes.SUB then FusedOpcode = Opcodes.FUSE_SUB_CONST
 				elseif NextOp == Opcodes.MUL then FusedOpcode = Opcodes.FUSE_MUL_CONST
 				elseif NextOp == Opcodes.DIV then FusedOpcode = Opcodes.FUSE_DIV_CONST
 				end
-			elseif NextB == OperandA and math.random(1, 3) == 1 then
+			elseif NextB == OperandA and math_random(1, 3) == 1 then
 				if NextOp == Opcodes.NOT then FusedOpcode = Opcodes.FUSE_NOT_CONST
 				elseif NextOp == Opcodes.UNM then FusedOpcode = Opcodes.FUSE_UNM_CONST
 				end

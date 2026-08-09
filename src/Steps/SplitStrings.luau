@@ -2,6 +2,9 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
 
 local SplitStrings = StepHandler:AddStep("SplitStrings")
+local math_random = math.random
+local string_sub = string.sub
+local table_insert = table.insert
 
 local Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz}~!#$%&()*+,-./:;<>?@^_"
 
@@ -151,11 +154,11 @@ function SplitStrings:apply(ast: table, pipeline: table): table
 		while Position <= #Value do
 			local Remaining = #Value - Position + 1
 			if Remaining <= MaxChunkLength then
-				Chunks[#Chunks + 1] = string.sub(Value, Position)
+				Chunks[#Chunks + 1] = string_sub(Value, Position)
 				break
 			end
-			local ChunkLength = math.random(MinChunkLength, MaxChunkLength)
-			Chunks[#Chunks + 1] = string.sub(Value, Position, Position + ChunkLength - 1)
+			local ChunkLength = math_random(MinChunkLength, MaxChunkLength)
+			Chunks[#Chunks + 1] = string_sub(Value, Position, Position + ChunkLength - 1)
 			Position = Position + ChunkLength
 		end
 
@@ -169,7 +172,7 @@ function SplitStrings:apply(ast: table, pipeline: table): table
 		end
 
 		for Index = #Chunks, 2, -1 do
-			local SwapWith = math.random(1, Index)
+			local SwapWith = math_random(1, Index)
 			ShuffleOrder[Index], ShuffleOrder[SwapWith] = ShuffleOrder[SwapWith], ShuffleOrder[Index]
 		end
 
@@ -201,12 +204,12 @@ function SplitStrings:apply(ast: table, pipeline: table): table
 			end
 		end
 		if not Found then
-			table.insert(ast.globals, Global)
+			table_insert(ast.globals, Global)
 		end
 	end
 
 	for Index = #DecoderAst.body, 1, -1 do
-		table.insert(ast.body, 1, DecoderAst.body[Index])
+		table_insert(ast.body, 1, DecoderAst.body[Index])
 	end
 
 	return ast

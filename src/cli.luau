@@ -1,4 +1,6 @@
 local Fs, Process, ModuleHandler = require("@lune/fs"), require("@lune/process"), require("./Modules/ModuleHandler")
+local string_find, string_gmatch, string_sub = string.find, string.gmatch, string.sub
+local table_insert = table.insert
 
 require("./Modules/Timing")
 require("./Modules/Logger")
@@ -30,10 +32,10 @@ for _, Argument in next, Arguments do
 	elseif Argument == "--debug" then
 		Debug = true
 	else
-		local EqualsPosition = string.find(Argument, "=", 1, true)
+		local EqualsPosition = string_find(Argument, "=", 1, true)
 		if EqualsPosition then
-			local Key = string.sub(Argument, 1, EqualsPosition - 1)
-			local Value = string.sub(Argument, EqualsPosition + 1)
+			local Key = string_sub(Argument, 1, EqualsPosition - 1)
+			local Value = string_sub(Argument, EqualsPosition + 1)
 			if Value == "true" then
 				Macros[Key] = true
 			elseif Value == "false" then
@@ -44,7 +46,7 @@ for _, Argument in next, Arguments do
 				Macros[Key] = Value
 			end
 		else
-			table.insert(Positional, Argument)
+			table_insert(Positional, Argument)
 		end
 	end
 end
@@ -67,17 +69,17 @@ if Debug and Config:Get("Debug/ConsoleOutput") == false then
 end
 
 local Source = Fs.readFile(Input)
-if string.sub(Source, 1, 3) == "\xEF\xBB\xBF" then
-	Source = string.sub(Source, 4)
+if string_sub(Source, 1, 3) == "\xEF\xBB\xBF" then
+	Source = string_sub(Source, 4)
 end
 local UserConfig = Config:GetConfig(Id)
 
 for MacroKey, MacroValue in next, Macros do
-	local DotPosition = string.find(MacroKey, "%.")
+	local DotPosition = string_find(MacroKey, "%.")
 	if DotPosition then
 		local Parts = {}
-		for Part in string.gmatch(MacroKey, "[^%.]+") do
-			table.insert(Parts, Part)
+		for Part in string_gmatch(MacroKey, "[^%.]+") do
+			table_insert(Parts, Part)
 		end
 		local Current = UserConfig.Steps
 		for Index = 1, #Parts - 1 do

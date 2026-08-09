@@ -4,6 +4,8 @@ local Parser = ModuleHandler:AddModule("Parser")
 
 local LuauParser = require("./Ast/LuauParser")
 local Renderer = require("./Ast/LuauRenderer")
+local debug_info = debug.info
+local table_insert = table.insert
 
 local function arr(x)
 	if x == nil then return {} end
@@ -132,7 +134,7 @@ function convertStatInner(node)
 	elseif k == "StatFunction" then
 		local parameters = convertLocals(node.func.args)
 		if node.func.self then
-			table.insert(parameters, 1, { type = "Identifier", name = "self", isLocal = true })
+		table_insert(parameters, 1, { type = "Identifier", name = "self", isLocal = true })
 		end
 		if node.func.vararg then
 			parameters[#parameters + 1] = { type = "VarargLiteral", value = "...", raw = "..." }
@@ -370,7 +372,7 @@ end
 
 function Parser:Parse(Source: string): table
 	local Timing = ModuleHandler:GetModule("Timing")
-	local Script = debug.info(2, "s") .. "Parser"
+	local Script = debug_info(2, "s") .. "Parser"
 	Timing:Start(Script, true)
 
 	local Ok, Result = LuauParser.parse(Source)

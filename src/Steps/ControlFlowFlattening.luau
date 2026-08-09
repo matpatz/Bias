@@ -2,6 +2,8 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler, Logger = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Logger")
 
 local ControlFlowFlattening = StepHandler:AddStep("ControlFlowFlattening")
+local math_ceil, math_floor, math_max = math.ceil, math.floor, math.max
+local table_remove = table.remove
 
 local UnhandledTypes = {
 	WhileStatement = true,
@@ -114,7 +116,7 @@ local function FlattenBody(Body: table): {table}
 	ProcessStatements(Body, NewBlock())
 
 	while #Blocks > 0 and #Blocks[#Blocks].stmts == 0 and not Blocks[#Blocks].returns do
-		table.remove(Blocks)
+		table_remove(Blocks)
 	end
 
 	return Blocks
@@ -126,9 +128,9 @@ local function InsertDummyBlocks(Blocks: {table}, Strength: number): {table}
 	end
 
 	local Result = {}
-	local TotalDummies = math.floor(Strength)
+	local TotalDummies = math_floor(Strength)
 	local Gaps = #Blocks - 1
-	local DummiesPerGap = math.max(math.ceil(TotalDummies / Gaps), 1)
+	local DummiesPerGap = math_max(math_ceil(TotalDummies / Gaps), 1)
 
 	for Index, Block in next, Blocks do
 		Result[#Result + 1] = Block
@@ -275,7 +277,7 @@ function ControlFlowFlattening:apply(ast: table, pipeline: table): table
 
 		if Node.type == "FunctionDeclaration" then
 			local Meta = Node.MacroMetadata or Metadata[Node] or {}
-			local ShouldFlatten = not (Meta.VTX_OMIT or Meta.VTX_OMIT_FUNCTION or Meta.VTX_OMIT_CFF)
+			local ShouldFlatten = not (Meta.OMIT or Meta.OMIT_FUNCTION or Meta.OMIT_CFF)
 
 			if ShouldFlatten and Node.body then
 				if ContainsUnhandled(Node.body) then

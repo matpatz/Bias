@@ -1,5 +1,6 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
+local table_insert, table_remove = table.insert, table.remove
 
 local AddProto = StepHandler:AddStep("AddProto")
 
@@ -41,11 +42,11 @@ function AddProto:apply(ast: table, pipeline: table): table
         },
     }
 
-    table.insert(ast.body, Invoke)
+    table_insert(ast.body, Invoke)
 
     for Index = #ast.globals, 1, -1 do
         if ExcludedGlobals[ast.globals[Index].name] then
-            table.remove(ast.globals, Index)
+            table_remove(ast.globals, Index)
         end
     end
 
@@ -62,7 +63,7 @@ function AddProto:apply(ast: table, pipeline: table): table
                     end
                 end
 
-                table.insert(Init.fields, {
+                table_insert(Init.fields, {
                     type = "TableValue",
                     value = {
                         type = "CallExpression",
@@ -124,7 +125,7 @@ function AddProto:apply(ast: table, pipeline: table): table
                         },
                     }},
                 }
-                table.insert(OldBody, StatementIndex + 1, ProxyStatement)
+                table_insert(OldBody, StatementIndex + 1, ProxyStatement)
             end
             break
         end
@@ -137,7 +138,7 @@ function AddProto:apply(ast: table, pipeline: table): table
                 local ExtraGlobals = { "typeof", "rawequal", "tostring", "error", "pcall", "setmetatable", "tonumber", "unpack", "type", "pairs", "next", "getmetatable", "collectgarbage", "rawget", "loadstring", "_VERSION", "newproxy", "setfenv", "rawset" }
                 local BaseIndex = #Init.fields + 1
                 for Index, Name in next, ExtraGlobals do
-                    table.insert(Init.fields, {
+                    table_insert(Init.fields, {
                         type = "TableValue",
                         value = {
                             type = "Identifier",

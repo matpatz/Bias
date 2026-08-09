@@ -2,17 +2,23 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
 
 local NumbersToExpressions = StepHandler:AddStep("NumbersToExpressions")
+local math_huge, math_max, math_min = math.huge, math.max, math.min
+local table_insert = table.insert
+local string_rep = string.rep
 
 local function IsNode(Value: any): boolean
     return type(Value) == "table" and type(Value.type) == "string"
 end
 
 local function CollectLiterals(Node: table, Accumulator: {table})
+    if Node.type == "FunctionDeclaration" and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
+        return
+    end
     for Index = 1, #Node do
         local Child = Node[Index]
         if IsNode(Child) then
             if Child.type == "NumericLiteral" then
-                table.insert(Accumulator, Child)
+                table_insert(Accumulator, Child)
             end
             CollectLiterals(Child, Accumulator)
         elseif type(Child) == "table" then
@@ -23,7 +29,7 @@ local function CollectLiterals(Node: table, Accumulator: {table})
         if type(Field) == "string" then
             if IsNode(Value) then
                 if Value.type == "NumericLiteral" then
-                    table.insert(Accumulator, Value)
+                    table_insert(Accumulator, Value)
                 end
                 CollectLiterals(Value, Accumulator)
             elseif type(Value) == "table" then
@@ -36,7 +42,7 @@ end
 local Random, Floor = math.random, math.floor
 
 local function IsInteger(Value: number): boolean
-    return Value == Floor(Value) and Value ~= math.huge and Value ~= -math.huge and Value == Value
+    return Value == Floor(Value) and Value ~= math_huge and Value ~= -math_huge and Value == Value
 end
 
 local function NumNode(Value: number): table
@@ -151,9 +157,9 @@ local function GenBitExpr(Value: number, Depth: number): table
 			BitCall("bxor", { NumNode(Mask), NumNode(Mask) }),
 		})
 	elseif Strategy == 5 then
-		local MaxLen = math.min(15, math.max(1, Value))
+		local MaxLen = math_min(15, math_max(1, Value))
 		local StringLength = Random(1, MaxLen)
-		local Str = string.rep("x", StringLength)
+		local Str = string_rep("x", StringLength)
 		local Diff = Value - StringLength
 		return BinaryNode("+", UnaryLenNode(StringNode(Str)), GenBitExpr(Diff, EffectiveDepth - 1))
 	else
@@ -176,7 +182,7 @@ function NumbersToExpressions:apply(ast: table, pipeline: table): table
             local Value = tonumber(Node.value)
             if Value ~= nil and not Seen[Value] then
                 Seen[Value] = true
-                table.insert(UniqueValues, Value)
+                table_insert(UniqueValues, Value)
             end
         end
     end
@@ -245,10 +251,10 @@ function NumbersToExpressions:apply(ast: table, pipeline: table): table
         },
     }
 
-    table.insert(ast.body, 1, NumbersDeclaration)
+    table_insert(ast.body, 1, NumbersDeclaration)
 
     pipeline.Tables = pipeline.Tables or {}
-    table.insert(pipeline.Tables, 1, "Numbers")
+    table_insert(pipeline.Tables, 1, "Numbers")
 
     return ast
 end

@@ -1,6 +1,7 @@
 local ModuleHandler = require("./ModuleHandler")
 
 local Config = ModuleHandler:AddModule("Config")
+local string_gmatch = string.gmatch
 
 local Fs, Serde = require("@lune/fs"), require("@lune/serde")
 
@@ -25,7 +26,7 @@ local UserConfigs = {}
 
 function Config:Get(Key: string): any
     local Current = Configs
-    for Part in string.gmatch(Key, "[^/]+") do
+    for Part in string_gmatch(Key, "[^/]+") do
         if type(Current) ~= "table" then
             return nil
         end

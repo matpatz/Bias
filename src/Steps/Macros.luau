@@ -2,21 +2,64 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler, Logger = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Logger")
 
 local Macros = StepHandler:AddStep("Macros")
+local math_random, string_gmatch = math.random, string.gmatch
+local table_insert = table.insert
+local bit32_bxor, bit32_lshift, bit32_band = bit32.bxor, bit32.lshift, bit32.band
+
+local function HashString(Str: string): number
+	local Hash = 5381
+	for Index = 1, #Str do
+		Hash = bit32_bxor(bit32_lshift(Hash, 5) + Hash, string.byte(Str, Index))
+	end
+	return bit32_band(Hash, 0x7FFFFFFF)
+end
 
 local FunctionMacros = {
-	VTX_CFF = true,
-	VTX_VM = true,
-	VTX_JIT = true,
-	VTX_JIT_MAX = true,
-	VTX_NO_VIRTUALIZE = true,
-	VTX_NO_UPVALUES = true,
-	VTX_INLINE = true,
-	VTX_OMIT = true,
-	VTX_OMIT_FUNCTION = true,
-	VTX_OMIT_CFF = true,
-	VTX_OMIT_VM = true,
-	VTX_ENC_FUNC = true,
-	VTX_ENCFUNC = true,
+	CFF = true,
+	VM = true,
+	JIT = true,
+	JIT_MAX = true,
+	NO_VIRTUALIZE = true,
+	NO_UPVALUES = true,
+	INLINE = true,
+	OMIT = true,
+	OMIT_FUNCTION = true,
+	OMIT_CFF = true,
+	OMIT_VM = true,
+	OMIT_CONSTANTS = true,
+	ENC_FUNC = true,
+	ENCFUNC = true,
+}
+
+-- Function macros that wrap the argument in a proxy rather than just stripping the macro call.
+-- NO_UPVALUES: wraps in a zero-upvalue proxy for callback compatibility.
+local WrapperFunctionMacros = {
+	NO_UPVALUES = function(InnerFn: table): table
+		local Vararg = { type = "VarargLiteral" }
+		return {
+			type = "CallExpression",
+			base = {
+				type = "FunctionDeclaration",
+				parameters = { { type = "Identifier", name = "fn" } },
+				body = { {
+					type = "ReturnStatement",
+					arguments = { {
+						type = "FunctionDeclaration",
+						parameters = { Vararg },
+						body = { {
+							type = "ReturnStatement",
+							arguments = { {
+								type = "CallExpression",
+								base = { type = "Identifier", name = "fn" },
+								arguments = { Vararg },
+							} },
+						} },
+					} },
+				} },
+			},
+			arguments = { InnerFn },
+		}
+	end,
 }
 
 local function EnsureDecoder(Ast: table, Pipeline: table)
@@ -42,22 +85,22 @@ local function EnsureDecoder(Ast: table, Pipeline: table)
 			end
 		end
 		if not Found then
-			table.insert(Ast.globals, Global)
+		table_insert(Ast.globals, Global)
 		end
 	end
 
 	for Index = #DecoderAst.body, 1, -1 do
-		table.insert(Ast.body, 1, DecoderAst.body[Index])
+		table_insert(Ast.body, 1, DecoderAst.body[Index])
 	end
 
 	Pipeline.Tables = Pipeline.Tables or {}
-	table.insert(Pipeline.Tables, "Decode85")
-	table.insert(Pipeline.Tables, "XorDecode")
-	table.insert(Pipeline.Tables, "MojibakeDecode")
+	table_insert(Pipeline.Tables, "Decode85")
+	table_insert(Pipeline.Tables, "XorDecode")
+	table_insert(Pipeline.Tables, "MojibakeDecode")
 end
 
 local function MakeDecodeCall(Encoded: string, Length: number): table
-	local Key = math.random(1, 255)
+	local Key = math_random(1, 255)
 	local Mojibaked = require("./EncryptStrings").Mojibake(require("./EncryptStrings").XorEncode(Encoded, Key))
 	return {
 		type = "CallExpression",
@@ -82,23 +125,39 @@ local function MakeDecodeCall(Encoded: string, Length: number): table
 	}
 end
 
+local function MakeRngCall(): table
+	return {
+		type = "CallExpression",
+		base = {
+			type = "MemberExpression",
+			base = { type = "Identifier", name = "math", isLocal = false },
+			indexer = ".",
+			identifier = { type = "Identifier", name = "random" },
+		},
+		arguments = {
+			{ type = "NumericLiteral", value = 0, raw = "0" },
+			{ type = "NumericLiteral", value = 2147483647, raw = "2147483647" },
+		},
+	}
+end
+
 local ExpressionMacros = {
-	VTX_OBFUSCATED = function(_, _)
+	OBFUSCATED = function(_, _)
 		return { type = "BooleanLiteral", value = true, raw = "true" }
 	end,
-	VTX_LINE = function(Node, _)
+	LINE = function(Node, _)
 		local Loc = Node.loc or {}
 		local Line = Loc.start and Loc.start.line or 0
 		return { type = "NumericLiteral", value = Line, raw = tostring(Line) }
 	end,
-	VTX_CRASH = function(_, _)
+	CRASH = function(_, _)
 		return {
 			type = "CallExpression",
 			base = { type = "Identifier", name = "error", isLocal = false },
 			arguments = { { type = "StringLiteral", value = "CRASH", raw = '"CRASH"' } },
 		}
 	end,
-	VTX_ENCSTR = function(Node, Ast, Pipeline)
+	ENCSTR = function(Node, Ast, Pipeline)
 		local Arguments = Node.arguments
 		if not Arguments or not Arguments[1] then
 			return nil
@@ -115,35 +174,18 @@ local ExpressionMacros = {
 		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
 		return MakeDecodeCall(Encoded, Length)
 	end,
-	VTX_ENC_STR = function(Node, Ast, Pipeline)
-		local Arguments = Node.arguments
-		if not Arguments or not Arguments[1] then
-			return nil
-		end
-		local Arg = Arguments[1]
-		if Arg.type ~= "StringLiteral" then
-			return Arg
-		end
-		local Str = Arg.value or ""
-		if #Str == 0 then
-			return Arg
-		end
-		EnsureDecoder(Ast, Pipeline)
-		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
-		return MakeDecodeCall(Encoded, Length)
-	end,
-	VTX_ENCNUM = function(Node, _)
+	ENCNUM = function(Node, _)
 		local Arguments = Node.arguments
 		if not Arguments or not Arguments[1] then
 			return nil
 		end
 		local Arg = Arguments[1]
 		if Arg.type ~= "NumericLiteral" then
-			return Arg
+			return nil
 		end
 		return require("./NumbersToExpressions").GenBitExpr(Arg.value, 2)
 	end,
-	VTX_COMPRESS = function(Node, Ast, Pipeline)
+	ENC_STR = function(Node, Ast, Pipeline)
 		local Arguments = Node.arguments
 		if not Arguments or not Arguments[1] then
 			return nil
@@ -160,15 +202,71 @@ local ExpressionMacros = {
 		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
 		return MakeDecodeCall(Encoded, Length)
 	end,
-	VTX_INDEX_TO_NUM = function(Node, _)
+	COMPRESS = function(Node, Ast, Pipeline)
 		local Arguments = Node.arguments
 		if not Arguments or not Arguments[1] then
 			return nil
 		end
+		local Arg = Arguments[1]
+		if Arg.type ~= "StringLiteral" then
+			return Arg
+		end
+		local Str = Arg.value or ""
+		if #Str == 0 then
+			return Arg
+		end
+		EnsureDecoder(Ast, Pipeline)
+		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
+		return MakeDecodeCall(Encoded, Length)
+	end,
+	INDEX_TO_NUM = function(Node, _)
+		local Arguments = Node.arguments
+		if not Arguments or not Arguments[1] then
+			return nil
+		end
+		local TableArg = Arguments[1]
+		if TableArg.type ~= "TableConstructorExpression" then
+			return TableArg
+		end
+		local NewFields = {}
+		for _, Field in next, TableArg.fields do
+			if Field.type == "TableKeyString" and Field.key and Field.key.name then
+				local Hash = HashString(Field.key.name)
+				NewFields[#NewFields + 1] = {
+					type = "TableKey",
+					key = { type = "NumericLiteral", value = Hash, raw = "[" .. tostring(Hash) .. "]" },
+					value = Field.value,
+				}
+			else
+				NewFields[#NewFields + 1] = Field
+			end
+		end
 		return {
-			type = "CallExpression",
-			base = { type = "Identifier", name = "tonumber", isLocal = false },
-			arguments = { Arguments[1] },
+			type = "TableConstructorExpression",
+			fields = NewFields,
+		}
+	end,
+	GET_RNG_SEED = function(_, _)
+		return MakeRngCall()
+	end,
+	GET_RNG = function(_, _)
+		return MakeRngCall()
+	end,
+}
+
+-- Expression macros that only work as plain identifiers, not as function calls.
+local NonCallableExpressionMacros = {
+	OBFUSCATED = true,
+	CRASH = true,
+}
+
+-- Macros that replace the entire CallStatement rather than just the CallExpression.
+local StatementMacros = {
+	CRASH = function()
+		return {
+			type = "WhileStatement",
+			condition = { type = "BooleanLiteral", value = true, raw = "true" },
+			body = {},
 		}
 	end,
 }
@@ -335,7 +433,7 @@ function Macros:apply(ast: table, pipeline: table): table
 		Available[Name] = true
 	end
 
-	-- Comment-based function macros: `--! @VTX_XXX` directly above a function
+	-- Comment-based function macros: `--! @XXX` directly above a function
 	-- declaration marks that function. Attach the metadata and strip the marker
 	-- comments so they never leak into the obfuscated output.
 	local FunctionDeclarations = {}
@@ -376,7 +474,7 @@ function Macros:apply(ast: table, pipeline: table): table
 		end
 		local CommentLine = Comment.loc and Comment.loc.start and Comment.loc.start.line or 0
 		local FoundMacro = false
-		for Name in string.gmatch(Comment.value or "", "@([%w_]+)") do
+		for Name in string_gmatch(Comment.value or "", "@([%w_]+)") do
 			if not Available[Name] then
 				continue
 			end
@@ -410,6 +508,15 @@ function Macros:apply(ast: table, pipeline: table): table
 	end
 
 	local function ReplaceMacro(Node)
+		if Node.type == "CallStatement" and Node.expression and Node.expression.type == "CallExpression"
+			and Node.expression.base and Node.expression.base.type == "Identifier" then
+			local Name = Node.expression.base.name
+			if Available[Name] and StatementMacros[Name] then
+				SpliceIntoParent(Node, StatementMacros[Name]())
+				return
+			end
+		end
+
 		if Node.type == "CallExpression" and Node.base and Node.base.type == "Identifier" then
 			local Name = Node.base.name
 			if not Available[Name] then
@@ -417,20 +524,29 @@ function Macros:apply(ast: table, pipeline: table): table
 			end
 
 			if FunctionMacros[Name] then
-				local FnArg = Node.arguments and Node.arguments[1]
-				if FnArg and IsNode(FnArg) then
-					FnArg.MacroMetadata = FnArg.MacroMetadata or {}
-					FnArg.MacroMetadata[Name] = true
-					SpliceIntoParent(Node, FnArg)
+				if WrapperFunctionMacros[Name] then
+					local FnArg = Node.arguments and Node.arguments[1]
+					if FnArg and IsNode(FnArg) then
+						SpliceIntoParent(Node, WrapperFunctionMacros[Name](FnArg))
+					end
+				else
+					local FnArg = Node.arguments and Node.arguments[1]
+					if FnArg and IsNode(FnArg) then
+						FnArg.MacroMetadata = FnArg.MacroMetadata or {}
+						FnArg.MacroMetadata[Name] = true
+						SpliceIntoParent(Node, FnArg)
+					end
 				end
 				return
 			end
 
-			local Handler = ExpressionMacros[Name]
-			if Handler then
-				local Replacement = Handler(Node, ast, pipeline)
-				if Replacement then
-					SpliceIntoParent(Node, Replacement)
+			if not NonCallableExpressionMacros[Name] then
+				local Handler = ExpressionMacros[Name]
+				if Handler then
+					local Replacement = Handler(Node, ast, pipeline)
+					if Replacement then
+						SpliceIntoParent(Node, Replacement)
+					end
 				end
 			end
 			return

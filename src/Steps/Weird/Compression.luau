@@ -2,6 +2,8 @@ local ModuleHandler = require("../../Modules/ModuleHandler")
 local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
 
 local Compression = StepHandler:AddStep("Compression")
+local math_ceil, math_max = math.ceil, math.max
+local table_concat, table_sort = table.concat, table.sort
 
 local WindowSize, MinMatch, MaxMatch = 4095, 3, 18
 
@@ -14,7 +16,7 @@ function Compression:apply(Ast: table, Pipeline: table): table
 	local SourceLength = #Source
 	local SourceBuffer = FromString(Source)
 
-	local Capacity = 4 + SourceLength + math.ceil(SourceLength / 8) + SourceLength
+	local Capacity = 4 + SourceLength + math_ceil(SourceLength / 8) + SourceLength
 	local OutputBuffer = Create(Capacity)
 
 	WriteU32(OutputBuffer, 0, SourceLength)
@@ -33,7 +35,7 @@ function Compression:apply(Ast: table, Pipeline: table): table
 
 			local BestMatchLength = 0
 			local BestOffset = 0
-			local SearchStart = math.max(0, Index - WindowSize)
+			local SearchStart = math_max(0, Index - WindowSize)
 
 			for WindowPosition = SearchStart, Index - 1 do
 				local MatchLength = 0
@@ -78,7 +80,7 @@ function Compression:apply(Ast: table, Pipeline: table): table
 	for ByteValue, _ in ByteFrequency do
 		UniqueByteValues[#UniqueByteValues + 1] = ByteValue
 	end
-	table.sort(UniqueByteValues)
+	table_sort(UniqueByteValues)
 
 	local NumUnique = #UniqueByteValues
 	local UseString = NumUnique <= 92
@@ -110,7 +112,7 @@ function Compression:apply(Ast: table, Pipeline: table): table
 			ValueEntries[#ValueEntries + 1] = "[" .. Character .. "]=" .. ByteValue
 		end
 
-		Loader = "local ValueMap={" .. table.concat(ValueEntries, ",") .. "}"
+		Loader = "local ValueMap={" .. table_concat(ValueEntries, ",") .. "}"
 			.. "local EncodedSource=\"" .. EncodedString .. "\""
 			.. [==[
 local create=buffer.create
@@ -141,7 +143,7 @@ local OriginalLength=readu32(SourceBuffer,0)
 			BytePos += 4
 		end
 
-		Loader = "local Words={" .. table.concat(Packed, ",") .. "}"
+		Loader = "local Words={" .. table_concat(Packed, ",") .. "}"
 			.. [==[
 local create=buffer.create
 local readu8=buffer.readu8

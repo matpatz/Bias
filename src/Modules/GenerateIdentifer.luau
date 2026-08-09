@@ -4,7 +4,7 @@ local GenerateIdentifier = ModuleHandler:AddModule("GenerateIdentifer")
 
 local string_char = string.char
 local math_random = math.random
-local table_concat = table.concat
+local table_concat, table_create = table.concat, table.create
 
 local LuauKeywords = {
 	["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true,
@@ -16,7 +16,7 @@ local LuauKeywords = {
 }
 
 function GenerateIdentifier.GenerateString(Length: number): string
-	local Result = table.create(Length)
+	local Result = table_create(Length)
 
 	for Index = 1, Length do
 		Result[Index] = string_char(math_random(65, 90))
@@ -28,7 +28,7 @@ end
 function GenerateIdentifier.GenerateLowercase(Length: number): string
 	local Result
 	repeat
-		Result = table.create(Length)
+		Result = table_create(Length)
 		for Index = 1, Length do
 			Result[Index] = string_char(math_random(97, 122))
 		end

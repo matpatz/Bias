@@ -3,6 +3,7 @@ local ModuleHandler = require("./ModuleHandler")
 local FileHandler = ModuleHandler:AddModule("FileHandler")
 
 local Fs, Luau = require("@lune/fs"), require("@lune/luau")
+local debug_info = debug.info
 
 function FileHandler:GetFileName(Path: string, ExcludeExtension: boolean): string
     local FileName = Path:match("([^/\\]+)$") or Path
@@ -15,7 +16,7 @@ function FileHandler:GetFileName(Path: string, ExcludeExtension: boolean): strin
 end
 
 function FileHandler:GetFile(Path: string)
-    local ModulePath = debug.info(1, "s")
+    local ModulePath = debug_info(1, "s")
     local ModuleDir = ModulePath:match("^(.*)[/\\]") or ""
     local SrcDir = ModuleDir:match("^(.*)[/\\]") or ""
     return require(SrcDir .. "/" .. Path)

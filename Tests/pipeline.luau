@@ -69,20 +69,20 @@ return function()
 	test.suite("macros", function()
 		test.case("comment markers do not leak into output", function()
 			local Source = [==[
---! @VTX_OMIT
+--! @OMIT
 local function omitFn()
 	return "omit"
 end
 print(omitFn())
 ]==]
 			local Output = Helpers.Obfuscate(Source)
-			check.equal(nil, Output:find("--! @VTX_"))
+			check.equal(nil, Output:find("--! @"))
 		end)
 
 		test.case("comment markers attach to the following function", function()
 			local Source = [==[
---! @VTX_OMIT
---! @VTX_CFF
+--! @OMIT
+--! @CFF
 local function markedFn()
 	return 1
 end
@@ -90,8 +90,7 @@ print(markedFn())
 ]==]
 			local Output = Helpers.Obfuscate(Source)
 			-- Markers must be consumed by the obfuscator (no leak), output still runs.
-			check.equal(nil, Output:find("VTX_OMIT"))
-			check.equal(nil, Output:find("VTX_CFF"))
+			check.equal(nil, Output:find("--! @"))
 		end)
 	end)
 end

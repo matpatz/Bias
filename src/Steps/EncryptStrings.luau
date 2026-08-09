@@ -4,6 +4,10 @@ local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandle
 local EncryptStrings = StepHandler:AddStep("EncryptStrings")
 
 local Floor, Byte, Char, Repeat = math.floor, string.byte, string.char, string.rep
+local bit32_bxor, buffer_fromstring, buffer_readu8 = bit32.bxor, buffer.fromstring, buffer.readu8
+local math_random, math_randomseed, os_clock = math.random, math.randomseed, os.clock
+local string_sub, table_concat, table_create, table_insert = string.sub, table.concat, table.create, table.insert
+local utf8_char, utf8_codes = utf8.char, utf8.codes
 
 local Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz{[|]~!#$%&*+,-./;>?@^_\`"
 do
@@ -11,12 +15,12 @@ do
 	for Index = 1, #Alphabet do
 		Characters[Index] = Alphabet:sub(Index, Index)
 	end
-	math.randomseed(os.clock())
+	math_randomseed(os_clock())
 	for Position = #Characters, 2, -1 do
-		local SwapPosition = math.random(1, Position)
+		local SwapPosition = math_random(1, Position)
 		Characters[Position], Characters[SwapPosition] = Characters[SwapPosition], Characters[Position]
 	end
-	Alphabet = table.concat(Characters)
+	Alphabet = table_concat(Characters)
 end
 local ByteMap = {}
 for Index = 1, #Alphabet do
@@ -39,23 +43,23 @@ local function Encode85(StringValue: string): (string, number)
             ByteMap[Number % 85]
         )
     end
-    return table.concat(Result), #StringValue
+	return table_concat(Result), #StringValue
 end
 
 local function Mojibake(StringValue: string): string
     local Characters = {}
     for Index = 1, #StringValue do
-        Characters[#Characters + 1] = utf8.char(bit32.bxor(Byte(StringValue, Index), 128))
-    end
-    return table.concat(Characters)
+		Characters[#Characters + 1] = utf8_char(bit32_bxor(Byte(StringValue, Index), 128))
+	end
+	return table_concat(Characters)
 end
 
 local function XorEncode(StringValue: string, Key: number): string
     local Characters = {}
     for Index = 1, #StringValue do
-        Characters[#Characters + 1] = Char(bit32.bxor(Byte(StringValue, Index), Key))
-    end
-    return table.concat(Characters)
+		Characters[#Characters + 1] = Char(bit32_bxor(Byte(StringValue, Index), Key))
+	end
+	return table_concat(Characters)
 end
 
 local DecoderSource = [=[
@@ -64,25 +68,25 @@ local function XorDecode(EncodedString, Key)
     local Byte = string.byte
     local Char = string.char
     for Index = 1, #EncodedString do
-        Result[#Result + 1] = Char(bit32.bxor(Byte(EncodedString, Index), Key))
-    end
-    return table.concat(Result)
+		Result[#Result + 1] = Char(bit32.bxor(Byte(EncodedString, Index), Key))
+	end
+	return table.concat(Result)
 end
 local function MojibakeDecode(EncodedString)
     local Result = {}
     local Byte = string.byte
     local Char = string.char
-    for _, Codepoint in utf8.codes(EncodedString) do
-        Result[#Result + 1] = Char(bit32.bxor(Codepoint, 128))
-    end
-    return table.concat(Result)
+	for _, Codepoint in utf8.codes(EncodedString) do
+		Result[#Result + 1] = Char(bit32.bxor(Codepoint, 128))
+	end
+	return table.concat(Result)
 end
 local Base85Alphabet = "]=] .. Alphabet .. [=["
 local function Decode85(EncodedString, OriginalLength)
-    local AlphabetBuffer = buffer.fromstring(Base85Alphabet)
-    local LookupTable = table.create(256, 0)
-    for Index = 0, 84 do
-        LookupTable[buffer.readu8(AlphabetBuffer, Index)] = Index
+	local AlphabetBuffer = buffer.fromstring(Base85Alphabet)
+	local LookupTable = table.create(256, 0)
+	for Index = 0, 84 do
+		LookupTable[buffer.readu8(AlphabetBuffer, Index)] = Index
     end
 
     local Result = {}
@@ -105,8 +109,8 @@ local function Decode85(EncodedString, OriginalLength)
         )
     end
 
-    local DecodedString = table.concat(Result)
-    return OriginalLength and string.sub(DecodedString, 1, OriginalLength) or DecodedString
+	local DecodedString = table.concat(Result)
+	return OriginalLength and string.sub(DecodedString, 1, OriginalLength) or DecodedString
 end
 ]=]
 
@@ -115,6 +119,9 @@ local function IsNode(Value: any): boolean
 end
 
 local function WalkChildren(Node: table, Visit: (table, table, any) -> (), Parent: table?, Key: any)
+    if Node.type == "FunctionDeclaration" and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
+        return
+    end
     for Index = 1, #Node do
         local Child = Node[Index]
         if IsNode(Child) then
@@ -137,7 +144,7 @@ local function WalkChildren(Node: table, Visit: (table, table, any) -> (), Paren
 end
 
 local function MakeDecodeCall(Encoded: string, Length: number): table
-    local Key = math.random(1, 255)
+	local Key = math_random(1, 255)
     local Mojibaked = Mojibake(XorEncode(Encoded, Key))
     return {
         type = "CallExpression",
@@ -229,13 +236,13 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
             end
         end
         if not Found then
-            table.insert(ast.globals, Global)
+            table_insert(ast.globals, Global)
         end
     end
 
     local DecoderCount = #DecoderAst.body
     for Index = #DecoderAst.body, 1, -1 do
-        table.insert(ast.body, 1, DecoderAst.body[Index])
+        table_insert(ast.body, 1, DecoderAst.body[Index])
     end
 
     local Entries = {}
@@ -258,12 +265,12 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
         },
     }
 
-    table.insert(ast.body, DecoderCount + 1, StringsDeclaration)
+    table_insert(ast.body, DecoderCount + 1, StringsDeclaration)
 
-    table.insert(pipeline.Tables, "Decode85")
-    table.insert(pipeline.Tables, "XorDecode")
-    table.insert(pipeline.Tables, "MojibakeDecode")
-    table.insert(pipeline.Tables, "Strings")
+    table_insert(pipeline.Tables, "Decode85")
+    table_insert(pipeline.Tables, "XorDecode")
+    table_insert(pipeline.Tables, "MojibakeDecode")
+    table_insert(pipeline.Tables, "Strings")
 
     return ast
 end

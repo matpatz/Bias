@@ -2,6 +2,7 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 
 local ConstantArray = StepHandler:AddStep("ConstantArray")
+local table_insert = table.insert
 
 local function IsNode(Value: any): boolean
     return type(Value) == "table" and type(Value.type) == "string"
@@ -60,7 +61,7 @@ function ConstantArray:apply(ast: table, pipeline: table): table
                     IndexByKey[Key] = #Collected + 1
                     Collected[IndexByKey[Key]] = Node
                 end
-                table.insert(Nodes, Node)
+                table_insert(Nodes, Node)
             end
         end
     end
@@ -108,7 +109,7 @@ function ConstantArray:apply(ast: table, pipeline: table): table
         local BaseName = BaseGlobalName(OriginalNode.base)
         if BaseName and not SeenGlobals[BaseName] then
             SeenGlobals[BaseName] = true
-            table.insert(ast.globals, { type = "Identifier", name = BaseName, isLocal = false })
+            table_insert(ast.globals, { type = "Identifier", name = BaseName, isLocal = false })
         end
     end
 
@@ -135,10 +136,10 @@ function ConstantArray:apply(ast: table, pipeline: table): table
         },
     }
 
-    table.insert(ast.body, 1, GlobalsDeclaration)
+    table_insert(ast.body, 1, GlobalsDeclaration)
 
     pipeline.Tables = pipeline.Tables or {}
-    table.insert(pipeline.Tables, 1, "Globals")
+    table_insert(pipeline.Tables, 1, "Globals")
 
     return ast
 end

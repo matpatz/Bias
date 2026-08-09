@@ -1,4 +1,7 @@
 local Renderer = {}
+local math_floor, math_random = math.floor, math.random
+local string_byte, string_format = string.byte, string.format
+local table_concat = table.concat
 
 local BinaryOps = { "+", "-", "*", "/", "//", "%", "^", "..", "~=", "==", "<", "<=", ">", ">=", "and", "or" }
 local UnaryOps = { "not", "-", "#" }
@@ -26,7 +29,7 @@ local function ensureSeparator(buf)
 	if #buf == 0 then return end
 	local last = buf[#buf]
 	if #last == 0 then return end
-	local lastChar = string.byte(last, #last)
+	local lastChar = string_byte(last, #last)
 	if (lastChar >= 48 and lastChar <= 57)
 		or (lastChar >= 65 and lastChar <= 90)
 		or (lastChar >= 97 and lastChar <= 122)
@@ -46,7 +49,7 @@ local function escStr(s)
 	local out = {}
 	for Index = 1, #s do
 		local Char = s:sub(Index, Index)
-		local ByteValue = string.byte(Char)
+		local ByteValue = string_byte(Char)
 		if ByteValue == 92 then
 			out[#out + 1] = "\\\\"
 		elseif ByteValue == 34 then
@@ -58,12 +61,12 @@ local function escStr(s)
 		elseif ByteValue == 9 then
 			out[#out + 1] = "\\t"
 		elseif ByteValue < 32 or ByteValue > 126 then
-			out[#out + 1] = string.format("\\x%02X", ByteValue)
+			out[#out + 1] = string_format("\\x%02X", ByteValue)
 		else
 			out[#out + 1] = Char
 		end
 	end
-	return table.concat(out)
+	return table_concat(out)
 end
 
 local function isAlphaNum(c)
@@ -72,7 +75,7 @@ end
 
 local function isAlphaNumChar(s)
 	if #s == 0 then return false end
-	return isAlphaNum(string.byte(s, 1))
+	return isAlphaNum(string_byte(s, 1))
 end
 
 local function fmtExprList(nodes, depth)
@@ -127,7 +130,7 @@ local function fmtBody(body, depth)
 			end
 		end
 	end
-	return table.concat(lines, "\n")
+	return table_concat(lines, "\n")
 end
 
 function fmtExpr(e, depth)
@@ -680,7 +683,7 @@ local function randomRenameLocals(ast)
 
 	local function shuffleArray(arr)
 		for i = #arr, 2, -1 do
-			local j = math.random(1, i)
+			local j = math_random(1, i)
 			arr[i], arr[j] = arr[j], arr[i]
 		end
 	end
@@ -698,7 +701,7 @@ local function randomRenameLocals(ast)
 					local n = ri
 					for _ = 1, curLen - 1 do
 						rest = shuffledNext[(n % 63) + 1] .. rest
-						n = math.floor(n / 63)
+						n = math_floor(n / 63)
 					end
 					local name = shuffledFirst[fi] .. rest
 					if not isUsed(name) then
@@ -782,17 +785,17 @@ function Renderer.renderMinified(ast)
 	local buf = {}
 	local header = buildHeader(ast)
 	if #header > 0 then
-		buf[#buf + 1] = table.concat(header, "\n") .. "\n"
+		buf[#buf + 1] = table_concat(header, "\n") .. "\n"
 	end
 	pushBody(buf, {}, arr(ast.body))
-	return table.concat(buf)
+	return table_concat(buf)
 end
 
 function Renderer.renderPretty(ast)
 	local body = fmtBody(arr(ast.body), 0)
 	local header = buildHeader(ast)
 	if #header > 0 then
-		body = table.concat(header, "\n") .. "\n" .. body
+		body = table_concat(header, "\n") .. "\n" .. body
 	end
 	return body
 end
