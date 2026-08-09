@@ -25,7 +25,9 @@ Obfuscator.Obfuscate = function(Source: string, UserConfig: table): string
 
     if UserConfig.Debug.TempFiles then
         Fs, Serde = require("@lune/fs"), require("@lune/serde")
-        Fs.writeFile("src/Temp/TempAstFinal.json", Serde.encode("json", Ast, true))
+        pcall(function()
+            Fs.writeFile("src/Temp/TempAstFinal.json", Serde.encode("json", Ast, true))
+        end)
     end
     local OutputSource, EndTime = Parser:ToSource(Ast, UserConfig.Steps.Minify.Enabled), Timing:Stop("Obfuscation")
 

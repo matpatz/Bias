@@ -72,6 +72,8 @@
             "Configural": true,
             "Enabled": true,
 
+            "DeadCode": false,
+
             "Encrypt_jumps": true,
             "Strength": 20
         },

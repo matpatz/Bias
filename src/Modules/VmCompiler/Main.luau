@@ -323,7 +323,7 @@ local OpcodeTemplates = {
     FORITER = {
         [=[
             local IterValue = Registers[InstructionBuffer[2]]
-            if type(IterValue) == "table" then
+            if type(IterValue) == %TABLE_STR% then
                 local IterMeta = getmetatable(IterValue)
                 if IterMeta and IterMeta.__iter then
                     IterValue = IterMeta.__iter(IterValue)
@@ -334,7 +334,7 @@ local OpcodeTemplates = {
         [=[
             local IterRegister = InstructionBuffer[2]
             local IterCandidate = Registers[IterRegister]
-            if typeof(IterCandidate) == "table" then
+            if typeof(IterCandidate) == %TABLE_STR% then
                 local IterHandler = getmetatable(IterCandidate)
                 if IterHandler and IterHandler.__iter then
                     Registers[IterRegister] = IterHandler.__iter(IterCandidate)
@@ -789,7 +789,21 @@ end
 
 ]])
 
-    Emit("%KEY_DERIV%\n\n%BLOB_VARS%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal Protos = %PROTOS%\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, \"DecryptionKey\", DecryptionKey)\n\n")
+    local DkKey = math_random(1, 255)
+    local DkEncoded = EncryptStrings.XorEncode("DecryptionKey", DkKey)
+    local DkEscaped = {}
+    for Index = 1, #DkEncoded do
+        DkEscaped[Index] = string_format("\\%03d", string_byte(DkEncoded, Index))
+    end
+    Emit("%KEY_DERIV%\n\n%BLOB_VARS%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal Protos = %PROTOS%\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, XorDecode(\"" .. table_concat(DkEscaped) .. "\", " .. DkKey .. "), DecryptionKey)\n\n")
+
+    local TableKey = math_random(1, 255)
+    local TableEncoded = EncryptStrings.XorEncode("table", TableKey)
+    local TableEscaped = {}
+    for Index = 1, #TableEncoded do
+        TableEscaped[Index] = string_format("\\%03d", string_byte(TableEncoded, Index))
+    end
+    local TableXorCall = "XorDecode(\"" .. table_concat(TableEscaped) .. "\", " .. TableKey .. ")"
 
     Emit([[local ClosureRegistry = {}
 
@@ -917,9 +931,21 @@ local function Call(ProtoId, Args, Upvalues, Env)
     end
 
     local DispatchKey = CompilerInstance.DispatchKey or 0
+    local HashShiftA = CompilerInstance.HashShiftA
+    local HashShiftB = CompilerInstance.HashShiftB
+    local HashSeed = CompilerInstance.HashSeed
+
+    local function HashDispatchValue(Value: number): number
+        local Hashed = bit32_bxor(Value, HashSeed)
+        Hashed = bit32_bxor(Hashed, bit32_lshift(Hashed, HashShiftA))
+        Hashed = bit32_bxor(Hashed, bit32_rshift(Hashed, HashShiftB))
+        return Hashed
+    end
+
     local AllOpcodeEntries = {}
     for OpcodeName, OpcodeId in next, NameToId do
-        AllOpcodeEntries[#AllOpcodeEntries + 1] = { Id = bit32_bxor(OpcodeId, DispatchKey), Name = OpcodeName }
+        local RawId = bit32_bxor(OpcodeId, DispatchKey)
+        AllOpcodeEntries[#AllOpcodeEntries + 1] = { Id = HashDispatchValue(RawId), Name = OpcodeName }
     end
     table_sort(AllOpcodeEntries, function(A, B) return A.Id < B.Id end)
 
@@ -937,7 +963,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
                 HandlerCode = ProcessHandler(Entry.Name)
             end
             return string_format(
-                "%sif OpcodeValue == %d then\n%s%s\n%send\n",
+                "%sif DispatchValue == %d then\n%s%s\n%send\n",
                 Indent, Entry.Id, Indent, HandlerCode, Indent
             )
         end
@@ -946,7 +972,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
         local LeftCode = GenerateDispatchBST(StartIndex, MidIndex, Indent .. "    ")
         local RightCode = GenerateDispatchBST(MidIndex + 1, FinishIndex, Indent .. "    ")
         return string_format(
-            "%sif OpcodeValue <= %d then\n%s%selse\n%s%send\n",
+            "%sif DispatchValue <= %d then\n%s%selse\n%s%send\n",
             Indent, PivotValue, LeftCode, Indent, RightCode, Indent
         )
     end
@@ -954,10 +980,25 @@ local function Call(ProtoId, Args, Upvalues, Env)
     local DispatchCode = GenerateDispatchBST(1, #AllOpcodeEntries, BSTIndent)
 
     -- Main dispatch loop + entry point as a single block
+    -- Dispatch params are derived from the code blob hash at runtime, not emitted as literals.
     Emit(string.format([[
     local CanaryAccum = 0
     local LastCanaryClock = Clock()
-    local DispatchKey = %d
+    local DispatchHashSeed = 0
+    for BlobIdx = 1, #CodeBlob0 do
+        DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(CodeBlob0, BlobIdx) + BlobIdx)
+        DispatchHashSeed = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 7))
+    end
+    if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
+    local DispatchKey = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 11))
+    local DispatchSeed = bit32.bxor(DispatchHashSeed, bit32.rshift(DispatchHashSeed, 17))
+    local TmpSA = bit32.bxor(DispatchHashSeed %% 256, bit32.rshift(DispatchHashSeed, 8) %% 256)
+    TmpSA = bit32.bxor(TmpSA, bit32.lshift(TmpSA, 5))
+    local DispatchShiftA = TmpSA %% 13 + 3
+    local TmpSB = bit32.bxor(bit32.rshift(DispatchHashSeed, 12) %% 256, bit32.rshift(DispatchHashSeed, 20) %% 256)
+    TmpSB = bit32.bxor(TmpSB, bit32.lshift(TmpSB, 7))
+    local DispatchShiftB = TmpSB %% 13 + 3
+    if DispatchShiftB == DispatchShiftA then DispatchShiftB = DispatchShiftA %% 13 + 4; if DispatchShiftB > 15 then DispatchShiftB = 3; end end
     while InstructionPointer <= CodeLength do
         InstructionBuffer = FlatCode[InstructionPointer]
         InstructionPointer = InstructionPointer + 1
@@ -965,6 +1006,9 @@ local function Call(ProtoId, Args, Upvalues, Env)
         StackRegisterB = StackBase + InstructionBuffer[3]
         StackRegisterC = StackBase + InstructionBuffer[4]
         local OpcodeValue = bit32.bxor(InstructionBuffer[1], DispatchKey)
+        local DispatchValue = bit32.bxor(OpcodeValue, DispatchSeed)
+        DispatchValue = bit32.bxor(DispatchValue, bit32.lshift(DispatchValue, DispatchShiftA))
+        DispatchValue = bit32.bxor(DispatchValue, bit32.rshift(DispatchValue, DispatchShiftB))
 %s
         if _ReturnValues ~= nil then
             break
@@ -987,7 +1031,7 @@ local function Run(...)
 end
 
 return Run(...)
-]], DispatchKey, DispatchCode))
+]], DispatchCode))
 
     local Runtime = table_concat(Parts)
     Runtime = string_gsub(Runtime, "%%PROTOS%%", (string_gsub(ProtosSource, "%%", "%%%%")))
@@ -995,6 +1039,7 @@ return Run(...)
     Runtime = string_gsub(Runtime, "%%BLOB_VARS%%", (string_gsub(BlobVarsStr, "%%", "%%%%")))
     Runtime = string_gsub(Runtime, "%%INTEGRITY_CHECK%%", (string_gsub(IntegrityCheckCode, "%%", "%%%%")))
     Runtime = string_gsub(Runtime, "%%ENVIRONMENT_CHECKS%%", (string_gsub(EnvironmentChecksCode, "%%", "%%%%")))
+    Runtime = string_gsub(Runtime, "%%TABLE_STR%%", TableXorCall)
     Runtime = string_gsub(Runtime, "%%STR_PHASE_THRESHOLD%%", tostring(math_random(5, 10)))
     Runtime = string_gsub(Runtime, "%%NUM_PHASE_THRESHOLD%%", tostring(math_random(3, 7)))
 
@@ -1071,6 +1116,29 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?): string
     local EncryptJumps = Config:Get("Steps/ControlFlowFlattening/Encrypt_jumps")
     local DispatchKey = EncryptJumps and math_random(1, 2147483647) or 0
     
+    local function DeriveDispatchParams(Seed: number): (number, number, number, number)
+        local DK = bit32_bxor(Seed, bit32_lshift(Seed, 11))
+        local DS = bit32_bxor(Seed, bit32_rshift(Seed, 17))
+        local SA = bit32_bxor(Seed % 256, bit32_rshift(Seed, 8) % 256)
+        SA = bit32_bxor(SA, bit32_lshift(SA, 5))
+        SA = SA % 13 + 3
+        local SB = bit32_bxor(bit32_rshift(Seed, 12) % 256, bit32_rshift(Seed, 20) % 256)
+        SB = bit32_bxor(SB, bit32_lshift(SB, 7))
+        SB = SB % 13 + 3
+        if SB == SA then SB = SA % 13 + 4; if SB > 15 then SB = 3 end end
+        return DK, DS, SA, SB
+    end
+    
+    local function HashBlobForDispatch(Blob: string): number
+        local Hash = 0
+        for CharIndex = 1, #Blob do
+            Hash = bit32_bxor(Hash, string_byte(Blob, CharIndex) + CharIndex)
+            Hash = bit32_bxor(Hash, bit32_lshift(Hash, 7))
+        end
+        if Hash == 0 then Hash = 2654435761 end
+        return Hash
+    end
+    
     local self = Compiler.New()
     self.VmSecurity = VmSecurity
     self.BuildKey = BuildKey
@@ -1135,6 +1203,16 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?): string
     local BlobVarsStr = table_concat(BlobVarLines, "\n")
     local IntegrityHash = ComputeIntegrityHash(self.CodeBlobs, self.NextProto)
     local IntegrityCheckCode, EnvironmentChecksCode = GenerateIntegrityCheck(self.CodeBlobs, self.NextProto, IntegrityHash), GenerateEnvironmentChecks()
+
+    -- Derive dispatch params from the code blob (same hash used at runtime)
+    local BlobForDispatch = self.CodeBlobs[0] or ""
+    local BlobHash = 0
+    for CharIndex = 1, #BlobForDispatch do
+        BlobHash = bit32_bxor(BlobHash, string_byte(BlobForDispatch, CharIndex) + CharIndex)
+        BlobHash = bit32_bxor(BlobHash, bit32_lshift(BlobHash, 7))
+    end
+    if BlobHash == 0 then BlobHash = 2654435761 end
+    self.DispatchKey, self.HashSeed, self.HashShiftA, self.HashShiftB = DeriveDispatchParams(BlobHash)
 
     return VmCompiler.EmitRuntime(self, ProtosSource, BlobVarsStr, IntegrityCheckCode, EnvironmentChecksCode)
 end

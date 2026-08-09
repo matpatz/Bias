@@ -5,7 +5,7 @@ return [=[
     "Debug": {
         "ConsoleOutput": true,
         "LuneCompatibility": true,
-        "TempFiles": false
+        "TempFiles": true
     },
     "DeveloperSettings": {
         "Watermark": "--[[ Bias --]]",
@@ -47,7 +47,9 @@ return [=[
                 "OMIT_CFF": "Omits only CFF processing.",
                 "OMIT_VM": "Omits only VM processing.",
                 "OMIT_CONSTANTS": "Omits constant obfuscation (numbers, strings, bools, arrays) for the function.",
-                "INDEX_TO_NUM": "Converts named table keys into numeric indices using a deterministic hash."
+                "INDEX_TO_NUM": "Converts named table keys into numeric indices using a deterministic hash.",
+                "GET_RNG_SEED": "Returns a unique, non-deterministic integer seed on every script execution.",
+                "GET_RNG": "Alias of GET_RNG_SEED."
             }
         },
         "ExpectedFunctionHashes": {
@@ -71,7 +73,7 @@ return [=[
         "ControlFlowFlattening": {
             "Configural": true,
             "Enabled": true,
-
+            "DeadCode": true,
             "Encrypt_jumps": true,
             "Strength": 20
         },

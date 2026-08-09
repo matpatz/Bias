@@ -23,6 +23,15 @@ local function BinOp(Operator: string, Left: table, Right: table): table
     }
 end
 
+local function LogOp(Operator: string, Left: table, Right: table): table
+    return {
+        type = "LogicalExpression",
+        operator = Operator,
+        left = Left,
+        right = Right,
+    }
+end
+
 local function GenerateComplexOp(TargetBool: boolean, Depth: number): table
     Depth = Depth or 0
     if Depth > 2 then
@@ -52,15 +61,15 @@ local function GenerateComplexOp(TargetBool: boolean, Depth: number): table
     elseif Strategy == 3 then
         if TargetBool then
             if Random(1, 2) == 1 then
-                return BinOp("and", GenerateComplexOp(true, Depth + 1), GenerateComplexOp(true, Depth + 1))
+                return LogOp("and", GenerateComplexOp(true, Depth + 1), GenerateComplexOp(true, Depth + 1))
             else
-                return BinOp("or", GenerateComplexOp(true, Depth + 1), GenerateComplexOp(false, Depth + 1))
+                return LogOp("or", GenerateComplexOp(true, Depth + 1), GenerateComplexOp(false, Depth + 1))
             end
         else
             if Random(1, 2) == 1 then
-                return BinOp("or", GenerateComplexOp(false, Depth + 1), GenerateComplexOp(false, Depth + 1))
+                return LogOp("or", GenerateComplexOp(false, Depth + 1), GenerateComplexOp(false, Depth + 1))
             else
-                return BinOp("and", GenerateComplexOp(false, Depth + 1), GenerateComplexOp(true, Depth + 1))
+                return LogOp("and", GenerateComplexOp(false, Depth + 1), GenerateComplexOp(true, Depth + 1))
             end
         end
     else

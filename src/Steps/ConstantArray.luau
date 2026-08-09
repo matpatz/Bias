@@ -63,7 +63,27 @@ function ConstantArray:apply(ast: table, pipeline: table): table
                 end
                 table_insert(Nodes, Node)
             end
+        elseif
+            Node.type == "CallExpression"
+            and Node.base
+            and Node.base.type == "Identifier"
+            and Node.base.isLocal == false
+        then
+            local BaseName = Node.base.name
+            if not IndexByKey[BaseName] then
+                IndexByKey[BaseName] = #Collected + 1
+                Collected[IndexByKey[BaseName]] = Node.base
+            end
+            table_insert(Nodes, Node.base)
         end
+    end
+
+    -- DEBUG: dump collected keys
+    local function DebugDump()
+        local Keys = {}
+        for K in next, IndexByKey do Keys[#Keys+1] = K end
+        table.sort(Keys)
+        warn("[ConstantArray] collected", #Collected, "keys:", table.concat(Keys, ", "))
     end
 
     local function Walk(Node)
@@ -106,15 +126,28 @@ function ConstantArray:apply(ast: table, pipeline: table): table
             value = DeepCopy(OriginalNode),
         }
 
-        local BaseName = BaseGlobalName(OriginalNode.base)
-        if BaseName and not SeenGlobals[BaseName] then
-            SeenGlobals[BaseName] = true
-            table_insert(ast.globals, { type = "Identifier", name = BaseName, isLocal = false })
+        if OriginalNode.type == "MemberExpression" then
+            local BaseName = BaseGlobalName(OriginalNode.base)
+            if BaseName and not SeenGlobals[BaseName] then
+                SeenGlobals[BaseName] = true
+                table_insert(ast.globals, { type = "Identifier", name = BaseName, isLocal = false })
+            end
+        else
+            local BaseName = OriginalNode.name
+            if BaseName and not SeenGlobals[BaseName] then
+                SeenGlobals[BaseName] = true
+                table_insert(ast.globals, { type = "Identifier", name = BaseName, isLocal = false })
+            end
         end
     end
 
     for _, Node in next, Nodes do
-        local Key = MemberKey(Node)
+        local Key
+        if Node.type == "MemberExpression" then
+            Key = MemberKey(Node)
+        else
+            Key = Node.name
+        end
         local Id = IndexByKey[Key]
         for Field in next, Node do
             Node[Field] = nil
