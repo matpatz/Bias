@@ -8,4 +8,4 @@ local console_reporter = require("@frktest/reporters/console_reporter")
 console_reporter.init()
 
 local frktest = require("@frktest/frktest")
-frktest.run()
+frktest.run() --

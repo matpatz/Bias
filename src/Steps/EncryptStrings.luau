@@ -3,7 +3,7 @@ local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandle
 
 local EncryptStrings = StepHandler:AddStep("EncryptStrings")
 
-local Floor, Byte, Char, Repeat = math.floor, string.byte, string.char, string.rep
+local Floor, Byte, string_char, string_rep = math.floor, string.byte, string.char, string.rep
 local bit32_bxor, buffer_fromstring, buffer_readu8 = bit32.bxor, buffer.fromstring, buffer.readu8
 local math_random, math_randomseed, os_clock = math.random, math.randomseed, os.clock
 local string_sub, table_concat, table_create, table_insert = string.sub, table.concat, table.create, table.insert
@@ -29,13 +29,13 @@ end
 
 local function Encode85(StringValue: string): (string, number)
     local Pad = (4 - #StringValue % 4) % 4
-    local Padded = StringValue .. Repeat("\0", Pad)
+    local Padded = StringValue .. string_rep("\0", Pad)
     local Result = {}
     for Index = 1, #Padded, 4 do
         local Byte1, Byte2, Byte3, Byte4 = Byte(Padded, Index, Index + 3)
         local Number = Byte1 * 16777216 + Byte2 * 65536 + Byte3 * 256 + Byte4
 
-        Result[#Result + 1] = Char(
+        Result[#Result + 1] = string.char(
             ByteMap[Floor(Number / 52200625) % 85],
             ByteMap[Floor(Number / 614125) % 85],
             ByteMap[Floor(Number / 7225) % 85],
@@ -57,7 +57,7 @@ end
 local function XorEncode(StringValue: string, Key: number): string
     local Characters = {}
     for Index = 1, #StringValue do
-		Characters[#Characters + 1] = Char(bit32_bxor(Byte(StringValue, Index), Key))
+		Characters[#Characters + 1] = string_char(bit32_bxor(Byte(StringValue, Index), Key))
 	end
 	return table_concat(Characters)
 end
