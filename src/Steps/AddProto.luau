@@ -6,7 +6,7 @@ local AddProto = StepHandler:AddStep("AddProto")
 
 local ExcludedGlobals = {
     rawequal = true, typeof = true, tostring = true, error = true, pcall = true, setmetatable = true, tonumber = true, Numbers = true, unpack = true, type = true, pairs = true,
-    getmetatable = true, collectgarbage = true, rawget = true, loadstring = true, _VERSION = true, next = true, newproxy = true,
+    getmetatable = true, rawget = true, loadstring = true, _VERSION = true, next = true, newproxy = true,
 }
 
 function AddProto:apply(ast: table, pipeline: table): table
@@ -104,22 +104,6 @@ function AddProto:apply(ast: table, pipeline: table): table
                                             body = {},
                                         },
                                     },
-                                    {
-                                        type = "MapValue",
-                                        key = { type = "Identifier", name = "__len", isLocal = false },
-                                        value = {
-                                            type = "FunctionDeclaration",
-                                            identifier = nil,
-                                            isLocal = false,
-                                            parameters = {},
-                                            body = {
-                                                {
-                                                    type = "ReturnStatement",
-                                                    arguments = {{ type = "NumericLiteral", value = 0, raw = "0" }},
-                                                },
-                                            },
-                                        },
-                                    },
                                 },
                             },
                         },
@@ -135,7 +119,7 @@ function AddProto:apply(ast: table, pipeline: table): table
         if Statement.type == "LocalStatement" and #Statement.variables > 0 and Statement.variables[1].name == "_GlobalsData" then
             local Init = Statement.init[1]
             if Init and Init.type == "TableConstructorExpression" then
-                local ExtraGlobals = { "typeof", "rawequal", "tostring", "error", "pcall", "setmetatable", "tonumber", "unpack", "type", "pairs", "next", "getmetatable", "collectgarbage", "rawget", "loadstring", "_VERSION", "newproxy", "setfenv", "rawset" }
+                local ExtraGlobals = { "typeof", "rawequal", "tostring", "error", "pcall", "setmetatable", "tonumber", "unpack", "type", "pairs", "next", "getmetatable", "rawget", "loadstring", "_VERSION", "newproxy", "setfenv", "rawset" }
                 local BaseIndex = #Init.fields + 1
                 for Index, Name in next, ExtraGlobals do
                     table_insert(Init.fields, {

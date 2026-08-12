@@ -22,6 +22,15 @@ local Cases = {
 	"Macros",
 	"CompoundAssign",
 	"ClosuresAsFunctions",
+	"HookedConcat",
+	"SuperCalls",
+	"ArithmeticOps",
+	"UnaryAndLength",
+	"TableMutation",
+	"VarargAndReturns",
+	"NumericLoops",
+	"MethodCall",
+	"ClosureFactory",
 }
 
 return function()

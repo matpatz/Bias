@@ -64,22 +64,22 @@ end
 
 local DecoderSource = [=[
 local function XorDecode(EncodedString, Key)
-    local Result = {}
+    local Result = ""
     local Byte = string.byte
     local Char = string.char
     for Index = 1, #EncodedString do
-		Result[#Result + 1] = Char(bit32.bxor(Byte(EncodedString, Index), Key))
+		Result = Result .. Char(bit32.bxor(Byte(EncodedString, Index), Key))
 	end
-	return table.concat(Result)
+	return Result
 end
 local function MojibakeDecode(EncodedString)
-    local Result = {}
+    local Result = ""
     local Byte = string.byte
     local Char = string.char
 	for _, Codepoint in utf8.codes(EncodedString) do
-		Result[#Result + 1] = Char(bit32.bxor(Codepoint, 128))
+		Result = Result .. Char(bit32.bxor(Codepoint, 128))
 	end
-	return table.concat(Result)
+	return Result
 end
 local Base85Alphabet = "]=] .. Alphabet .. [=["
 local function Decode85(EncodedString, OriginalLength)
@@ -89,7 +89,7 @@ local function Decode85(EncodedString, OriginalLength)
 		LookupTable[buffer.readu8(AlphabetBuffer, Index)] = Index
     end
 
-    local Result = {}
+    local Result = ""
     local Floor = math.floor
     local Byte = string.byte
     local Char = string.char
@@ -101,7 +101,7 @@ local function Decode85(EncodedString, OriginalLength)
                       LookupTable[Byte4] * 85 +
                       LookupTable[Byte5]
 
-        Result[#Result + 1] = Char(
+        Result = Result .. Char(
             Floor(Value / 16777216) % 256,
             Floor(Value / 65536) % 256,
             Floor(Value / 256) % 256,
@@ -109,8 +109,36 @@ local function Decode85(EncodedString, OriginalLength)
         )
     end
 
-	local DecodedString = table.concat(Result)
+	local DecodedString = Result
 	return OriginalLength and string.sub(DecodedString, 1, OriginalLength) or DecodedString
+end
+local function Decode85Range(EncodedString, StartPosition, Length)
+	local AlphabetBuffer = buffer.fromstring(Base85Alphabet)
+	local LookupTable = table.create(256, 0)
+    for Index = 0, 84 do
+		LookupTable[buffer.readu8(AlphabetBuffer, Index)] = Index
+    end
+    local FirstByte = StartPosition - 1
+    local LastByte = FirstByte + Length - 1
+    local Result = ""
+    local Byte = string.byte
+    local Char = string.char
+    local Floor = math.floor
+    for BlockStart = FirstByte - FirstByte % 4, LastByte - LastByte % 4, 4 do
+        local EncodedStart = BlockStart / 4 * 5 + 1
+        local Byte1, Byte2, Byte3, Byte4, Byte5 = Byte(EncodedString, EncodedStart, EncodedStart + 4)
+        local Value = LookupTable[Byte1] * 52200625 + LookupTable[Byte2] * 614125 + LookupTable[Byte3] * 7225 + LookupTable[Byte4] * 85 + LookupTable[Byte5]
+        local DecodedBlock = Char(
+            Floor(Value / 16777216) % 256,
+            Floor(Value / 65536) % 256,
+            Floor(Value / 256) % 256,
+            Value % 256
+        )
+        local BlockFirst = math.max(FirstByte - BlockStart, 0) + 1
+        local BlockLast = math.min(LastByte - BlockStart + 1, 4)
+        Result = Result .. string.sub(DecodedBlock, BlockFirst, BlockLast)
+    end
+    return Result
 end
 ]=]
 

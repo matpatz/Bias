@@ -15,7 +15,6 @@ return [=[
             "InjectFakeInstructions": false,
             "EncryptBytecode": true,
             "FakeInstructionCount": 5,
-            "GarbageCollection": true,
             "MicroOpcodeStream": true
         },
         "Database": {

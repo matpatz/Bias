@@ -139,12 +139,12 @@ local function SerializeSubprotos(NodeType: table): string
 end
 
 local function SerializeProtocol(CompilerInstance: table, ProtocolNode: table): string
-	local FN = CompilerInstance.FieldNames
-	return string_format(
-		"[%d]={" .. FN.Code .. "=%s," .. FN.Numbers .. "=%s," .. FN.Strings .. "=%s," .. FN.UpvalueRefs .. "=%s," .. FN.Subprotos .. "=%s," .. FN.NumParams .. "=%d," .. FN.IsVararg .. "=%s," .. FN.NumLocals .. "=%d}",
-		ProtocolNode.Index,
-		SerializeCode(CompilerInstance, ProtocolNode.Code, ProtocolNode.Index),
-		SerializeNumbers(ProtocolNode.Numbers),
+    local FN = CompilerInstance.FieldNames
+    return string_format(
+        "[%d]={" .. FN.Code .. "=%s," .. FN.Numbers .. "=%s," .. FN.Strings .. "=%s," .. FN.UpvalueRefs .. "=%s," .. FN.Subprotos .. "=%s," .. FN.NumParams .. "=%d," .. FN.IsVararg .. "=%s," .. FN.NumLocals .. "=%d}",
+        ProtocolNode.Index,
+        SerializeCode(CompilerInstance, ProtocolNode.Code, ProtocolNode.Index),
+        SerializeNumbers(ProtocolNode.Numbers),
 		SerializeStrings(ProtocolNode.Strings, ProtocolNode.StringKey),
 		SerializeUpvalues(ProtocolNode.UpvalueReferences),
 		SerializeSubprotos(ProtocolNode.Subprotos),
@@ -264,12 +264,41 @@ local OpcodeTemplates = {
     LOADBOOL = { "Registers[InstructionBuffer[2]] = InstructionBuffer[3] ~= 0", "if InstructionBuffer[3] ~= 0 then Registers[InstructionBuffer[2]] = true else Registers[InstructionBuffer[2]] = false end", "local BoolResult = InstructionBuffer[3] ~= 0; Registers[InstructionBuffer[2]] = BoolResult", "Registers[InstructionBuffer[2]] = (InstructionBuffer[3] ~= 0) == true" },
     LOADNIL = { "Registers[InstructionBuffer[2]] = nil", "Registers[InstructionBuffer[2]] = nil; local DiscardedNil = nil", "local _NilTarget = InstructionBuffer[2]; Registers[_NilTarget] = nil" },
     GETGLOBAL = { "Registers[InstructionBuffer[2]] = Env[Strings[InstructionBuffer[3]]]", "local GlobalKey = Strings[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = Env[GlobalKey]", "Registers[InstructionBuffer[2]] = Env[Strings[InstructionBuffer[3]]]; local DiscardedNil = nil", "local EnvironmentRef = Env; local KeyRef = Strings[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = EnvironmentRef[KeyRef]" },
+    SUPER_GETGLOBAL_CALL = {
+        [=[
+            local SuperFunction = Env[Strings[InstructionBuffer[3]]]
+            local SuperClosureData = ClosureRegistry[SuperFunction]
+            local SuperResult
+            if SuperClosureData then
+                SuperResult = Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%))
+            else
+                SuperResult = Pack(SuperFunction())
+            end
+            Registers[InstructionBuffer[2]] = SuperResult[1]
+        ]=],
+        "local SuperFunction = Env[Strings[InstructionBuffer[3]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; local SuperResult = SuperClosureData and Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)) or Pack(SuperFunction()); Registers[InstructionBuffer[2]] = SuperResult[1]",
+    },
     SETGLOBAL = { "Env[Strings[InstructionBuffer[3]]] = Registers[InstructionBuffer[2]]", "local GlobalKey = Strings[InstructionBuffer[3]]; Env[GlobalKey] = Registers[InstructionBuffer[2]]", "local EnvironmentRef = Env; local ValueReference = Registers[InstructionBuffer[2]]; EnvironmentRef[Strings[InstructionBuffer[3]]] = ValueReference" },
     GETUPVAL = { "Registers[InstructionBuffer[2]] = UpvaluesList[InstructionBuffer[3]][1]", "local UpvalueBox = UpvaluesList[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = UpvalueBox[1]", "local UpvalueIndex = InstructionBuffer[3]; local UpvalueSource = UpvaluesList[UpvalueIndex]; Registers[InstructionBuffer[2]] = UpvalueSource[1]" },
     SETUPVAL = { "UpvaluesList[InstructionBuffer[3]][1] = Registers[InstructionBuffer[2]]", "local UpvalueBox = UpvaluesList[InstructionBuffer[3]]; UpvalueBox[1] = Registers[InstructionBuffer[2]]", "local _UpvalueTarget = UpvaluesList[InstructionBuffer[3]]; _UpvalueTarget[1] = Registers[InstructionBuffer[2]]" },
     GETTABLE = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]][Registers[InstructionBuffer[4]]]", "local TableRef = Registers[InstructionBuffer[3]]; local KeyRef = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = TableRef[KeyRef]", "local _TableSource = Registers[InstructionBuffer[3]]; local _KeySource = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _TableSource[_KeySource]" },
     SETTABLE = { "Registers[InstructionBuffer[2]][Registers[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]", "local TableRef = Registers[InstructionBuffer[2]]; local KeyRef = Registers[InstructionBuffer[4]]; TableRef[KeyRef] = Registers[InstructionBuffer[3]]", "local TableDestination = Registers[InstructionBuffer[2]]; local KeyDestination = Registers[InstructionBuffer[4]]; TableDestination[KeyDestination] = Registers[InstructionBuffer[3]]" },
     GETFIELD = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]][Strings[InstructionBuffer[4]]]", "local TableRef = Registers[InstructionBuffer[3]]; local FieldKey = Strings[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = TableRef[FieldKey]", "local _FieldSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = _FieldSource[Strings[InstructionBuffer[4]]]" },
+    SUPER_GETFIELD_CALL = {
+        [=[
+            local SuperObject = Registers[InstructionBuffer[3]]
+            local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]
+            local SuperClosureData = ClosureRegistry[SuperFunction]
+            local SuperResult
+            if SuperClosureData then
+                SuperResult = Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%))
+            else
+                SuperResult = Pack(SuperFunction())
+            end
+            Registers[InstructionBuffer[2]] = SuperResult[1]
+        ]=],
+        "local SuperObject = Registers[InstructionBuffer[3]]; local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; local SuperResult = SuperClosureData and Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)) or Pack(SuperFunction()); Registers[InstructionBuffer[2]] = SuperResult[1]",
+    },
     SETFIELD = { "Registers[InstructionBuffer[2]][Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]", "local TableRef = Registers[InstructionBuffer[2]]; local FieldKey = Strings[InstructionBuffer[4]]; TableRef[FieldKey] = Registers[InstructionBuffer[3]]", "local FieldDestination = Registers[InstructionBuffer[2]]; FieldDestination[Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]" },
     NEWTABLE = { "Registers[InstructionBuffer[2]] = {}", "Registers[InstructionBuffer[2]] = {}", "local _NewTable = {}; Registers[InstructionBuffer[2]] = _NewTable" },
     LISTFILL = {
@@ -555,6 +584,7 @@ local OpcodeGroups = {
 	{ opcodes = { "CALL", "RETURN", "CLOSURE", "SELF", "VARARG", "CRASH", "FORITER" } },
 	{ opcodes = { "LOAD_TMP", "STORE_TMP", "IMPL_ADD", "IMPL_SUB", "IMPL_MUL", "IMPL_DIV", "IMPL_MOD", "IMPL_POW", "IMPL_CONCAT", "IMPL_EQ", "IMPL_NE", "IMPL_LT", "IMPL_LE", "IMPL_UNM", "IMPL_NOT", "IMPL_BNOT", "IMPL_LEN" } },
 	{ opcodes = { "FUSE_ADD_CONST", "FUSE_SUB_CONST", "FUSE_MUL_CONST", "FUSE_DIV_CONST", "FUSE_NOT_CONST", "FUSE_UNM_CONST" } },
+	{ opcodes = { "SUPER_GETGLOBAL_CALL", "SUPER_GETFIELD_CALL" } },
 	{ opcodes = { "MOS_LOAD", "MOS_LOAD_NUM", "MOS_STORE", "MOS_ADD", "MOS_SUB", "MOS_MUL", "MOS_DIV", "MOS_MOD", "MOS_POW", "MOS_CAT", "MOS_EQ", "MOS_NE", "MOS_LT", "MOS_LE", "MOS_UNM", "MOS_NOT", "MOS_BNOT", "MOS_LEN" } },
 }
 
@@ -594,9 +624,6 @@ function VmCompiler.EmitRuntime(CompilerInstance: table, ProtosSource: string, B
     local ClockExpression = LuneCompatibility and "os.clock" or "function() return workspace.DistributedGameTime end"
 
     Emit("local Clock = " .. ClockExpression .. "\nlocal DecryptionKeyRef\n")
-    if CompilerInstance.VmSecurity.GarbageCollection then
-        Emit("local GarbageCollect = collectgarbage\nlocal function WipeTable(T) for K in next, T do T[K] = nil end end\n")
-    end
     Emit([[
 local RealEnv = getfenv()
 local EnvProxy = {}
@@ -607,7 +634,6 @@ setmetatable(EnvProxy, {
     __newindex = function(_, Key, Value)
         rawset(RealEnv, Key, Value)
     end,
-    __len = function() return 0 end,
 })
 setfenv(1, EnvProxy)
 rawset(RealEnv, debug.info(setfenv, "n"), nil)
@@ -617,7 +643,6 @@ rawset(RealEnv, debug.info(setfenv, "n"), nil)
 
 local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
     local Cache = {}
-    local Decoded = nil
     local Offsets = nil
     local KeyByte = StringKey % 256
     if KeyByte == 0 then
@@ -626,13 +651,12 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
     local AccessCount = 0
     local MutateSeed = bit32.bxor(StringKey, 2654435761)
     local PhaseThreshold = %STR_PHASE_THRESHOLD%
-    local ProxyMeta = { __len = function() return Count end }
+    local ProxyMeta = {}
     local function GetString(Index)
         if Cache[Index] ~= nil then
         	return Cache[Index]
         end
-        if Decoded == nil then
-            Decoded = Decode85(Encoded, TotalLen)
+        if Offsets == nil then
             Offsets = {}
             local Cursor = 1
             for I = 1, #Lengths do
@@ -642,14 +666,14 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
         end
         local Start = Offsets[Index]
         local Len = Lengths[Index]
-        local Raw = string.sub(Decoded, Start, Start + Len - 1)
+        local Raw = Decode85Range(Encoded, Start, Len)
         if KeyByte ~= 0 then
-            local Parts = {}
+            local DecodedRaw = ""
             for Pos = 1, #Raw do
                 local Byte = string.byte(Raw, Pos)
-                Parts[Pos] = string.char(bit32.bxor(Byte, KeyByte))
+                DecodedRaw = DecodedRaw .. string.char(bit32.bxor(Byte, KeyByte))
             end
-            Raw = table.concat(Parts)
+            Raw = DecodedRaw
         end
         Cache[Index] = Raw
         AccessCount = AccessCount + 1
@@ -660,7 +684,7 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
         if AccessCount == PhaseThreshold then
             local SavedKeyByte = KeyByte
             local SavedCache = Cache
-            local SavedDecoded = Decoded
+            local SavedEncoded = Encoded
             local SavedOffsets = Offsets
             local SavedLengths = Lengths
             local PhaseAccess = 0
@@ -672,13 +696,13 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
                 end
                 local S = SavedOffsets[K]
                 local L = SavedLengths[K]
-                local R = string.sub(SavedDecoded, S, S + L - 1)
+                local R = Decode85Range(SavedEncoded, S, L)
                 if SavedKeyByte ~= 0 then
-                    local P = {}
+                    local DecodedRaw = ""
                     for Pos = 1, #R do
-                        P[Pos] = string.char(bit32.bxor(string.byte(R, Pos), SavedKeyByte))
+                        DecodedRaw = DecodedRaw .. string.char(bit32.bxor(string.byte(R, Pos), SavedKeyByte))
                     end
-                    R = table.concat(P)
+                    R = DecodedRaw
                 end
                 SavedCache[K] = R
                 PhaseAccess = PhaseAccess + 1
@@ -742,27 +766,35 @@ end
 
 local function DecodeNumbers(Encoded, Count)
     local Cache = {}
-    local Parts = nil
     local AccessCount = 0
     local PhaseThreshold = %NUM_PHASE_THRESHOLD%
     local NumSeed = bit32.bxor(Count, 3222274187)
-    local ProxyMeta = { __len = function() return Count end }
+    local ProxyMeta = {}
     local function Get(InstructionIndex)
         if Cache[InstructionIndex] ~= nil then
         	return Cache[InstructionIndex]
         end
-        if Parts == nil then
-            Parts = {}
-            for Segment in string.gmatch(Encoded, "[^,]+") do
-                Parts[#Parts + 1] = tonumber(Segment)
+        local SegmentStart = 1
+        local SegmentIndex = 1
+        local SegmentEnd
+        while SegmentIndex < InstructionIndex do
+            SegmentEnd = string.find(Encoded, ",", SegmentStart, true)
+            if not SegmentEnd then
+                SegmentEnd = #Encoded + 1
             end
+            SegmentStart = SegmentEnd + 1
+            SegmentIndex = SegmentIndex + 1
         end
-        local Value = Parts[InstructionIndex]
+        SegmentEnd = string.find(Encoded, ",", SegmentStart, true)
+        if not SegmentEnd then
+            SegmentEnd = #Encoded + 1
+        end
+        local Value = tonumber(string.sub(Encoded, SegmentStart, SegmentEnd - 1))
         Cache[InstructionIndex] = Value
         AccessCount = AccessCount + 1
         if AccessCount == PhaseThreshold then
             local SavedCache = Cache
-            local SavedParts = Parts
+            local SavedEncoded = Encoded
             local PhaseAccess = 0
             local PhaseKey = bit32.band(bit32.lrotate(NumSeed, 7), 2147483647)
             ProxyMeta.__index = function(_, K)
@@ -770,7 +802,22 @@ local function DecodeNumbers(Encoded, Count)
                 if Hit ~= nil then
                 	return Hit
                 end
-                local V = SavedParts[K]
+                local SavedSegmentStart = 1
+                local SavedSegmentIndex = 1
+                local SavedSegmentEnd
+                while SavedSegmentIndex < K do
+                    SavedSegmentEnd = string.find(SavedEncoded, ",", SavedSegmentStart, true)
+                    if not SavedSegmentEnd then
+                        SavedSegmentEnd = #SavedEncoded + 1
+                    end
+                    SavedSegmentStart = SavedSegmentEnd + 1
+                    SavedSegmentIndex = SavedSegmentIndex + 1
+                end
+                SavedSegmentEnd = string.find(SavedEncoded, ",", SavedSegmentStart, true)
+                if not SavedSegmentEnd then
+                    SavedSegmentEnd = #SavedEncoded + 1
+                end
+                local V = tonumber(string.sub(SavedEncoded, SavedSegmentStart, SavedSegmentEnd - 1))
                 SavedCache[K] = V
                 PhaseAccess = PhaseAccess + 1
                 if PhaseAccess % 4 == 0 and DecryptionKeyRef then
@@ -859,6 +906,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
     local FlatCode = Code
     local CodeLength = #FlatCode
     local InstructionBuffer = {0, 0, 0, 0}
+    local LocalTable = {}
     local StackRegisterA, StackRegisterB, StackRegisterC
 ]])
 
@@ -916,6 +964,44 @@ local function Call(ProtoId, Args, Upvalues, Env)
         return Code
     end
 
+    local function CompactHandlerLocals(Code: string): string
+        local LocalIndexes = {}
+        local ReservedNames = {}
+        local NextIndex = 1
+
+        for Name in Code:gmatch("for%s+([%a_][%w_]*)%s*=") do
+            ReservedNames[Name] = true
+        end
+
+        local function GetIndex(Name: string): number
+            local Index = LocalIndexes[Name]
+            if not Index then
+                Index = NextIndex
+                NextIndex = NextIndex + 1
+                LocalIndexes[Name] = Index
+            end
+            return Index
+        end
+
+        Code = Code:gsub("local%s+([%a_][%w_]*)%s*=", function(Name: string): string
+            if ReservedNames[Name] then
+                return "local " .. Name .. " ="
+            end
+            return "LocalTable[" .. GetIndex(Name) .. "] ="
+        end)
+        Code = Code:gsub("local%s+([%a_][%w_]*)(%s*[\n;])", function(Name: string, Delimiter: string): string
+            if ReservedNames[Name] then
+                return "local " .. Name .. Delimiter
+            end
+            return "LocalTable[" .. GetIndex(Name) .. "] = nil" .. Delimiter
+        end)
+
+        for Name, Index in next, LocalIndexes do
+            Code = Code:gsub("%f[%a_]" .. Name .. "%f[^%w_]", "LocalTable[" .. Index .. "]")
+        end
+        return Code
+    end
+
     local function ProcessHandler(OpcodeName: string): string
         local Templates = OpcodeTemplates[OpcodeName]
         local Implementation = Templates[math_random(1, #Templates)]
@@ -927,7 +1013,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
         for FnName, Alias in next, GlobalAliasMap do
             HandlerCode = HandlerCode:gsub(FnName:gsub("%.", "%%.") .. "%(", Alias .. "(")
         end
-        return HandlerCode
+        return CompactHandlerLocals(HandlerCode)
     end
 
     local DispatchKey = CompilerInstance.DispatchKey or 0
@@ -949,35 +1035,24 @@ local function Call(ProtoId, Args, Upvalues, Env)
     end
     table_sort(AllOpcodeEntries, function(A, B) return A.Id < B.Id end)
 
-    local BSTIndent = "        "
-    local function GenerateDispatchBST(StartIndex: number, FinishIndex: number, Indent: string): string
-        if StartIndex == FinishIndex then
-            local Entry = AllOpcodeEntries[StartIndex]
+    local function GenerateOpcodeTable(): string
+        local Entries = {}
+        for _, Entry in next, AllOpcodeEntries do
             local IsFake = string_sub(Entry.Name, 1, 5) == "FAKE_"
             local HandlerCode
             if IsFake then
                 local Implementation = FakeTemplates[math_random(1, #FakeTemplates)]
                 local NoiseSuffix = math_random(1, 100) <= 40 and ("\n" .. GenerateNeutralNoise()) or ""
-                HandlerCode = Implementation .. NoiseSuffix
+                HandlerCode = CompactHandlerLocals(Implementation .. NoiseSuffix)
             else
                 HandlerCode = ProcessHandler(Entry.Name)
             end
-            return string_format(
-                "%sif DispatchValue == %d then\n%s%s\n%send\n",
-                Indent, Entry.Id, Indent, HandlerCode, Indent
-            )
+            Entries[#Entries + 1] = string_format("        [%d] = function()\n%s\n        end", Entry.Id, HandlerCode)
         end
-        local MidIndex = math_floor((StartIndex + FinishIndex) / 2)
-        local PivotValue = AllOpcodeEntries[MidIndex].Id
-        local LeftCode = GenerateDispatchBST(StartIndex, MidIndex, Indent .. "    ")
-        local RightCode = GenerateDispatchBST(MidIndex + 1, FinishIndex, Indent .. "    ")
-        return string_format(
-            "%sif DispatchValue <= %d then\n%s%selse\n%s%send\n",
-            Indent, PivotValue, LeftCode, Indent, RightCode, Indent
-        )
+        return "{\n" .. table_concat(Entries, ",\n") .. "\n    }"
     end
 
-    local DispatchCode = GenerateDispatchBST(1, #AllOpcodeEntries, BSTIndent)
+    local DispatchCode = GenerateOpcodeTable()
 
     -- Main dispatch loop + entry point as a single block
     -- Dispatch params are derived from the code blob hash at runtime, not emitted as literals.
@@ -999,6 +1074,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
     TmpSB = bit32.bxor(TmpSB, bit32.lshift(TmpSB, 7))
     local DispatchShiftB = TmpSB %% 13 + 3
     if DispatchShiftB == DispatchShiftA then DispatchShiftB = DispatchShiftA %% 13 + 4; if DispatchShiftB > 15 then DispatchShiftB = 3; end end
+    local OpcodeTable = %s
     while InstructionPointer <= CodeLength do
         InstructionBuffer = FlatCode[InstructionPointer]
         InstructionPointer = InstructionPointer + 1
@@ -1009,7 +1085,9 @@ local function Call(ProtoId, Args, Upvalues, Env)
         local DispatchValue = bit32.bxor(OpcodeValue, DispatchSeed)
         DispatchValue = bit32.bxor(DispatchValue, bit32.lshift(DispatchValue, DispatchShiftA))
         DispatchValue = bit32.bxor(DispatchValue, bit32.rshift(DispatchValue, DispatchShiftB))
-%s
+        if OpcodeTable[DispatchValue] then
+            OpcodeTable[DispatchValue]()
+        end
         if _ReturnValues ~= nil then
             break
         end
@@ -1046,37 +1124,6 @@ return Run(...)
     local FN = CompilerInstance.FieldNames
     for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "Proto", "Upvalues", "Env"}) do
         Runtime = string_gsub(Runtime, "%%FIELD_" .. Field:upper() .. "%%", FN[Field])
-    end
-
-    if CompilerInstance.VmSecurity.GarbageCollection then
-        local function ReplacePlain(Str: string, Search: string, Replacement: string): string
-            local Start, Finish = Str:find(Search, 1, true)
-            if Start then
-                return Str:sub(1, Start - 1) .. Replacement .. Str:sub(Finish + 1)
-            end
-            return Str
-        end
-
-        Runtime = ReplacePlain(Runtime, "DecryptionKeyRef = {DecryptionKey}", "DecryptionKeyRef = setmetatable({DecryptionKey}, {__gc = function(S) S[1] = 0 end})")
-        local EncodedCollect, CollectLen = EncryptStrings.Encode85("collect")
-        Runtime = ReplacePlain(Runtime, "DecryptionKey = DecryptionKeyRef[1]", "DecryptionKey = DecryptionKeyRef[1]\npcall(GarbageCollect, Decode85(\"" .. EncodedCollect .. "\", " .. CollectLen .. "))")
-        Runtime = ReplacePlain(Runtime, "local RealRegisters = {}", "local RealRegisters = setmetatable({}, {__gc = WipeTable})")
-
-        Runtime = ReplacePlain(Runtime,
-            'ProxyMeta.__index = function(_, Key) return GetString(Key) end\n    local Proxy = setmetatable({}, ProxyMeta)',
-            'ProxyMeta.__index = function(_, Key) return GetString(Key) end\n    ProxyMeta.__gc = function() WipeTable(Cache) Decoded = nil Offsets = nil end\n    local Proxy = setmetatable({}, ProxyMeta)')
-
-        Runtime = ReplacePlain(Runtime,
-            '__len = function() return InstructionCount end,\n    })',
-            '__len = function() return InstructionCount end,\n        __gc = function() WipeTable(Cache) WipeTable(Lookup) end,\n    })')
-
-        Runtime = ReplacePlain(Runtime,
-            'ProxyMeta.__index = function(_, Key) return Get(Key) end\n    local Proxy = setmetatable({}, ProxyMeta)',
-            'ProxyMeta.__index = function(_, Key) return Get(Key) end\n    ProxyMeta.__gc = function() WipeTable(Cache) Parts = nil end\n    local Proxy = setmetatable({}, ProxyMeta)')
-
-        Runtime = ReplacePlain(Runtime,
-            'local function Run(...)\n    local PassedArgs = { ... }\n    local Env = getfenv()\n    local RunResult = Call(0, PassedArgs, { Env }, Env)\n    return RunResult\nend',
-            'local function Run(...)\n    local PassedArgs = { ... }\n    local Env = getfenv()\n    local RunResult = Call(0, PassedArgs, { Env }, Env)\n    pcall(GarbageCollect, Decode85("' .. EncodedCollect .. '", ' .. CollectLen .. '))\n    return RunResult\nend')
     end
 
     return Runtime

@@ -741,6 +741,7 @@ function Compiler:FuseInstructions(Protocol: table): number
 		local OperandB = CurrentInstr[3]
 		local OperandC = CurrentInstr[4]
 		local FusedOpcode = nil
+		local FusedInstruction
 		if Index + 1 <= OriginalLength and CurrentOp == Opcodes.LOADNUM then
 			local NextInstr = Code[Index + 1]
 			local NextOp = NextInstr[1]
@@ -759,18 +760,32 @@ function Compiler:FuseInstructions(Protocol: table): number
 				end
 			end
 			if FusedOpcode then
-				local NewPos = #NewCode + 1
-				OldToNew[Index] = NewPos
-				OldToNew[Index + 1] = NewPos
-				NewCode[#NewCode + 1] = { FusedOpcode, NextA, NextB, OperandB }
-				FuseCount = FuseCount + 1
-				Index = Index + 2
-			else
-				local NewPos = #NewCode + 1
-				OldToNew[Index] = NewPos
-				NewCode[#NewCode + 1] = CurrentInstr
-				Index = Index + 1
+				FusedInstruction = { FusedOpcode, NextA, NextB, OperandB }
 			end
+		elseif Index + 1 <= OriginalLength then
+			local NextInstr = Code[Index + 1]
+			local NextOp = NextInstr[1]
+			local NextA = NextInstr[2]
+			local NextB = NextInstr[3]
+			local NextC = NextInstr[4]
+			if NextOp == Opcodes.CALL and NextA == OperandA and NextB == 0 and NextC == 1 and math_random(1, 3) == 1 then
+				if CurrentOp == Opcodes.GETGLOBAL then
+					FusedOpcode = Opcodes.SUPER_GETGLOBAL_CALL
+				elseif CurrentOp == Opcodes.GETFIELD and NextOp == Opcodes.CALL then
+					FusedOpcode = Opcodes.SUPER_GETFIELD_CALL
+				end
+			end
+			if FusedOpcode then
+				FusedInstruction = { FusedOpcode, OperandA, OperandB, OperandC }
+			end
+		end
+		if FusedInstruction then
+			local NewPos = #NewCode + 1
+			OldToNew[Index] = NewPos
+			OldToNew[Index + 1] = NewPos
+			NewCode[#NewCode + 1] = FusedInstruction
+			FuseCount = FuseCount + 1
+			Index = Index + 2
 		else
 			local NewPos = #NewCode + 1
 			OldToNew[Index] = NewPos
