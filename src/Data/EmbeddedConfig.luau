@@ -12,7 +12,7 @@ return [=[
         "VmSecurity": {
             "DispatcherBuckets": 4,
             "TimingCanaries": true,
-            "InjectFakeInstructions": false,
+            "InjectFakeInstructions": true,
             "EncryptBytecode": true,
             "FakeInstructionCount": 5,
             "MicroOpcodeStream": true

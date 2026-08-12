@@ -3,7 +3,7 @@ local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandle
 
 local EncryptStrings = StepHandler:AddStep("EncryptStrings")
 
-local Floor, Byte, string_char, string_rep = math.floor, string.byte, string.char, string.rep
+local math_floor, string_byte, string_char, string_rep = math.floor, string.byte, string.char, string.rep
 local bit32_bxor, buffer_fromstring, buffer_readu8 = bit32.bxor, buffer.fromstring, buffer.readu8
 local math_random, math_randomseed, os_clock = math.random, math.randomseed, os.clock
 local string_sub, table_concat, table_create, table_insert = string.sub, table.concat, table.create, table.insert
@@ -24,7 +24,7 @@ do
 end
 local ByteMap = {}
 for Index = 1, #Alphabet do
-    ByteMap[Index - 1] = Byte(Alphabet, Index)
+    ByteMap[Index - 1] = string_byte(Alphabet, Index)
 end
 
 local function Encode85(StringValue: string): (string, number)
@@ -32,14 +32,14 @@ local function Encode85(StringValue: string): (string, number)
     local Padded = StringValue .. string_rep("\0", Pad)
     local Result = {}
     for Index = 1, #Padded, 4 do
-        local Byte1, Byte2, Byte3, Byte4 = Byte(Padded, Index, Index + 3)
+        local Byte1, Byte2, Byte3, Byte4 = string_byte(Padded, Index, Index + 3)
         local Number = Byte1 * 16777216 + Byte2 * 65536 + Byte3 * 256 + Byte4
 
         Result[#Result + 1] = string.char(
-            ByteMap[Floor(Number / 52200625) % 85],
-            ByteMap[Floor(Number / 614125) % 85],
-            ByteMap[Floor(Number / 7225) % 85],
-            ByteMap[Floor(Number / 85) % 85],
+            ByteMap[math_floor(Number / 52200625) % 85],
+            ByteMap[math_floor(Number / 614125) % 85],
+            ByteMap[math_floor(Number / 7225) % 85],
+            ByteMap[math_floor(Number / 85) % 85],
             ByteMap[Number % 85]
         )
     end
@@ -49,7 +49,7 @@ end
 local function Mojibake(StringValue: string): string
     local Characters = {}
     for Index = 1, #StringValue do
-		Characters[#Characters + 1] = utf8_char(bit32_bxor(Byte(StringValue, Index), 128))
+		Characters[#Characters + 1] = utf8_char(bit32_bxor(string_byte(StringValue, Index), 128))
 	end
 	return table_concat(Characters)
 end
@@ -57,7 +57,7 @@ end
 local function XorEncode(StringValue: string, Key: number): string
     local Characters = {}
     for Index = 1, #StringValue do
-		Characters[#Characters + 1] = string_char(bit32_bxor(Byte(StringValue, Index), Key))
+		Characters[#Characters + 1] = string_char(bit32_bxor(string_byte(StringValue, Index), Key))
 	end
 	return table_concat(Characters)
 end
@@ -65,19 +65,15 @@ end
 local DecoderSource = [=[
 local function XorDecode(EncodedString, Key)
     local Result = ""
-    local Byte = string.byte
-    local Char = string.char
     for Index = 1, #EncodedString do
-		Result = Result .. Char(bit32.bxor(Byte(EncodedString, Index), Key))
+		Result = Result .. string.char(bit32.bxor(string.byte(EncodedString, Index), Key))
 	end
 	return Result
 end
 local function MojibakeDecode(EncodedString)
-    local Result = ""
-    local Byte = string.byte
-    local Char = string.char
+	local Result = ""
 	for _, Codepoint in utf8.codes(EncodedString) do
-		Result = Result .. Char(bit32.bxor(Codepoint, 128))
+		Result = Result .. string.char(bit32.bxor(Codepoint, 128))
 	end
 	return Result
 end
@@ -90,21 +86,18 @@ local function Decode85(EncodedString, OriginalLength)
     end
 
     local Result = ""
-    local Floor = math.floor
-    local Byte = string.byte
-    local Char = string.char
     for Index = 1, #EncodedString, 5 do
-        local Byte1, Byte2, Byte3, Byte4, Byte5 = Byte(EncodedString, Index, Index + 4)
+        local Byte1, Byte2, Byte3, Byte4, Byte5 = string.byte(EncodedString, Index, Index + 4)
         local Value = LookupTable[Byte1] * 52200625 +
                       LookupTable[Byte2] * 614125 +
                       LookupTable[Byte3] * 7225 +
                       LookupTable[Byte4] * 85 +
                       LookupTable[Byte5]
 
-        Result = Result .. Char(
-            Floor(Value / 16777216) % 256,
-            Floor(Value / 65536) % 256,
-            Floor(Value / 256) % 256,
+        Result = Result .. string.char(
+            math.floor(Value / 16777216) % 256,
+            math.floor(Value / 65536) % 256,
+            math.floor(Value / 256) % 256,
             Value % 256
         )
     end
@@ -121,17 +114,14 @@ local function Decode85Range(EncodedString, StartPosition, Length)
     local FirstByte = StartPosition - 1
     local LastByte = FirstByte + Length - 1
     local Result = ""
-    local Byte = string.byte
-    local Char = string.char
-    local Floor = math.floor
     for BlockStart = FirstByte - FirstByte % 4, LastByte - LastByte % 4, 4 do
         local EncodedStart = BlockStart / 4 * 5 + 1
-        local Byte1, Byte2, Byte3, Byte4, Byte5 = Byte(EncodedString, EncodedStart, EncodedStart + 4)
+        local Byte1, Byte2, Byte3, Byte4, Byte5 = string.byte(EncodedString, EncodedStart, EncodedStart + 4)
         local Value = LookupTable[Byte1] * 52200625 + LookupTable[Byte2] * 614125 + LookupTable[Byte3] * 7225 + LookupTable[Byte4] * 85 + LookupTable[Byte5]
-        local DecodedBlock = Char(
-            Floor(Value / 16777216) % 256,
-            Floor(Value / 65536) % 256,
-            Floor(Value / 256) % 256,
+        local DecodedBlock = string.char(
+            math.floor(Value / 16777216) % 256,
+            math.floor(Value / 65536) % 256,
+            math.floor(Value / 256) % 256,
             Value % 256
         )
         local BlockFirst = math.max(FirstByte - BlockStart, 0) + 1

@@ -1085,9 +1085,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
         local DispatchValue = bit32.bxor(OpcodeValue, DispatchSeed)
         DispatchValue = bit32.bxor(DispatchValue, bit32.lshift(DispatchValue, DispatchShiftA))
         DispatchValue = bit32.bxor(DispatchValue, bit32.rshift(DispatchValue, DispatchShiftB))
-        if OpcodeTable[DispatchValue] then
-            OpcodeTable[DispatchValue]()
-        end
+        OpcodeTable[DispatchValue]()
         if _ReturnValues ~= nil then
             break
         end
