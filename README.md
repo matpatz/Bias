@@ -87,7 +87,7 @@ The output is a self-contained Luau runtime that interprets the original program
 ((function(...)local O={v={bit32.rshift,bit32.lshift,bit32.bxor,bit32.bor,bit32.band,bit32.bnot,os.clock,buffer.fromstring,table.create,buffer.readu8,math.floor,string.byte,string.char,table.concat,string.sub,bit32.lrotate,string.gmatch,table.unpack,table.insert,getfenv(),typeof,rawequal,tostring,error,pcall,setmetatable,tonumber,unpack,type,pairs,next,getmetatable,collectgarbage,rawget,loadstring,_VERSION,newproxy}}local X={v=setmetatable({},{__index=O.v,__newindex=function(b,d,k)end,__len=function()return 0 end})}local Y={v={...}} local _=0x1 return X.v[...](Y.v,...)end)(...))
 ```
 
-> Full output (~22KB): [pastefy.app/8tan6r8W](https://pastefy.app/8tan6r8W)
+> Full output (~22KB): [pastefy.app/Asn1KPY1](https://pastefy.app/Asn1KPY1)
 
 ## Tests
 
