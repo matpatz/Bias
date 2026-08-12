@@ -30,7 +30,7 @@ function AntiTamper:apply(ast: table, Pipeline: table): table
 		local CorruptKey = math.random(1, 2147483647)
 		local Source = BuildSource()
 		local FailureCode = "DecryptionKey = bit32.bxor(DecryptionKey," .. CorruptKey .. ")"
-		Checks[#Checks + 1] = Source:gsub("%%FAILURE%%", FailureCode)
+		Checks[#Checks + 1] = Source:gsub("%%%%FAILURE%%%%", FailureCode)
 	end
 
 	AntiTamperChecks.Build({

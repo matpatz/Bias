@@ -140,6 +140,15 @@ function Compiler:CompileExpression(Protocol: table, ScopeData: table, Expressio
 		return self:CompileBinary(Protocol, ScopeData, ExpressionNode, Destination)
 	elseif NodeType == "LogicalExpression" then
 		return self:CompileLogical(Protocol, ScopeData, ExpressionNode, Destination)
+	elseif NodeType == "IfExpression" then
+		local ConditionRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.condition, ScopeData:Allocate(1))
+		local JumpFalse = Protocol:Emit(Opcodes.CJFALSE, ConditionRegister, 0, 0)
+		self:CompileExpression(Protocol, ScopeData, ExpressionNode.trueExpr, Destination)
+		local JumpEnd = Protocol:Emit(Opcodes.JUMP, 0, 0, 0)
+		Protocol:PatchJump(JumpFalse, Protocol:GetInstructionCount())
+		self:CompileExpression(Protocol, ScopeData, ExpressionNode.falseExpr, Destination)
+		Protocol:PatchJump(JumpEnd, Protocol:GetInstructionCount())
+		return Destination
 	elseif NodeType == "UnaryExpression" then
 		return self:CompileUnary(Protocol, ScopeData, ExpressionNode, Destination)
 	elseif NodeType == "MemberExpression" then

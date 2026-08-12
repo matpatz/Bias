@@ -22,9 +22,7 @@ local function BuildBitwiseXorCheck(Context: CheckContext): ()
 	Context.AddCheck(function(): string
 		local FirstValue = math.random(1, 10000)
 		local SecondValue = math.random(1, 10000)
-		return [=[local XorFirst = ]=] .. FirstValue .. [=[
-local XorSecond = ]=] .. SecondValue .. [=[
-if bit32.bxor(bit32.bxor(XorFirst, XorSecond), XorSecond) ~= XorFirst then
+		return [=[local XorFirst = ]=] .. FirstValue .. "\n" .. [=[local XorSecond = ]=] .. SecondValue .. "\n" .. [=[if bit32.bxor(bit32.bxor(XorFirst, XorSecond), XorSecond) ~= XorFirst then
 	%%FAILURE%%
 end]=]
 	end)
@@ -97,8 +95,7 @@ local function BuildErrorMessageCheck(Context: CheckContext): ()
 	Context.AddCheck(function(): string
 		local ErrorMessage = "ErrorMessage_" .. tostring(math.random(100, 999))
 		local EncodedError = Context.WrapString(" " .. ErrorMessage .. " ")
-		return [=[local EncodedErrorValue = ]=] .. EncodedError .. [=[
-local CallSuccess, CallResult = pcall(error, EncodedErrorValue)
+		return [=[local EncodedErrorValue = ]=] .. EncodedError .. "\n" .. [=[local CallSuccess, CallResult = pcall(error, EncodedErrorValue)
 if CallSuccess ~= false or CallResult ~= EncodedErrorValue then
 	%%FAILURE%%
 end]=]
@@ -109,9 +106,7 @@ local function BuildErrorLineCheck(Context: CheckContext): ()
 	Context.AddCheck(function(): string
 		local EncodedCheckMessage = Context.WrapString("CheckMessage")
 		local EncodedLinePattern = Context.WrapString(":(%d+):")
-		return [=[local CheckMessage = ]=] .. EncodedCheckMessage .. [=[
-local LinePattern = ]=] .. EncodedLinePattern .. [=[
-local LineNumberOne
+		return [=[local CheckMessage = ]=] .. EncodedCheckMessage .. "\n" .. [=[local LinePattern = ]=] .. EncodedLinePattern .. "\n" .. [=[local LineNumberOne
 local LineNumberTwo
 local function ErrorFunctionOne()
 	error(CheckMessage, 0)
