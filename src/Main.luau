@@ -1,16 +1,12 @@
 local Obfuscator = {}
 
 local ModuleHandler = require("./Modules/ModuleHandler")
+local PipelineModule = require("./Modules/Pipeline")
 local Fs, Serde
 
 Obfuscator.Obfuscate = function(Source: string, UserConfig: table): string
-    local Pipeline = {
-        RawSource = Source,
-        Obfucated = "",
-        Config = UserConfig,
-        Tables = {},
-        Macros = {}
-    }
+    local Pipeline = PipelineModule:New(UserConfig)
+    Pipeline:LoadDefaultSteps()
 
     local Timing = ModuleHandler:GetModule("Timing")
     local Config = ModuleHandler:GetModule("Config")
@@ -20,8 +16,7 @@ Obfuscator.Obfuscate = function(Source: string, UserConfig: table): string
     local Parser = ModuleHandler:GetModule("Parser")
     local Ast = Parser:Parse(Source)
 
-    local StepHandler = ModuleHandler:GetModule("StepHandler")
-    Ast = StepHandler:ApplySteps(Ast, Pipeline)
+    Ast = Pipeline:Apply(Ast)
 
     if UserConfig.Debug.TempFiles then
         Fs, Serde = require("@lune/fs"), require("@lune/serde")

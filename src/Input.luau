@@ -1,10 +1,15 @@
-print(17 + 5)
-print(17 - 5)
-print(17 * 5)
-print(17 / 5)
-print(17 % 5)
-print(2 ^ 8)
-print(17 == 17)
-print(17 ~= 5)
-print(17 > 5)
-print(17 <= 17)
+local g = {}
+
+if g then
+	for _, item in next, g do
+		if item.ClassName == "Ugc" then
+			break
+		else
+			print(item:GetDebugId())
+		end
+	end
+elseif 1 == 1 then
+	if 1+1 == 2 then
+		print("yay")
+	end
+end

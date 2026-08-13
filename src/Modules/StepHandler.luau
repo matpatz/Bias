@@ -6,15 +6,9 @@ local Timing = require("./Timing")
 
 local Insert = table.insert
 
-local Steps = {}
-
 function StepHandler:AddStep(Name: string): {Name: string}
     local Step = { Name = Name }
     return Step
-end
-
-function StepHandler:GetSteps(): {any}
-    return Steps
 end
 
 function StepHandler:ApplyStep(Step: table, ast: table, pipeline: table): table
@@ -31,26 +25,13 @@ function StepHandler:ApplyStep(Step: table, ast: table, pipeline: table): table
     return Applied or ast
 end
 
-function StepHandler:ApplySteps(ast: table, pipeline: table): table
-    StepHandler:RegisterSteps()
-    for _, Step in next, Steps do
-        ast = StepHandler:ApplyStep(Step, ast, pipeline)
-    end
-    return ast
-end
-
-local Registered = false
-
-function StepHandler:RegisterSteps()
+function StepHandler:CreateDefaultSteps(): {any}
+	local Steps = {}
     Timing:Start("Register", true)
-    if Registered then
-        local Logger = ModuleHandler:GetModule("Logger")
-        Logger:Error("Called ApplySteps twice, dont do that.")
-        return
-    end; Registered = true
     Insert(Steps, require("../Steps/Macros"))
     Insert(Steps, require("../Steps/AddVararg"))
     Insert(Steps, require("../Steps/FunctionInliner"))
+    Insert(Steps, require("../Steps/ControlFlowScrambling"))
     Insert(Steps, require("../Steps/ControlFlowFlattening"))
     Insert(Steps, require("../Steps/ArithmeticToExpression"))
     Insert(Steps, require("../Steps/AntiTamper"))
@@ -68,6 +49,7 @@ function StepHandler:RegisterSteps()
     Insert(Steps, require("../Steps/Weird/Compression"))
     Insert(Steps, require("../Steps/Watermark"))
     Timing:Stop("Register")
+    return Steps
 end
 
 return StepHandler

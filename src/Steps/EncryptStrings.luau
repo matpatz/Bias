@@ -201,6 +201,9 @@ function EncryptStrings:RegisterString(StringValue: string): number
 end
 
 function EncryptStrings:apply(ast: table, pipeline: table): table
+    self.Collected = {}
+    self.Seen = {}
+
     if pipeline.Config.Steps.Vmify and pipeline.Config.Steps.Vmify.Enabled then
         return ast
     end

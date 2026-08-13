@@ -19,6 +19,7 @@ function Proto.New(Index: number): Proto
 		Breaks = {},
 		Continues = {},
 		StringKey = math_random(1, 2147483647),
+		OpcodeKey = math_random(1, 2147483647),
 	}, Proto)
 	return self
 end

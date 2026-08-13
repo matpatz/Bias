@@ -57,6 +57,23 @@ lune run src/Cycle Input.luau Obfuscated.luau Steps.Vmify.Enabled=true
 lune run src/Cycle Input.luau Obfuscated.luau Compiler.OptimizationLevel=0 Compiler.Strict=false
 ```
 
+`Compiler.PerformanceMode=true` enables direct opcode dispatch and plain
+register storage for non-capturing functions. It removes optional fake and
+micro-op work for faster generated output, trading some VM hardening for
+performance.
+
+The VM uses variable-width instruction fields, prototype-specific opcode
+keys, and runtime-built grouped dispatch buckets. `DeveloperSettings.VmSecurity.DispatcherBuckets`
+controls the number of dispatch buckets.
+
+Control-flow flattening safely transforms non-recursive functions without
+loops; recursive and loop-heavy functions are preserved to avoid changing
+their lexical or iterator semantics.
+
+Control-flow scrambling encodes eligible branch conditions without evaluating
+the original condition more than once. Its intensity is controlled by
+`Steps.ControlFlowScrambling.Strength`.
+
 ### Building a release
 
 Run `build.ps1` to embed the config, bundle the obfuscator with darklua, cross-compile standalone binaries for every Rokit platform, and package them into release zips:

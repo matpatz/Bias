@@ -277,9 +277,9 @@ function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNod
 	}
 	local MicroOpName = MicroOpMap[OpcodeIndex]
 	local MosOpName = MosBinOpMap[OpcodeIndex]
-	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream
+	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
 	local Roll = math_random(1, 3)
-	if MicroOpName and Roll == 1 then
+	if MicroOpName and not self.CompileOptions.PerformanceMode and Roll == 1 then
 		local FirstOperand = Swapped and RightRegister or LeftRegister
 		local SecondOperand = Swapped and LeftRegister or RightRegister
 		Protocol:Emit(Opcodes.LOAD_TMP, 0, FirstOperand)
@@ -316,9 +316,9 @@ function Compiler:CompileUnary(Protocol: table, ScopeData: table, ExpressionNode
 	}
 	local MicroOpName = UnaryMicroOpMap[OpcodeIndex]
 	local MosOpName = MosUnaryOpMap[OpcodeIndex]
-	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream
+	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
 	local Roll = math_random(1, 3)
-	if MicroOpName and Roll == 1 then
+	if MicroOpName and not self.CompileOptions.PerformanceMode and Roll == 1 then
 		Protocol:Emit(Opcodes.LOAD_TMP, 0, ArgumentRegister)
 		Protocol:Emit(Opcodes[MicroOpName], 0)
 		Protocol:Emit(Opcodes.STORE_TMP, Destination)
@@ -737,6 +737,9 @@ function Compiler:CompileFunctionBody(Protocol: table, FunctionNode: table?)
 end
 
 function Compiler:InjectFakeInstructions(Protocol: table)
+    if self.CompileOptions.PerformanceMode then
+		return
+    end
     if not self.VmSecurity.InjectFakeInstructions or self.VmSecurity.FakeInstructionCount <= 0 then
     	return
     end

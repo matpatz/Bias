@@ -58,6 +58,7 @@ return [=[
     },
     "Compiler": {
         "OptimizationLevel": 2,
+        "PerformanceMode": false,
         "Strict": true,
         "DebugLevel": 0,
         "TypeInfoLevel": 0,
@@ -82,6 +83,11 @@ return [=[
         "FunctionInliner": {
             "Configural": true,
             "Enabled": true
+        },
+        "ControlFlowScrambling": {
+            "Configural": true,
+            "Enabled": true,
+            "Strength": 100
         },
         "ControlFlowFlattening": {
             "Configural": true,

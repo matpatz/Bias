@@ -5,6 +5,7 @@ local ControlFlowFlattening = StepHandler:AddStep("ControlFlowFlattening")
 local math_floor, math_max, math_random = math.floor, math.max, math.random
 local bit32_bxor = bit32.bxor
 local table_insert, table_remove, table_sort = table.insert, table.remove, table.sort
+local ExitToken = 4294967295
 
 local function IsNode(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
@@ -12,6 +13,10 @@ end
 
 local function GenerateToken(): number
 	return math_random(1, 2147483646)
+end
+
+local function GenerateName(Prefix: string): string
+	return Prefix .. tostring(math_random(100000, 999999))
 end
 
 -- ============================================================================
@@ -50,6 +55,14 @@ local function MakeAssign(Variable: string, Value: table): table
 	}
 end
 
+local function MakeMultiAssign(Variables: {string}, Values: {table}): table
+	local Targets = {}
+	for _, Variable in next, Variables do
+		Targets[#Targets + 1] = MakeIdentifier(Variable)
+	end
+	return { type = "AssignmentStatement", variables = Targets, init = Values }
+end
+
 local function MakeBinary(Op: string, Left: table, Right: table): table
 	return { type = "BinaryExpression", operator = Op, left = Left, right = Right }
 end
@@ -60,7 +73,12 @@ end
 
 local function MakeXorExpression(A: table, B: table): table
 	return MakeCall(
-		MakeIdentifier("bit32_bxor"),
+		{
+			type = "MemberExpression",
+			base = MakeIdentifier("bit32"),
+			identifier = MakeIdentifier("bxor"),
+			indexer = ".",
+		},
 		{ A, B }
 	)
 end
@@ -115,6 +133,7 @@ end
 
 local function FlattenBody(Body: table): {table}
 	local Blocks = {}
+	local Declarations = {}
 
 	local function MakeBlock(): table
 		local Block = NewBlock(GenerateToken())
@@ -162,7 +181,7 @@ local function FlattenBody(Body: table): {table}
 			if StmtType == "ReturnStatement" then
 				CurrentBlock.stmts[#CurrentBlock.stmts + 1] = Statement
 				CurrentBlock.isReturn = true
-				CurrentBlock = MakeBlock()
+				return CurrentBlock
 
 			elseif StmtType == "BreakStatement" then
 				local BreakToken = GetLoopBreakToken(LoopStack)
@@ -299,8 +318,14 @@ local function FlattenBody(Body: table): {table}
 			elseif StmtType == "NumericForStatement" or StmtType == "ForNumericStatement" then
 				local Variable = Statement.variable
 				local StartExpr = Statement.start
-				local EndExpr = Statement.end_
+				local EndExpr = Statement["end"] or Statement.end_
 				local StepExpr = Statement.step or MakeNumberLiteral(1)
+				local EndName = GenerateName("_CffForEnd")
+				local StepName = GenerateName("_CffForStep")
+				Declarations[#Declarations + 1] = MakeLocalDecl(
+					{ EndName, StepName, Variable.name },
+					{ MakeNilLiteral(), MakeNilLiteral(), MakeNilLiteral() }
+				)
 
 				local InitBlock = MakeBlock()
 				local HeaderBlock = MakeBlock()
@@ -310,13 +335,31 @@ local function FlattenBody(Body: table): {table}
 
 				PushLoop(LoopStack, ExitBlock.token, IncrementBlock.token)
 
-				-- Init: set loop variable
-				InitBlock.stmts[#InitBlock.stmts + 1] = MakeAssign(Variable.name, StartExpr)
+				-- Evaluate loop bounds once, then initialize the loop variable.
+				InitBlock.stmts[#InitBlock.stmts + 1] = MakeMultiAssign(
+					{ EndName, StepName, Variable.name },
+					{ StartExpr, EndExpr, StepExpr }
+				)
 				InitBlock.stmts[#InitBlock.stmts + 1] = MakeStateSet(HeaderBlock.token)
 
-				-- Header: if variable <= end → body, else → exit
+				-- Header: positive steps use <=; negative steps use >=.
 				HeaderBlock.stmts[#HeaderBlock.stmts + 1] = MakeConditionalJump(
-					MakeComparison("<=", MakeIdentifier(Variable.name), EndExpr),
+					{
+						type = "LogicalExpression",
+						operator = "or",
+						left = {
+							type = "LogicalExpression",
+							operator = "and",
+							left = MakeComparison(">=", MakeIdentifier(StepName), MakeNumberLiteral(0)),
+							right = MakeComparison("<=", MakeIdentifier(Variable.name), MakeIdentifier(EndName)),
+						},
+						right = {
+							type = "LogicalExpression",
+							operator = "and",
+							left = MakeComparison("<", MakeIdentifier(StepName), MakeNumberLiteral(0)),
+							right = MakeComparison(">=", MakeIdentifier(Variable.name), MakeIdentifier(EndName)),
+						},
+					},
 					BodyBlock.token,
 					ExitBlock.token
 				)
@@ -334,7 +377,7 @@ local function FlattenBody(Body: table): {table}
 				-- Increment: variable += step, then back to header
 				IncrementBlock.stmts[#IncrementBlock.stmts + 1] = MakeAssign(
 					Variable.name,
-					MakeBinary("+", MakeIdentifier(Variable.name), StepExpr)
+					MakeBinary("+", MakeIdentifier(Variable.name), MakeIdentifier(StepName))
 				)
 				IncrementBlock.stmts[#IncrementBlock.stmts + 1] = MakeStateSet(HeaderBlock.token)
 
@@ -430,14 +473,18 @@ local function FlattenBody(Body: table): {table}
 	end
 
 	local EntryBlock = MakeBlock()
-	ProcessStatements(Body, EntryBlock, {})
+	local FinalBlock = ProcessStatements(Body, EntryBlock, {})
+	if not FinalBlock.isReturn then
+		FinalBlock.stmts[#FinalBlock.stmts + 1] = MakeStateSet(ExitToken)
+		FinalBlock.isReturn = true
+	end
 
 	-- Remove empty trailing blocks
 	while #Blocks > 0 and #Blocks[#Blocks].stmts == 0 and not Blocks[#Blocks].isReturn do
 		table_remove(Blocks)
 	end
 
-	return Blocks
+	return Blocks, Declarations
 end
 
 -- ============================================================================
@@ -503,39 +550,22 @@ local function InsertDummyBlocks(Blocks: {table}, Strength: number): {table}
 
 	local Result = {}
 	local TotalDummies = math_floor(Strength)
-	local Gaps = #Blocks - 1
-	local DummiesPerGap = math_max(math_floor(TotalDummies / Gaps), 1)
-
-	for Index, Block in next, Blocks do
+	for _, Block in next, Blocks do
 		Result[#Result + 1] = Block
+	end
 
-		if Index < #Blocks then
-			for _ = 1, DummiesPerGap do
-				local Dummy = GenerateDummyBlock()
-				-- Find what the NEXT real block is and set state to go there after dummy
-				local NextToken = Blocks[Index + 1].token
-				-- Find the state-set call at the end of the previous block and reroute through dummy
-				local PrevBlock = Result[#Result]
-				if PrevBlock and not PrevBlock.isReturn and #PrevBlock.stmts > 0 then
-					local LastStmt = PrevBlock.stmts[#PrevBlock.stmts]
-					-- Replace: if the last statement is a state-set, change its token to dummy
-					if LastStmt.type == "AssignmentStatement"
-						and LastStmt.variables[1]
-						and LastStmt.variables[1].name == "CffState" then
-						-- Reroute: previous → dummy
-						LastStmt.init[1] = MakeXorExpression(
-							MakeNumberLiteral(Dummy.token),
-							MakeIdentifier("CffKey")
-						)
-					end
-				end
-				-- Dummy → next real block
-				Dummy.stmts[#Dummy.stmts + 1] = MakeAssign("CffState", MakeXorExpression(
-					MakeNumberLiteral(NextToken),
-					MakeIdentifier("CffKey")
-				))
-				Result[#Result + 1] = Dummy
-			end
+	-- Dummies are deliberately unreachable. Routing by array adjacency is
+	-- incorrect because CFG block creation order is not execution order.
+	local DummiesPerGap = math_max(math_floor(TotalDummies / math_max(#Blocks - 1, 1)), 1)
+	for _ = 1, math_max(#Blocks - 1, 1) do
+		for _ = 1, DummiesPerGap do
+			local Dummy = GenerateDummyBlock()
+			local TargetBlock = Blocks[math_random(1, #Blocks)]
+			Dummy.stmts[#Dummy.stmts + 1] = MakeAssign("CffState", MakeXorExpression(
+				MakeNumberLiteral(TargetBlock.token),
+				MakeIdentifier("CffKey")
+			))
+			Result[#Result + 1] = Dummy
 		end
 	end
 
@@ -546,7 +576,7 @@ end
 -- Build the state machine AST
 -- ============================================================================
 
-local function BuildStateMachine(Blocks: {table}): {table}
+local function BuildStateMachine(Blocks: {table}, Declarations: {table}): {table}
 	-- Ensure all tokens are unique
 	local TokenSet = {}
 	for _, Block in next, Blocks do
@@ -561,42 +591,31 @@ local function BuildStateMachine(Blocks: {table}): {table}
 
 	local Body = {}
 
-	-- CffReturn, CffHasReturn
-	Body[1] = MakeLocalDecl(
-		{ "CffReturn", "CffHasReturn" },
-		{ MakeNilLiteral(), MakeBoolLiteral(false) }
-	)
-
 	-- CffKey constant
-	Body[2] = MakeLocalDecl(
+	Body[1] = MakeLocalDecl(
 		{ "CffKey" },
 		{ MakeNumberLiteral(CffKey) }
 	)
 
 	-- CffState = bit32.bxor(entryToken, CffKey)
 	local EntryToken = Blocks[1] and Blocks[1].token or 1
-	Body[3] = MakeLocalDecl(
+	Body[2] = MakeLocalDecl(
 		{ "CffState" },
 		{ MakeXorExpression(MakeNumberLiteral(EntryToken), MakeNumberLiteral(CffKey)) }
 	)
+	for _, Declaration in next, Declarations do
+		Body[#Body + 1] = Declaration
+	end
 
 	-- Build dispatch clauses (one per block)
 	-- Blocks already contain their own state transitions in stmts.
-	-- We only need to add CffHasReturn/CffState=-1 for return blocks.
+	-- Return blocks transition to the unsigned 32-bit exit token.
 	local Clauses = {}
 	for _, Block in next, Blocks do
 		local ClauseBody = {}
 
 		for _, Statement in next, Block.stmts do
 			ClauseBody[#ClauseBody + 1] = Statement
-		end
-
-		if Block.isReturn then
-			ClauseBody[#ClauseBody + 1] = MakeAssign("CffHasReturn", MakeBoolLiteral(true))
-			ClauseBody[#ClauseBody + 1] = MakeAssign("CffState", MakeXorExpression(
-				MakeNumberLiteral(-1),
-				MakeNumberLiteral(CffKey)
-			))
 		end
 
 		local Condition = MakeComparison("==",
@@ -611,12 +630,12 @@ local function BuildStateMachine(Blocks: {table}): {table}
 		}
 	end
 
-	-- Exit clause for return (token -1)
+	-- Exit clause for return.
 	Clauses[#Clauses + 1] = {
 		type = "IfClause",
 		condition = MakeComparison("==",
 			MakeXorExpression(MakeIdentifier("CffState"), MakeIdentifier("CffKey")),
-			MakeNumberLiteral(-1)
+			MakeNumberLiteral(ExitToken)
 		),
 		body = { { type = "BreakStatement" } },
 	}
@@ -649,29 +668,13 @@ local function BuildStateMachine(Blocks: {table}): {table}
 		end
 	end
 
-	Body[4] = {
+	Body[#Body + 1] = {
 		type = "WhileStatement",
 		condition = MakeBoolLiteral(true),
 		body = {
 			{
 				type = "IfStatement",
 				clauses = Clauses,
-			},
-		},
-	}
-
-	Body[5] = {
-		type = "IfStatement",
-		clauses = {
-			{
-				type = "IfClause",
-				condition = MakeIdentifier("CffHasReturn"),
-				body = {
-					{
-						type = "ReturnStatement",
-						arguments = { MakeIdentifier("CffReturn") },
-					},
-				},
 			},
 		},
 	}
@@ -689,35 +692,80 @@ function ControlFlowFlattening:apply(ast: table, pipeline: table): table
 	local DeadCode = pipeline.Config.Steps.ControlFlowFlattening.DeadCode
 	if DeadCode == nil then DeadCode = true end
 
+	local Visited = {}
+	local function ContainsLoop(Node: any, Seen: table): boolean
+		if type(Node) ~= "table" or Seen[Node] then
+			return false
+		end
+		Seen[Node] = true
+		if Node.type == "WhileStatement"
+			or Node.type == "RepeatStatement"
+			or Node.type == "NumericForStatement"
+			or Node.type == "ForNumericStatement"
+			or Node.type == "GenericForStatement"
+			or Node.type == "ForGenericStatement" then
+			return true
+		end
+		for _, Value in next, Node do
+			if type(Value) == "table" and ContainsLoop(Value, Seen) then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function HasRecursiveCall(Node: any, FunctionName: string, Seen: table): boolean
+		if type(Node) ~= "table" or Seen[Node] then
+			return false
+		end
+		Seen[Node] = true
+		if Node.type == "CallExpression" and Node.base and Node.base.type == "Identifier" and Node.base.name == FunctionName then
+			return true
+		end
+		for _, Value in next, Node do
+			if type(Value) == "table" and HasRecursiveCall(Value, FunctionName, Seen) then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function Walk(Node)
 		if not IsNode(Node) then
 			return
 		end
+		if Visited[Node] then
+			return
+		end
+		Visited[Node] = true
 
 		if Node.type == "FunctionDeclaration" then
 			local Meta = Node.MacroMetadata or Metadata[Node] or {}
 			local ShouldFlatten = not (Meta.OMIT or Meta.OMIT_FUNCTION or Meta.OMIT_CFF)
+			local FunctionName = Node.identifier and Node.identifier.name
+			local IsRecursive = FunctionName and HasRecursiveCall(Node.body, FunctionName, {}) or false
+			local HasLoop = ContainsLoop(Node.body, {})
 
-			if ShouldFlatten and Node.body then
-				local Blocks = FlattenBody(Node.body)
+			if ShouldFlatten and not IsRecursive and not HasLoop and Node.body then
+				local Blocks, Declarations = FlattenBody(Node.body)
 				if #Blocks > 1 then
 					if DeadCode then
 						Blocks = InsertDummyBlocks(Blocks, Strength)
 					end
-					Node.body = BuildStateMachine(Blocks)
+					Node.body = BuildStateMachine(Blocks, Declarations)
 				end
 			end
 		end
 
-		for Index = 1, #Node do
-			local Child = Node[Index]
-			if IsNode(Child) then
-				Walk(Child)
-			end
-		end
 		for Key, Value in next, Node do
-			if type(Key) == "string" and IsNode(Value) then
+			if IsNode(Value) then
 				Walk(Value)
+			elseif type(Value) == "table" then
+				for _, Child in next, Value do
+					if IsNode(Child) then
+						Walk(Child)
+					end
+				end
 			end
 		end
 	end

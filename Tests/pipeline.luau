@@ -114,6 +114,12 @@ print(markedFn())
 			check.equal("1", Output[1])
 		end)
 
+		test.case("performance mode preserves closures", function()
+			local Source = "local function Make(Value) return function() return Value end end\nprint(Make(7)())"
+			local Output = Helpers.RunSource(VmCompiler.Compile(Source, { PerformanceMode = true }))
+			check.equal("7", Output[1])
+		end)
+
 		test.case("normalizes compiler aliases", function()
 			local Options = CompilerOptions.Normalize({ Optimize = 0 })
 			check.equal(0, Options.OptimizationLevel)
@@ -124,6 +130,26 @@ print(markedFn())
 		test.case("strict mode rejects unknown nodes", function()
 			local Ok = pcall(CompilerOptions.ValidateAst, { type = "UnknownNode" }, CompilerOptions.Normalize(nil))
 			check.is_true(Ok == false)
+		end)
+	end)
+
+	test.suite("control flow flattening", function()
+		test.case("flattens non-loop conditional functions", function()
+			local Source = "--! @CFF\nlocal function Pick(Value)\nif Value > 0 then return 'positive' else return 'negative' end\nend\nprint(Pick(1))"
+			local Output = Helpers.ObfuscateAndRun(Source)
+			check.equal("positive", Output[1])
+		end)
+
+		test.case("preserves negative numeric loops and returns", function()
+			local Source = "--! @CFF\nlocal function Sum(Start, Finish, Step)\nlocal Total = 0\nfor Index = Start, Finish, Step do Total += Index end\nreturn Total\nend\nprint(Sum(3, 1, -1))"
+			local Output = Helpers.ObfuscateAndRun(Source)
+			check.equal("6", Output[1])
+		end)
+
+		test.case("preserves generic iterator results", function()
+			local Source = "--! @CFF\nlocal function Sum()\nlocal Total = 0\nfor _, Value in ipairs({1, 2, 3}) do Total += Value end\nreturn Total\nend\nprint(Sum())"
+			local Output = Helpers.ObfuscateAndRun(Source)
+			check.equal("6", Output[1])
 		end)
 	end)
 end

@@ -3,6 +3,8 @@
 
 require("./obfuscation")()
 require("./pipeline")()
+require("./control_flow_scrambling")()
+require("./vm_hardening")()
 
 local console_reporter = require("@frktest/reporters/console_reporter")
 console_reporter.init()

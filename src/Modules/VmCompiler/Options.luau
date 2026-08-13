@@ -2,6 +2,7 @@ local CompilerOptions = {}
 
 local DefaultOptions = {
 	OptimizationLevel = 2,
+	PerformanceMode = false,
 	Strict = true,
 	DebugLevel = 0,
 	TypeInfoLevel = 0,
