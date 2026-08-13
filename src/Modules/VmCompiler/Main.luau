@@ -1,6 +1,7 @@
 local ModuleHandler, GenerateIdentifer = require("../ModuleHandler"), require("../GenerateIdentifer")
 
 local VmCompiler, EncryptStrings = ModuleHandler:AddModule("VmCompiler"), require("../../Steps/EncryptStrings")
+local CompilerOptions = require("./Options")
 
 require("./Scope")
 require("./Proto")
@@ -402,6 +403,7 @@ local OpcodeTemplates = {
     SUB = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand - RightOperand", "local _LeftSubtrahend = Registers[InstructionBuffer[3]]; local _RightSubtrahend = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftSubtrahend - _RightSubtrahend", "local SubLeftOperand = Registers[InstructionBuffer[3]]; local SubRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = SubLeftOperand - SubRightOperand" },
     MUL = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand * RightOperand", "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[2]] * Registers[InstructionBuffer[4]]", "local _LeftMultiplicand = Registers[InstructionBuffer[3]]; local _RightMultiplicand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftMultiplicand * _RightMultiplicand" },
     DIV = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand / RightOperand", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftDividend / _RightDivisor", "local DivLeftOperand = Registers[InstructionBuffer[3]]; local DivRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DivLeftOperand / DivRightOperand" },
+    IDIV = { "Registers[InstructionBuffer[2]] = math.floor(Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]])", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(LeftOperand / RightOperand)", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(_LeftDividend / _RightDivisor)" },
     MOD = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] % Registers[InstructionBuffer[4]]", "local DividendValue = Registers[InstructionBuffer[3]]; local DivisorValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DividendValue % DivisorValue", "local ModuloOperand = Registers[InstructionBuffer[3]]; local ModuloDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = ModuloOperand % ModuloDivisor" },
     POW = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ^ Registers[InstructionBuffer[4]]", "local BaseValue = Registers[InstructionBuffer[3]]; local ExponentValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = BaseValue ^ ExponentValue", "local _BaseOperand = Registers[InstructionBuffer[3]]; local _ExponentOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _BaseOperand ^ _ExponentOperand" },
     CONCAT = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]", "local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString", "local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]" },
@@ -574,7 +576,7 @@ local FakeTemplates = {
 }
 
 local OpcodeGroups = {
-	{ opcodes = { "ADD", "SUB", "MUL", "DIV", "MOD", "POW", "CONCAT" } },
+	{ opcodes = { "ADD", "SUB", "MUL", "DIV", "IDIV", "MOD", "POW", "CONCAT" } },
 	{ opcodes = { "EQ", "NE", "LT", "LE" } },
 	{ opcodes = { "UNM", "BNOT", "NOT", "LEN" } },
 	{ opcodes = { "LOADNUM", "LOADSTR", "LOADBOOL", "LOADNIL" } },
@@ -1127,9 +1129,18 @@ return Run(...)
     return Runtime
 end
 
-function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?): string
+function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions: table?): string
     local ModuleHandler = require("../ModuleHandler")
     local Config = ModuleHandler:GetModule("Config")
+    local RequestedOptions = {}
+    for Name, Value in next, (UserOptions or Config:Get("Compiler")) do
+        RequestedOptions[Name] = Value
+    end
+    for Name, Value in next, ast.compilerOptions or {} do
+        RequestedOptions[Name] = Value
+    end
+    local CompileOptions = CompilerOptions.Normalize(RequestedOptions)
+    CompilerOptions.ValidateAst(ast, CompileOptions)
     local VmSecurity = Config:Get("DeveloperSettings/VmSecurity") or { DispatcherBuckets = 4, InjectFakeInstructions = false, EncryptBytecode = false, FakeInstructionCount = 5 }
     
     local TotalOpcodes, UsedIds, AvailableIds = #StandardOpcodes + VmSecurity.FakeInstructionCount, {}, {}
@@ -1185,6 +1196,7 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?): string
     end
     
     local self = Compiler.New()
+    self.CompileOptions = CompileOptions
     self.VmSecurity = VmSecurity
     self.BuildKey = BuildKey
     self.DispatchKey = DispatchKey
@@ -1208,8 +1220,21 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?): string
     self:CompileStatements(MainProtocol, MainProtocol.Scope, ast.body or {})
     MainProtocol:Emit(Opcodes.RETURN, 1, 0, 0)
     
+    if CompileOptions.FuseInstructions then
+        for ProtoIndex = 0, self.NextProto - 1 do
+            self:FuseInstructions(self.Protos[ProtoIndex])
+        end
+    end
+
     for ProtoIndex = 0, self.NextProto - 1 do
-        self:FuseInstructions(self.Protos[ProtoIndex])
+        local Protocol = self.Protos[ProtoIndex]
+        local RegisterCount = (Protocol.MaxSlot or Protocol.Scope.NextSlot) - 1
+        if RegisterCount > CompileOptions.MaxRegisters then
+            error("VmCompiler: register limit exceeded in proto " .. tostring(ProtoIndex))
+        end
+        if #Protocol.Code > CompileOptions.MaxInstructions then
+            error("VmCompiler: instruction limit exceeded in proto " .. tostring(ProtoIndex))
+        end
     end
 
     for ProtoIndex = 0, self.NextProto - 1 do
@@ -1260,6 +1285,12 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?): string
     self.DispatchKey, self.HashSeed, self.HashShiftA, self.HashShiftB = DeriveDispatchParams(BlobHash)
 
     return VmCompiler.EmitRuntime(self, ProtosSource, BlobVarsStr, IntegrityCheckCode, EnvironmentChecksCode)
+end
+
+function VmCompiler.Compile(Source: string, UserOptions: table?): string
+	local Parser = ModuleHandler:GetModule("Parser")
+	local Ast = Parser:Parse(Source)
+	return VmCompiler.CompileChunk(Ast, nil, UserOptions)
 end
 
 return VmCompiler

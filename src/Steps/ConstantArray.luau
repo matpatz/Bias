@@ -1,5 +1,6 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
+local GlobalProxyNames = require("../Modules/GlobalProxyNames")
 
 local ConstantArray = StepHandler:AddStep("ConstantArray")
 local table_insert = table.insert
@@ -39,6 +40,11 @@ local function BaseGlobalName(Node: table): string?
     return nil
 end
 
+local function IsExcludedGlobal(Node: table, UseAddProto: boolean): boolean
+    local Name = BaseGlobalName(Node)
+    return UseAddProto and Name ~= nil and GlobalProxyNames[Name] == true
+end
+
 local function MemberKey(Node: table): string?
     local BaseName = BaseGlobalName(Node.base)
     if not BaseName then
@@ -49,11 +55,13 @@ end
 
 function ConstantArray:apply(ast: table, pipeline: table): table
     local Collected, IndexByKey, Nodes = {}, {}, {}
+    local UseAddProto = pipeline.Config.Steps.AddProto.Enabled ~= false
 
     local function Visit(Node)
         if
             Node.type == "MemberExpression"
             and IsGlobalBase(Node.base)
+            and not IsExcludedGlobal(Node.base, UseAddProto)
         then
             local Key = MemberKey(Node)
             if Key then
@@ -68,6 +76,7 @@ function ConstantArray:apply(ast: table, pipeline: table): table
             and Node.base
             and Node.base.type == "Identifier"
             and Node.base.isLocal == false
+            and not IsExcludedGlobal(Node.base, UseAddProto)
         then
             local BaseName = Node.base.name
             if not IndexByKey[BaseName] then

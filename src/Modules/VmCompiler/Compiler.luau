@@ -1,5 +1,6 @@
 local ModuleHandler = require("../ModuleHandler")
 local Scope, Proto, Opcodes = ModuleHandler:GetModule("Scope"), ModuleHandler:GetModule("Proto"), ModuleHandler:GetModule("Opcodes")
+local CompilerOptions = require("./Options")
 
 local Compiler = ModuleHandler:AddModule("Compiler")
 Compiler.__index = Compiler
@@ -7,7 +8,53 @@ local math_floor, math_max, math_random = math.floor, math.max, math.random
 local table_create, table_insert, table_remove = table.create, table.insert, table.remove
 
 function Compiler.New(): Compiler
-	return setmetatable({ Protos = {}, NextProto = 0, CodeBlobs = {}, MacroMetadata = {} }, Compiler)
+	return setmetatable({
+		Protos = {},
+		NextProto = 0,
+		CodeBlobs = {},
+		MacroMetadata = {},
+		CompileOptions = CompilerOptions.Normalize(nil),
+	}, Compiler)
+end
+
+local function FoldExpression(Node: table): table
+	local NodeType = Node.type
+	if NodeType == "UnaryExpression" then
+		local Argument = Node.argument
+		if Argument and Argument.type == "NumericLiteral" then
+			local Number = tonumber(Argument.value or Argument.raw)
+			if Number and Node.operator == "-" then
+				return { type = "NumericLiteral", value = -Number, raw = tostring(-Number) }
+			end
+		elseif Argument and Argument.type == "BooleanLiteral" and Node.operator == "not" then
+			return { type = "BooleanLiteral", value = not Argument.value }
+		elseif Argument and Argument.type == "NilLiteral" and Node.operator == "not" then
+			return { type = "BooleanLiteral", value = true }
+		end
+	elseif NodeType == "BinaryExpression" then
+		local Left, Right = Node.left, Node.right
+		local LeftNumber = Left and Left.type == "NumericLiteral" and tonumber(Left.value or Left.raw)
+		local RightNumber = Right and Right.type == "NumericLiteral" and tonumber(Right.value or Right.raw)
+		if LeftNumber and RightNumber then
+			local Operator = Node.operator
+			local Value
+			if Operator == "+" then Value = LeftNumber + RightNumber
+			elseif Operator == "-" then Value = LeftNumber - RightNumber
+			elseif Operator == "*" then Value = LeftNumber * RightNumber
+			elseif Operator == "/" and RightNumber ~= 0 then Value = LeftNumber / RightNumber
+			elseif Operator == "//" and RightNumber ~= 0 then Value = math.floor(LeftNumber / RightNumber)
+			elseif Operator == "%" and RightNumber ~= 0 then Value = LeftNumber % RightNumber
+			elseif Operator == "^" then Value = LeftNumber ^ RightNumber
+			end
+			if Value ~= nil then
+				return { type = "NumericLiteral", value = Value, raw = tostring(Value) }
+			end
+		elseif Left and Right and Left.type == "StringLiteral" and Right.type == "StringLiteral" and Node.operator == ".." then
+			local Value = Left.value .. Right.value
+			return { type = "StringLiteral", value = Value, raw = string.format("%q", Value) }
+		end
+	end
+	return Node
 end
 
 function Compiler:GetMacroMeta(FunctionNode: table): table
@@ -107,6 +154,9 @@ end
 
 function Compiler:CompileExpression(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number?): number
 	Destination = Destination or ScopeData:Allocate(1)
+	if self.CompileOptions.FoldConstants then
+		ExpressionNode = FoldExpression(ExpressionNode)
+	end
 	local NodeType = ExpressionNode.type
 
 	if NodeType == "NumericLiteral" then
@@ -201,7 +251,7 @@ end
 function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
 	local OpcodeIndex = ExpressionNode.operator
 	local OperatorMap = {
-		["+"]=Opcodes.ADD, ["-"]=Opcodes.SUB, ["*"]=Opcodes.MUL, ["/"]=Opcodes.DIV,
+		["+"]=Opcodes.ADD, ["-"]=Opcodes.SUB, ["*"]=Opcodes.MUL, ["/"]=Opcodes.DIV, ["//"]=Opcodes.IDIV,
 		["%"]=Opcodes.MOD, ["^"]=Opcodes.POW, [".."]=Opcodes.CONCAT,
 		["=="]=Opcodes.EQ, ["~="]=Opcodes.NE, ["<"]=Opcodes.LT, ["<="]=Opcodes.LE,
 		[">"]=Opcodes.LT, [">="]=Opcodes.LE,

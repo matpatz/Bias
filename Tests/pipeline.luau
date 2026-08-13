@@ -6,6 +6,8 @@ local check = frktest.assert.check
 
 local Parser = require("../src/Modules/Parser")
 local Config = require("../src/Modules/Config")
+local CompilerOptions = require("../src/Modules/VmCompiler/Options")
+local VmCompiler = require("../src/Modules/VmCompiler/Main")
 local Helpers = require("./helpers")
 
 -- Parses + renders (minified) a source string and re-parses the result,
@@ -59,12 +61,13 @@ return function()
 	end)
 
 	test.suite("config", function()
-		test.case("default config loads with watermark", function()
-			local Cfg = Config:GetConfig("Default")
-			check.not_nil(Cfg)
-			check.equal("--[[ Bias --]]", Cfg.DeveloperSettings.Watermark)
-		end)
-	end)
+        test.case("default config loads with watermark", function()
+            local Cfg = Config:GetConfig("Default")
+            check.not_nil(Cfg)
+            check.equal("string", typeof(Cfg.DeveloperSettings.Watermark))
+            check.is_true(#Cfg.DeveloperSettings.Watermark > 0)
+        end)
+    end)
 
 	test.suite("macros", function()
 		test.case("comment markers do not leak into output", function()
@@ -91,6 +94,36 @@ print(markedFn())
 			local Output = Helpers.Obfuscate(Source)
 			-- Markers must be consumed by the obfuscator (no leak), output still runs.
 			check.equal(nil, Output:find("--! @"))
+		end)
+	end)
+
+	test.suite("compiler", function()
+		test.case("reads hot comment compiler directives", function()
+			local Ast = Parser:Parse("--!optimize 0\n--!nonstrict\nprint(1)")
+			check.equal(0, Ast.compilerOptions.OptimizationLevel)
+			check.is_true(Ast.compilerOptions.Strict == false)
+		end)
+
+		test.case("supports floor division", function()
+			local Output = Helpers.ObfuscateAndRun("local A = 7\nlocal B = 2\nprint(A // B, -A // B)")
+			check.equal("3\t-4", Output[1])
+		end)
+
+		test.case("compiles source directly under Lune", function()
+			local Output = Helpers.RunSource(VmCompiler.Compile("print(6 // 4)"))
+			check.equal("1", Output[1])
+		end)
+
+		test.case("normalizes compiler aliases", function()
+			local Options = CompilerOptions.Normalize({ Optimize = 0 })
+			check.equal(0, Options.OptimizationLevel)
+			check.is_true(Options.FoldConstants == false)
+			check.is_true(Options.FuseInstructions == false)
+		end)
+
+		test.case("strict mode rejects unknown nodes", function()
+			local Ok = pcall(CompilerOptions.ValidateAst, { type = "UnknownNode" }, CompilerOptions.Normalize(nil))
+			check.is_true(Ok == false)
 		end)
 	end)
 end

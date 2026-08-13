@@ -50,6 +50,7 @@ function StepHandler:RegisterSteps()
     end; Registered = true
     Insert(Steps, require("../Steps/Macros"))
     Insert(Steps, require("../Steps/AddVararg"))
+    Insert(Steps, require("../Steps/FunctionInliner"))
     Insert(Steps, require("../Steps/ControlFlowFlattening"))
     Insert(Steps, require("../Steps/ArithmeticToExpression"))
     Insert(Steps, require("../Steps/AntiTamper"))

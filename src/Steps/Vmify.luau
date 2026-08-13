@@ -168,7 +168,7 @@ function Vmify:apply(ast: table, Pipeline: table): table
 		end)
 	end
 
-	local OutputSource = VmCompiler.CompileChunk(ast, Pipeline.MacroMetadata)
+	local OutputSource = VmCompiler.CompileChunk(ast, Pipeline.MacroMetadata, Pipeline.Config.Compiler)
 
 	-- Inject native (non-VM) functions before the VM runtime so they are set as
 	-- globals before the VM captures RealEnv and can be called via GETGLOBAL.

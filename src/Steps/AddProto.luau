@@ -1,68 +1,133 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
-local table_insert, table_remove = table.insert, table.remove
+local GlobalProxyNames = require("../Modules/GlobalProxyNames")
 
 local AddProto = StepHandler:AddStep("AddProto")
+local table_insert, table_remove = table.insert, table.remove
 
-local ExcludedGlobals = {
-    rawequal = true, typeof = true, tostring = true, error = true, pcall = true, setmetatable = true, tonumber = true, Numbers = true, unpack = true, type = true, pairs = true,
-    getmetatable = true, rawget = true, loadstring = true, _VERSION = true, next = true, newproxy = true,
-}
+local function IsLocalStatement(Statement: table, Name: string): boolean
+    return Statement.type == "LocalStatement"
+        and #Statement.variables > 0
+        and Statement.variables[1].name == Name
+end
 
-function AddProto:apply(ast: table, pipeline: table): table
-    local OldBody = ast.body
-    ast.body = {}
+local function MakeVararg(): table
+    return { type = "VarargLiteral", value = "...", raw = "..." }
+end
 
-    local Parameters = {
-        { type = "VarargLiteral", value = "...", raw = "..." },
+local function MakeGlobalsProxy(): table
+    return {
+        type = "LocalStatement",
+        variables = {{ type = "Identifier", name = "Globals", isLocal = true }},
+        init = {{
+            type = "CallExpression",
+            SkipReplace = true,
+            base = { type = "Identifier", name = "setmetatable", isLocal = false },
+            arguments = {
+                { type = "TableConstructorExpression", fields = {} },
+                {
+                    type = "TableConstructorExpression",
+                    fields = {
+                        {
+                            type = "MapValue",
+                            key = { type = "Identifier", name = "__index", isLocal = false },
+                            value = { type = "Identifier", name = "_GlobalsData", isLocal = true },
+                        },
+                        {
+                            type = "MapValue",
+                            key = { type = "Identifier", name = "__newindex", isLocal = false },
+                            value = {
+                                type = "FunctionDeclaration",
+                                identifier = nil,
+                                isLocal = false,
+                                parameters = {
+                                    { type = "Identifier", name = "_", isLocal = true },
+                                    { type = "Identifier", name = "Key", isLocal = true },
+                                    { type = "Identifier", name = "Value", isLocal = true },
+                                },
+                                body = {},
+                            },
+                        },
+                    },
+                },
+            },
+        }},
     }
+end
+
+local function ReplaceGlobals(Node: any, ExcludedIndexes: table)
+    if type(Node) ~= "table" then
+        return
+    end
+
+    if Node.type == "CallExpression" and not Node.SkipReplace and Node.base and Node.base.type == "Identifier" and not Node.base.isLocal then
+        local Index = ExcludedIndexes[Node.base.name]
+        if Index then
+            Node.base = {
+                type = "IndexExpression",
+                base = { type = "Identifier", name = "Globals", isLocal = true },
+                index = { type = "NumericLiteral", value = Index, raw = tostring(Index) },
+                indexer = "[",
+            }
+        end
+    end
+
+    if Node.type == "Identifier" and not Node.isLocal then
+        local Index = ExcludedIndexes[Node.name]
+        if Index then
+            for Field in next, Node do
+                Node[Field] = nil
+            end
+            Node.type = "IndexExpression"
+            Node.base = { type = "Identifier", name = "Globals", isLocal = true }
+            Node.index = { type = "NumericLiteral", value = Index, raw = tostring(Index) }
+            Node.indexer = "["
+            return
+        end
+    end
+
+    for _, Child in next, Node do
+        if type(Child) == "table" then
+            ReplaceGlobals(Child, ExcludedIndexes)
+        end
+    end
+end
+
+function AddProto:apply(Ast: table, Pipeline: table): table
+    local OldBody = Ast.body
+    Ast.body = {}
 
     local Proto = {
         type = "FunctionDeclaration",
         identifier = nil,
         isLocal = false,
         inParens = true,
-        parameters = Parameters,
+        parameters = { MakeVararg() },
         body = OldBody,
     }
 
-    -- Wrap as `return (function(...) <body> end)(...)` so a top-level `return`
-    -- in the wrapped program is not discarded. The main proto must propagate
-    -- the wrapper's result (e.g. module tables) instead of dropping it.
-    local Invoke = {
+    table_insert(Ast.body, {
         type = "ReturnStatement",
-        arguments = {
-            {
-                type = "CallExpression",
-                base = Proto,
-                arguments = {
-                    { type = "VarargLiteral", value = "...", raw = "..." },
-                },
-            },
-        },
-    }
+        arguments = {{
+            type = "CallExpression",
+            base = Proto,
+            arguments = { MakeVararg() },
+        }},
+    })
 
-    table_insert(ast.body, Invoke)
-
-    for Index = #ast.globals, 1, -1 do
-        if ExcludedGlobals[ast.globals[Index].name] then
-            table_remove(ast.globals, Index)
+    for Index = #Ast.globals, 1, -1 do
+        if GlobalProxyNames[Ast.globals[Index].name] then
+            table_remove(Ast.globals, Index)
         end
     end
 
-    for _, Statement in next, OldBody do
-        if Statement.type == "LocalStatement" and #Statement.variables > 0 and Statement.variables[1].name == "Globals" then
+    local GlobalsDataStatement
+    local GlobalsDataIndex
+    for Index, Statement in next, OldBody do
+        if IsLocalStatement(Statement, "Globals") then
             local Init = Statement.init[1]
             if Init and Init.type == "TableConstructorExpression" then
                 Statement.variables[1].name = "_GlobalsData"
-
-                local StatementIndex
-                for Index, Stmt in next, OldBody do
-                    if Stmt == Statement then
-                    	StatementIndex = Index; break
-                    end
-                end
-
                 table_insert(Init.fields, {
                     type = "TableValue",
                     value = {
@@ -71,120 +136,37 @@ function AddProto:apply(ast: table, pipeline: table): table
                         arguments = {},
                     },
                 })
-
-                local ProxyStatement = {
-                    type = "LocalStatement",
-                    variables = {{ type = "Identifier", name = "Globals", isLocal = true }},
-                    init = {{
-                        type = "CallExpression",
-                        SkipReplace = true,
-                        base = { type = "Identifier", name = "setmetatable", isLocal = false },
-                        arguments = {
-                            { type = "TableConstructorExpression", fields = {} },
-                            {
-                                type = "TableConstructorExpression",
-                                fields = {
-                                    {
-                                        type = "MapValue",
-                                        key = { type = "Identifier", name = "__index", isLocal = false },
-                                        value = { type = "Identifier", name = "_GlobalsData", isLocal = true },
-                                    },
-                                    {
-                                        type = "MapValue",
-                                        key = { type = "Identifier", name = "__newindex", isLocal = false },
-                                        value = {
-                                            type = "FunctionDeclaration",
-                                            identifier = nil,
-                                            isLocal = false,
-                                            parameters = {
-                                                { type = "Identifier", name = "_", isLocal = true },
-                                                { type = "Identifier", name = "Key", isLocal = true },
-                                                { type = "Identifier", name = "Value", isLocal = true },
-                                            },
-                                            body = {},
-                                        },
-                                    },
-                                },
-                            },
-                        },
-                    }},
-                }
-                table_insert(OldBody, StatementIndex + 1, ProxyStatement)
+                GlobalsDataStatement = Statement
+                GlobalsDataIndex = Index
+                break
             end
-            break
         end
+    end
+
+    if not GlobalsDataStatement then
+        return Ast
+    end
+
+    table_insert(OldBody, GlobalsDataIndex + 1, MakeGlobalsProxy())
+
+    local Init = GlobalsDataStatement.init[1]
+    local ExcludedIndexes = {}
+    local BaseIndex = #Init.fields + 1
+    for NameIndex, Name in next, GlobalProxyNames.Names do
+        table_insert(Init.fields, {
+            type = "TableValue",
+            value = { type = "Identifier", name = Name, isLocal = false },
+        })
+        ExcludedIndexes[Name] = BaseIndex + NameIndex - 1
     end
 
     for _, Statement in next, OldBody do
-        if Statement.type == "LocalStatement" and #Statement.variables > 0 and Statement.variables[1].name == "_GlobalsData" then
-            local Init = Statement.init[1]
-            if Init and Init.type == "TableConstructorExpression" then
-                local ExtraGlobals = { "typeof", "rawequal", "tostring", "error", "pcall", "setmetatable", "tonumber", "unpack", "type", "pairs", "next", "getmetatable", "rawget", "loadstring", "_VERSION", "newproxy", "setfenv", "rawset" }
-                local BaseIndex = #Init.fields + 1
-                for Index, Name in next, ExtraGlobals do
-                    table_insert(Init.fields, {
-                        type = "TableValue",
-                        value = {
-                            type = "Identifier",
-                            name = Name,
-                            isLocal = false,
-                        },
-                    })
-                end
-                local ExcludedIndex = {}
-                for Index, Name in next, ExtraGlobals do
-                    ExcludedIndex[Name] = BaseIndex + Index - 1
-                end
-                local function WalkReplace(Node: any)
-                    if type(Node) ~= "table" then
-                    	return
-                    end
-                    if Node.type == "CallExpression" and not Node.SkipReplace and Node.base and Node.base.type == "Identifier" and not Node.base.isLocal then
-                        local Idx = ExcludedIndex[Node.base.name]
-                        if Idx then
-                            Node.base = {
-                                type = "IndexExpression",
-                                base = { type = "Identifier", name = "Globals", isLocal = true },
-                                index = { type = "NumericLiteral", value = Idx, raw = tostring(Idx) },
-                                indexer = "[",
-                            }
-                        end
-                    end
-                    if Node.type == "Identifier" and not Node.isLocal then
-                        local Idx = ExcludedIndex[Node.name]
-                        if Idx then
-                            for Key in next, Node do Node[Key] = nil end
-                            Node.type = "IndexExpression"
-                            Node.indexer = "["
-                            Node.base = { type = "Identifier", name = "Globals", isLocal = true }
-                            Node.index = { type = "NumericLiteral", value = Idx, raw = tostring(Idx) }
-                            return
-                        end
-                    end
-                    if Node.type == "Identifier" and Node.name == "Numbers" and not Node.isLocal then
-                        Node.isLocal = true
-                    end
-                    for _, Value in next, Node do
-                        if type(Value) == "table" then
-                        	WalkReplace(Value)
-                        end
-                    end
-                end
-                for _, Stmt in next, OldBody do
-                    if Stmt.type == "LocalStatement" and #Stmt.variables > 0 then
-                        local VarName = Stmt.variables[1].name
-                        if VarName == "_GlobalsData" or VarName == "Globals" then
-                            continue
-                        end
-                    end
-                    WalkReplace(Stmt)
-                end
-            end
-            break
+        if not (IsLocalStatement(Statement, "_GlobalsData") or IsLocalStatement(Statement, "Globals")) then
+            ReplaceGlobals(Statement, ExcludedIndexes)
         end
     end
 
-    return ast
+    return Ast
 end
 
 return AddProto

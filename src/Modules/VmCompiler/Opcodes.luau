@@ -35,7 +35,7 @@ Opcodes.Standard = {
 	"GETTABLE", "SETTABLE", "GETFIELD", "SETFIELD",
 	"NEWTABLE", "LISTFILL", "CALL", "RETURN", "JUMP", "CJTRUE", "CJFALSE",
 	"FORITER",
-	"ADD", "SUB", "MUL", "DIV", "MOD", "POW", "CONCAT",
+	"ADD", "SUB", "MUL", "DIV", "IDIV", "MOD", "POW", "CONCAT",
 	"EQ", "NE", "LT", "LE",
 	"UNM", "BNOT", "NOT", "LEN",
 	"CLOSURE", "VARARG", "SELF", "CRASH",

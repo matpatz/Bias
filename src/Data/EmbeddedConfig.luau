@@ -8,7 +8,7 @@ return [=[
         "TempFiles": true
     },
     "DeveloperSettings": {
-        "Watermark": "--[[ Bias --]]",
+        "Watermark": "--[[This file was processed using Bias v2.2.0 Obfuscator [https://discord.gg/bSPRYhBGtf] --]]",
         "VmSecurity": {
             "DispatcherBuckets": 4,
             "TimingCanaries": true,
@@ -56,6 +56,16 @@ return [=[
             "Note": "Check if a function doesnt do anything"
         }
     },
+    "Compiler": {
+        "OptimizationLevel": 2,
+        "Strict": true,
+        "DebugLevel": 0,
+        "TypeInfoLevel": 0,
+        "FoldConstants": true,
+        "FuseInstructions": true,
+        "MaxRegisters": 4096,
+        "MaxInstructions": 1000000
+    },
     "Steps": {
         "Watermark": {
             "Configural": false,
@@ -69,10 +79,16 @@ return [=[
             "Configural": false,
             "Enabled": true
         },
+        "FunctionInliner": {
+            "Configural": true,
+            "Enabled": true
+        },
         "ControlFlowFlattening": {
             "Configural": true,
             "Enabled": true,
-            "DeadCode": true,
+
+            "DeadCode": false,
+
             "Encrypt_jumps": true,
             "Strength": 20
         },

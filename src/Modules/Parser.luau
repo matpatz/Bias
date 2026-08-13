@@ -16,6 +16,25 @@ local BinaryOpStr = { "+", "-", "*", "/", "//", "%", "^", "..", "~=", "==", "<",
 local UnaryOpStr = { "not", "-", "#" }
 local CompoundOpStr = { "+=", "-=", "*=", "/=", "//=", "%=", "^=", "..=" }
 
+local function ParseCompilerDirectives(Hotcomments: table): table
+	local Directives = {}
+	for _, Hotcomment in next, Hotcomments do
+		local Content = string.lower(Hotcomment.content or "")
+		local Name, Value = Content:match("^%s*(%S+)%s*(.-)%s*$")
+		if Name == "optimize" then
+			local OptimizationLevel = tonumber(Value)
+			if OptimizationLevel and OptimizationLevel >= 0 and OptimizationLevel <= 2 then
+				Directives.OptimizationLevel = math.floor(OptimizationLevel)
+			end
+		elseif Name == "strict" then
+			Directives.Strict = true
+		elseif Name == "nonstrict" then
+			Directives.Strict = false
+		end
+	end
+	return Directives
+end
+
 local function convertLocals(locals)
 	local result = {}
 	for _, l in next, locals do
@@ -420,6 +439,7 @@ function Parser:Parse(Source: string): table
 		body = convertBody(root.body),
 		globals = globals,
 		comments = comments,
+		compilerOptions = ParseCompilerDirectives(Result.hotcomments),
 	}
 
 	Timing:Stop(Script)

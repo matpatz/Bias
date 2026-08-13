@@ -51,7 +51,7 @@ function Config:GetConfig(Id: string | number): {[string]: any}
 	for Key, Value in next, UserConfig do
 		Merged[Key] = Value
 	end
-	return Merged
+    return Merged
 end
 
 function Config:FixConfig(UserConfig: table)

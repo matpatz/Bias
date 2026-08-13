@@ -81,7 +81,7 @@ for MacroKey, MacroValue in next, Macros do
 		for Part in string_gmatch(MacroKey, "[^%.]+") do
 			table_insert(Parts, Part)
 		end
-		local Current = UserConfig.Steps
+		local Current = Parts[1] == "Compiler" and UserConfig or UserConfig.Steps
 		for Index = 1, #Parts - 1 do
 			if type(Current) ~= "table" then
 				break

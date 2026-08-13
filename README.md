@@ -54,6 +54,7 @@ lune run src/Cycle <input> <output> [userId] [--help] [--debug] [key=value...]
 lune run src/Cycle Input.luau Obfuscated.luau
 lune run src/Cycle Input.luau Obfuscated.luau --debug
 lune run src/Cycle Input.luau Obfuscated.luau Steps.Vmify.Enabled=true
+lune run src/Cycle Input.luau Obfuscated.luau Compiler.OptimizationLevel=0 Compiler.Strict=false
 ```
 
 ### Building a release
