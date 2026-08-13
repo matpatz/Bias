@@ -5,7 +5,7 @@
 # Pipeline: embed config -> bundle (darklua) -> lune build (per target) -> zip.
 # Rokit can then install the tool from a GitHub release via `rokit add matpatz/bias`.
 param(
-    [string]$Version = "0.1.0"
+    [string]$Version = "2.2.0"
 )
 
 $ErrorActionPreference = "Stop"

@@ -79,7 +79,7 @@ the original condition more than once. Its intensity is controlled by
 Run `build.ps1` to embed the config, bundle the obfuscator with darklua, cross-compile standalone binaries for every Rokit platform, and package them into release zips:
 
 ```powershell
-.\build.ps1 -Version 0.1.0
+.\build.ps1 -Version 2.2.0
 ```
 
 Artifacts land in `build/release/`. Tagging a commit `v*` on GitHub triggers the release workflow (`.github/workflows/release.yml`) which reproduces this build and publishes the zips as a GitHub release.
