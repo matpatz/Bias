@@ -46,6 +46,86 @@ local function Encode85(StringValue: string): (string, number)
 	return table_concat(Result), #StringValue
 end
 
+local function CompressString(StringValue: string): string
+    local StringLength = #StringValue
+    if StringLength < 3 then
+        return StringValue
+    end
+
+    local LastPositions = {}
+    local Output = {}
+    local OutputIndex = 0
+    local Position = 1
+
+    local function ReadByte(Index: number): number
+        return string_byte(StringValue, Index) or 0
+    end
+
+    local function GetHash(Index: number): number
+        return ReadByte(Index) * 65536 + ReadByte(Index + 1) * 256 + ReadByte(Index + 2)
+    end
+
+    local function AppendByte(Value: number)
+        OutputIndex += 1
+        Output[OutputIndex] = string_char(Value)
+    end
+
+    while Position <= StringLength do
+        local FlagIndex = OutputIndex + 1
+        OutputIndex += 1
+        Output[FlagIndex] = "\0"
+        local Flags = 0
+
+        for Bit = 0, 7 do
+            if Position > StringLength then
+                break
+            end
+
+            local MatchLength = 0
+            local MatchOffset = 0
+            if Position + 2 <= StringLength then
+                local Hash = GetHash(Position)
+                local Candidate = LastPositions[Hash]
+                if Candidate and Position - Candidate <= 4095 then
+                    local CandidateLength = 0
+                    while CandidateLength < 18
+                        and Position + CandidateLength <= StringLength
+                        and ReadByte(Candidate + CandidateLength) == ReadByte(Position + CandidateLength)
+                    do
+                        CandidateLength += 1
+                    end
+                    if CandidateLength >= 3 then
+                        MatchLength = CandidateLength
+                        MatchOffset = Position - Candidate
+                    end
+                end
+            end
+
+            if MatchLength >= 3 then
+                Flags += 2 ^ Bit
+                AppendByte(MatchOffset % 256)
+                AppendByte(math.floor(MatchOffset / 256) * 16 + MatchLength - 3)
+                for MatchIndex = 0, MatchLength - 1 do
+                    if Position + MatchIndex + 2 <= StringLength then
+                        LastPositions[GetHash(Position + MatchIndex)] = Position + MatchIndex
+                    end
+                end
+                Position += MatchLength
+            else
+                AppendByte(ReadByte(Position))
+                if Position + 2 <= StringLength then
+                    LastPositions[GetHash(Position)] = Position
+                end
+                Position += 1
+            end
+        end
+
+        Output[FlagIndex] = string_char(Flags)
+    end
+
+    return table_concat(Output)
+end
+
 local function Mojibake(StringValue: string): string
     local Characters = {}
     for Index = 1, #StringValue do
@@ -78,6 +158,40 @@ local function MojibakeDecode(EncodedString)
 	return Result
 end
 local Base85Alphabet = "]=] .. Alphabet .. [=["
+local function DecompressString(CompressedString, OriginalLength)
+    local Input = buffer.fromstring(CompressedString)
+    local Output = buffer.create(OriginalLength)
+    local SourcePosition = 0
+    local DestinationPosition = 0
+
+    while SourcePosition < #CompressedString and DestinationPosition < OriginalLength do
+        local Flags = buffer.readu8(Input, SourcePosition)
+        SourcePosition += 1
+        for Bit = 0, 7 do
+            if DestinationPosition >= OriginalLength or SourcePosition >= #CompressedString then
+                break
+            end
+
+            if bit32.band(Flags, bit32.lshift(1, Bit)) ~= 0 then
+                local LowerOffset = buffer.readu8(Input, SourcePosition)
+                local UpperLength = buffer.readu8(Input, SourcePosition + 1)
+                SourcePosition += 2
+                local Offset = LowerOffset + bit32.lshift(bit32.band(UpperLength, 0xF0), 4)
+                local MatchLength = bit32.band(UpperLength, 0x0F) + 3
+                for CopyIndex = 0, MatchLength - 1 do
+                    buffer.writeu8(Output, DestinationPosition + CopyIndex, buffer.readu8(Output, DestinationPosition - Offset + CopyIndex))
+                end
+                DestinationPosition += MatchLength
+            else
+                buffer.writeu8(Output, DestinationPosition, buffer.readu8(Input, SourcePosition))
+                SourcePosition += 1
+                DestinationPosition += 1
+            end
+        end
+    end
+
+    return buffer.tostring(Output)
+end
 local function Decode85(EncodedString, OriginalLength)
 	local AlphabetBuffer = buffer.fromstring(Base85Alphabet)
 	local LookupTable = table.create(256, 0)
@@ -85,7 +199,9 @@ local function Decode85(EncodedString, OriginalLength)
 		LookupTable[buffer.readu8(AlphabetBuffer, Index)] = Index
     end
 
-    local Result = ""
+    local DecodedLength = math.floor(#EncodedString / 5) * 4
+    local Result = buffer.create(DecodedLength)
+    local ResultPosition = 0
     for Index = 1, #EncodedString, 5 do
         local Byte1, Byte2, Byte3, Byte4, Byte5 = string.byte(EncodedString, Index, Index + 4)
         local Value = LookupTable[Byte1] * 52200625 +
@@ -94,15 +210,14 @@ local function Decode85(EncodedString, OriginalLength)
                       LookupTable[Byte4] * 85 +
                       LookupTable[Byte5]
 
-        Result = Result .. string.char(
-            math.floor(Value / 16777216) % 256,
-            math.floor(Value / 65536) % 256,
-            math.floor(Value / 256) % 256,
-            Value % 256
-        )
+        buffer.writeu8(Result, ResultPosition, math.floor(Value / 16777216) % 256)
+        buffer.writeu8(Result, ResultPosition + 1, math.floor(Value / 65536) % 256)
+        buffer.writeu8(Result, ResultPosition + 2, math.floor(Value / 256) % 256)
+        buffer.writeu8(Result, ResultPosition + 3, Value % 256)
+        ResultPosition += 4
     end
 
-	local DecodedString = Result
+    local DecodedString = buffer.tostring(Result)
 	return OriginalLength and string.sub(DecodedString, 1, OriginalLength) or DecodedString
 end
 local function Decode85Range(EncodedString, StartPosition, Length)
@@ -297,6 +412,7 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
 end
 
 EncryptStrings.Encode85 = Encode85
+EncryptStrings.CompressString = CompressString
 EncryptStrings.Mojibake = Mojibake
 EncryptStrings.XorEncode = XorEncode
 EncryptStrings.DecoderSource = DecoderSource

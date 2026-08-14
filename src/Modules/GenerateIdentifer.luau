@@ -40,7 +40,7 @@ end
 function GenerateIdentifier.GenerateAlias(UsedNames: { [string]: boolean }): string
 	local Alias
 	repeat
-		Alias = "_" .. string_char(math_random(97, 122)) .. math_random(10000, 99999)
+		Alias = GenerateIdentifier.GenerateLowercase(8)
 	until not UsedNames[Alias]
 	UsedNames[Alias] = true
 	return Alias

@@ -8,7 +8,7 @@ local DefaultOptions = {
 	TypeInfoLevel = 0,
 	FoldConstants = true,
 	FuseInstructions = true,
-	MaxRegisters = 4096,
+	MaxRegisters = 16384,
 	MaxInstructions = 1000000,
 }
 
@@ -79,7 +79,7 @@ function CompilerOptions.Normalize(UserOptions: table?): table
 	Result.OptimizationLevel = math.clamp(tonumber(Result.OptimizationLevel) or 0, 0, 2)
 	Result.DebugLevel = math.max(0, math.floor(tonumber(Result.DebugLevel) or 0))
 	Result.TypeInfoLevel = math.max(0, math.floor(tonumber(Result.TypeInfoLevel) or 0))
-	Result.MaxRegisters = math.max(1, math.floor(tonumber(Result.MaxRegisters) or 4096))
+	Result.MaxRegisters = math.max(1, math.floor(tonumber(Result.MaxRegisters) or 16384))
 	Result.MaxInstructions = math.max(1, math.floor(tonumber(Result.MaxInstructions) or 1000000))
 	Result.Strict = Result.Strict == true
 	Result.FoldConstants = Result.FoldConstants ~= false and Result.OptimizationLevel >= 2

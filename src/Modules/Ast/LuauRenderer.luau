@@ -669,8 +669,8 @@ local function randomRenameLocals(ast)
 		reserved[n] = true
 	end
 
-	local FIRST_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
-	local NEXT_CHARS = FIRST_CHARS .. "0123456789"
+	local FIRST_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	local NEXT_CHARS = FIRST_CHARS .. "0123456789_"
 
 	local shuffledFirst = {}
 	for i = 1, #FIRST_CHARS do shuffledFirst[i] = FIRST_CHARS:sub(i, i) end
@@ -693,15 +693,16 @@ local function randomRenameLocals(ast)
 			return LUA_KEYWORDS[name] or reserved[name]
 		end
 		while poolIdx >= #namePool do
-			local total = 63 ^ (curLen - 1)
+			local NextCharacterCount = #NEXT_CHARS
+			local total = NextCharacterCount ^ (curLen - 1)
 			local allNames = {}
 			for fi = 1, #shuffledFirst do
 				for ri = 0, total - 1 do
 					local rest = ""
 					local n = ri
 					for _ = 1, curLen - 1 do
-						rest = shuffledNext[(n % 63) + 1] .. rest
-						n = math_floor(n / 63)
+						rest = shuffledNext[(n % NextCharacterCount) + 1] .. rest
+						n = math_floor(n / NextCharacterCount)
 					end
 					local name = shuffledFirst[fi] .. rest
 					if not isUsed(name) then

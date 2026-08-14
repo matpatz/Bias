@@ -1,6 +1,6 @@
 local g = {}
 
-if g then
+if g and false then
 	for _, item in next, g do
 		if item.ClassName == "Ugc" then
 			break

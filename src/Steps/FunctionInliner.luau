@@ -99,14 +99,16 @@ local function IsRecursive(Function: table): boolean
     return Recursive
 end
 
-local function CountCalls(Ast: table, Name: string): number
-    local Count = 0
+local function CountCalls(Ast: table): table
+    local Counts = {}
     Walk(Ast, function(Node: table)
-        if IsCallTo(Node, Name) then
-            Count += 1
+        local Base = Node.type == "CallExpression" and Node.base
+        if IsNode(Base) and Base.type == "Identifier" and Base.name then
+            local Name = Base.name
+            Counts[Name] = (Counts[Name] or 0) + 1
         end
     end)
-    return Count
+    return Counts
 end
 
 local function RemoveFunction(Function: table)
@@ -149,11 +151,13 @@ end
 
 function FunctionInliner.process(Ast: table): table
     local Functions = FindFunctions(Ast)
+    local CallCounts = CountCalls(Ast)
+
     for FunctionIndex = #Functions, 1, -1 do
         local Function = Functions[FunctionIndex]
         Function.Recursive = IsRecursive(Function)
         if not Function.Recursive then
-            Function.CallCount = CountCalls(Ast, Function.Name)
+            Function.CallCount = CallCounts[Function.Name] or 0
         else
             Function.CallCount = 0
         end

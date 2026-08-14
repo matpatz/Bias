@@ -15,7 +15,9 @@ return [=[
             "InjectFakeInstructions": true,
             "EncryptBytecode": true,
             "FakeInstructionCount": 5,
-            "MicroOpcodeStream": true
+            "OpcodeAliasCount": 2,
+            "MicroOpcodeStream": true,
+            "StringCompression": false
         },
         "Database": {
             "HashLogged": false,
@@ -64,7 +66,7 @@ return [=[
         "TypeInfoLevel": 0,
         "FoldConstants": true,
         "FuseInstructions": true,
-        "MaxRegisters": 4096,
+        "MaxRegisters": 16384,
         "MaxInstructions": 1000000
     },
     "Steps": {

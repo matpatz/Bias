@@ -320,8 +320,8 @@ local function FlattenBody(Body: table): {table}
 				local StartExpr = Statement.start
 				local EndExpr = Statement["end"] or Statement.end_
 				local StepExpr = Statement.step or MakeNumberLiteral(1)
-				local EndName = GenerateName("_CffForEnd")
-				local StepName = GenerateName("_CffForStep")
+				local EndName = GenerateName("CffForEnd")
+				local StepName = GenerateName("CffForStep")
 				Declarations[#Declarations + 1] = MakeLocalDecl(
 					{ EndName, StepName, Variable.name },
 					{ MakeNilLiteral(), MakeNilLiteral(), MakeNilLiteral() }
@@ -405,7 +405,7 @@ local function FlattenBody(Body: table): {table}
 					init = { Iterators[1], Iterators[2] or MakeNilLiteral() },
 				}
 				-- First value goes into the loop variable
-				local FirstValueVar = "_CffGenFirst"
+				local FirstValueVar = "CffGenFirst"
 				InitBlock.stmts[#InitBlock.stmts + 1] = MakeLocalDecl(
 					{ FirstValueVar },
 					{ Iterators[3] or MakeNilLiteral() }
@@ -493,15 +493,15 @@ end
 
 local DummyTemplates = {
 	function()
-		local VarA = "_CffD" .. math_random(1000, 9999)
-		local VarB = "_CffD" .. math_random(1000, 9999)
+		local VarA = GenerateName("CffD")
+		local VarB = GenerateName("CffD")
 		return {
 			MakeLocalDecl({ VarA }, { MakeNumberLiteral(math_random(0, 255)) }),
 			MakeAssign(VarB, MakeBinary("+", MakeIdentifier(VarA), MakeNumberLiteral(math_random(1, 100)))),
 		}
 	end,
 	function()
-		local VarA = "_CffM" .. math_random(1000, 9999)
+		local VarA = GenerateName("CffM")
 		local A, B = math_random(1, 100), math_random(1, 100)
 		return {
 			MakeLocalDecl({ VarA }, { MakeBinary("+", MakeNumberLiteral(A), MakeNumberLiteral(B)) }),
@@ -509,14 +509,14 @@ local DummyTemplates = {
 		}
 	end,
 	function()
-		local VarA = "_CffT" .. math_random(1000, 9999)
+		local VarA = GenerateName("CffT")
 		return {
 			MakeLocalDecl({ VarA }, { { type = "TableConstructorExpression", fields = {} } }),
 			MakeAssign(VarA, MakeNilLiteral()),
 		}
 	end,
 	function()
-		local VarA = "_CffN" .. math_random(1000, 9999)
+		local VarA = GenerateName("CffN")
 		local Val = math_random(0, 1)
 		return {
 			MakeLocalDecl({ VarA }, { MakeBoolLiteral(Val == 1) }),

@@ -349,7 +349,7 @@ function Compiler:CompileTable(Protocol: table, ScopeData: table, ExpressionNode
 			if IsMultiExpression(Value) then
 				-- expand all results (varargs / calls) into consecutive array keys
 				local ValueBase = ScopeData:Allocate(1)
-				self:CompileMulti(Protocol, ScopeData, NormalizeCall(Value), ValueBase, -1)
+				self:CompileCall(Protocol, ScopeData, NormalizeCall(Value), ValueBase, -1)
 				Protocol:Emit(Opcodes.LISTFILL, Destination, ValueBase, ArrayKey)
 			else
 				local ValueRegister = self:CompileExpression(Protocol, ScopeData, Value, ScopeData:Allocate(1))
@@ -371,46 +371,42 @@ end
 -- nresults: 0 discard, N>0 exact N, -1 multi-fill
 function Compiler:CompileCall(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number?, ResultCount: number): number
 	Destination = Destination or ScopeData:Allocate(1)
-	local BaseVal = Destination
-	local IsSelf = (ExpressionNode.base.type == "MemberExpression" and ExpressionNode.base.indexer == ":")
-	local Arguments = ExpressionNode.arguments or {}
-	local ArgumentCount = #Arguments + (IsSelf and 1 or 0)
-	-- reserve arg region (base+1 .. base+nargs) so nested temps cannot overwrite it.
-	-- Ensure the reserved range starts after the function register (BaseVal may equal
-	-- NextSlot when called from CallStatement, which would overlap).
-	if ScopeData.NextSlot < BaseVal + 1 then
-		ScopeData.NextSlot = BaseVal + 1
-	end
-	ScopeData:Allocate(ArgumentCount)
-
-	if IsSelf then
-		-- obj at base+1; SELF op sets R[base+1]=R[obj], R[base]=R[obj][method]
-		local ObjectRegister = BaseVal + 1
-		self:CompileExpression(Protocol, ScopeData, ExpressionNode.base.base, ObjectRegister)
-		Protocol:Emit(Opcodes.SELF, BaseVal, ObjectRegister, Protocol:AddString(ExpressionNode.base.identifier.name))
-	else
-		self:CompileExpression(Protocol, ScopeData, ExpressionNode.base, BaseVal)
-	end
-
-	-- args begin after the obj slot when self-call
-	local ArgumentRoot = BaseVal + 1 + (IsSelf and 1 or 0)
-	for Index, OperandA in next, Arguments do
-		local SlotIndex = ArgumentRoot + (Index - 1)
-		if Index == #Arguments and IsMultiExpression(OperandA) then
-			self:CompileMulti(Protocol, ScopeData, NormalizeCall(OperandA), SlotIndex, -1)
-			ArgumentCount = -1
-		else
-			self:CompileExpression(Protocol, ScopeData, OperandA, SlotIndex)
-		end
-	end
-
-	Protocol:Emit(Opcodes.CALL, BaseVal, ArgumentCount, ResultCount)
-	return BaseVal
-end
-
-function Compiler:CompileMulti(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number, ResultCount: number): number
 	if ExpressionNode.type == "CallExpression" then
-		return self:CompileCall(Protocol, ScopeData, ExpressionNode, Destination, ResultCount)
+		local BaseVal = Destination
+		local IsSelf = (ExpressionNode.base.type == "MemberExpression" and ExpressionNode.base.indexer == ":")
+		local Arguments = ExpressionNode.arguments or {}
+		local ArgumentCount = #Arguments + (IsSelf and 1 or 0)
+		-- reserve arg region (base+1 .. base+nargs) so nested temps cannot overwrite it.
+		-- Ensure the reserved range starts after the function register (BaseVal may equal
+		-- NextSlot when called from CallStatement, which would overlap).
+		if ScopeData.NextSlot < BaseVal + 1 then
+			ScopeData.NextSlot = BaseVal + 1
+		end
+		ScopeData:Allocate(ArgumentCount)
+
+		if IsSelf then
+			-- obj at base+1; SELF op sets R[base+1]=R[obj], R[base]=R[obj][method]
+			local ObjectRegister = BaseVal + 1
+			self:CompileExpression(Protocol, ScopeData, ExpressionNode.base.base, ObjectRegister)
+			Protocol:Emit(Opcodes.SELF, BaseVal, ObjectRegister, Protocol:AddString(ExpressionNode.base.identifier.name))
+		else
+			self:CompileExpression(Protocol, ScopeData, ExpressionNode.base, BaseVal)
+		end
+
+		-- args begin after the obj slot when self-call
+		local ArgumentRoot = BaseVal + 1 + (IsSelf and 1 or 0)
+		for Index, OperandA in next, Arguments do
+			local SlotIndex = ArgumentRoot + (Index - 1)
+			if Index == #Arguments and IsMultiExpression(OperandA) then
+				self:CompileCall(Protocol, ScopeData, NormalizeCall(OperandA), SlotIndex, -1)
+				ArgumentCount = -1
+			else
+				self:CompileExpression(Protocol, ScopeData, OperandA, SlotIndex)
+			end
+		end
+
+		Protocol:Emit(Opcodes.CALL, BaseVal, ArgumentCount, ResultCount)
+		return BaseVal
 	elseif ExpressionNode.type == "VarargLiteral" then
 		Protocol:Emit(Opcodes.VARARG, Destination, 0, ResultCount)
 		return Destination
@@ -472,9 +468,9 @@ function Compiler:CompileLocal(Protocol: table, ScopeData: table, ExpressionNode
 		for Index = 1, #Initializers - 1 do
 			self:CompileExpression(Protocol, ScopeData, Initializers[Index], Slots[Index])
 		end
-		self:CompileMulti(Protocol, ScopeData, NormalizeCall(Last), Slots[#Initializers], #Variables - #Initializers + 1)
+		self:CompileCall(Protocol, ScopeData, NormalizeCall(Last), Slots[#Initializers], #Variables - #Initializers + 1)
 	elseif #Variables == 1 and IsMultiExpression(Last) then
-		self:CompileMulti(Protocol, ScopeData, NormalizeCall(Last), Slots[1], 1)
+		self:CompileCall(Protocol, ScopeData, NormalizeCall(Last), Slots[1], 1)
 	else
 		for Index = 1, #Initializers do
 			self:CompileExpression(Protocol, ScopeData, Initializers[Index], Slots[Index])
@@ -491,7 +487,7 @@ function Compiler:CompileAssignment(Protocol: table, ScopeData: table, Expressio
 			TemporaryValues[Index] = self:CompileExpression(Protocol, ScopeData, Initializers[Index], ScopeData:Allocate(1))
 		end
 		local MultiBase = ScopeData:Allocate(1)
-		self:CompileMulti(Protocol, ScopeData, NormalizeCall(Initializers[#Initializers]), MultiBase, #Targets - #Initializers + 1)
+		self:CompileCall(Protocol, ScopeData, NormalizeCall(Initializers[#Initializers]), MultiBase, #Targets - #Initializers + 1)
 		for Index = 1, #Targets do
 			local Value = (Index <= #Initializers - 1) and TemporaryValues[Index] or (MultiBase + (Index - #Initializers))
 			self:CompileAssignmentTarget(Protocol, ScopeData, Targets[Index], Value)
@@ -559,7 +555,7 @@ function Compiler:CompileReturn(Protocol: table, ScopeData: table, ExpressionNod
 	for Index, OperandA in next, Arguments do
 		local SlotIndex = BaseVal + (Index - 1)
 		if Index == Amount and IsMultiExpression(OperandA) then
-			self:CompileMulti(Protocol, ScopeData, NormalizeCall(OperandA), SlotIndex, -1)
+			self:CompileCall(Protocol, ScopeData, NormalizeCall(OperandA), SlotIndex, -1)
 		else
 			self:CompileExpression(Protocol, ScopeData, OperandA, SlotIndex)
 		end
@@ -662,7 +658,7 @@ function Compiler:CompileForGeneric(Protocol: table, ScopeData: table, Expressio
 	local Iterators = ExpressionNode.iterators
 	for Index, IteratorNode in next, Iterators do
 		if Index == #Iterators and IsMultiExpression(IteratorNode) then
-			self:CompileMulti(Protocol, ScopeData, NormalizeCall(IteratorNode), BaseVal + (Index - 1), -1)
+			self:CompileCall(Protocol, ScopeData, NormalizeCall(IteratorNode), BaseVal + (Index - 1), -1)
 		else
 			self:CompileExpression(Protocol, ScopeData, IteratorNode, BaseVal + (Index - 1))
 		end
