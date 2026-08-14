@@ -1,0 +1,7 @@
+# Deploys the BUILT web app (dist/) to the existing `bias` Worker.
+# Fixes the white screen by serving dist/ (real app) instead of the source web/ folder.
+name = "bias"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = "./dist"
