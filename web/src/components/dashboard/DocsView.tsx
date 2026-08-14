@@ -76,34 +76,51 @@ function ApiRow({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
   )
 }
 
+function scrollToId(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+}
+
 function MacrosTab() {
   return (
     <div className="flex min-h-0 flex-1">
       <aside className="w-52 shrink-0 overflow-y-auto border-r border-white/10 p-3">
         <nav className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
-            <a href="#docs-macros-overview" className="rounded-md px-2 py-1 text-sm font-medium text-white hover:bg-white/5">
+            <button
+              type="button"
+              onClick={() => scrollToId("docs-macros-overview")}
+              className="rounded-md px-2 py-1 text-left text-sm font-medium text-white hover:bg-white/5"
+            >
               Overview
-            </a>
-            <a href="#docs-macros-performance" className="rounded-md px-2 py-1 text-sm font-medium text-white hover:bg-white/5">
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToId("docs-macros-performance")}
+              className="rounded-md px-2 py-1 text-left text-sm font-medium text-white hover:bg-white/5"
+            >
               Performance
-            </a>
-            <a href="#docs-macros-security" className="rounded-md px-2 py-1 text-sm font-medium text-white hover:bg-white/5">
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToId("docs-macros-security")}
+              className="rounded-md px-2 py-1 text-left text-sm font-medium text-white hover:bg-white/5"
+            >
               Security
-            </a>
+            </button>
           </div>
           {MACRO_CATEGORIES.map((category) => (
             <div key={category.label}>
               <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-white/40">{category.label}</p>
               <div className="flex flex-col gap-0.5">
                 {category.items.map((name) => (
-                  <a
+                  <button
                     key={name}
-                    href={`#docs-macro-${name}`}
-                    className="rounded-md px-2 py-1 font-mono text-xs text-white/60 transition-colors hover:bg-white/5 hover:text-white"
+                    type="button"
+                    onClick={() => scrollToId(`docs-macro-${name}`)}
+                    className="rounded-md px-2 py-1 text-left font-mono text-xs text-white/60 transition-colors hover:bg-white/5 hover:text-white"
                   >
                     {name}
-                  </a>
+                  </button>
                 ))}
               </div>
             </div>
@@ -385,6 +402,12 @@ const account = await res.json();`}</CodeBlock>
               Returns the obfuscated Luau as <code className="text-white/80">text/plain</code> (sent as an{" "}
               <code className="text-white/80">obfuscated.lua</code> attachment). Requesting an option your plan does not
               allow returns <code className="text-white/80">403</code>.
+            </p>
+            <p>
+              Note: the <code className="text-white/80">Vmify</code> step is not currently served by the API (the VM
+              compiler exceeds the free-tier server compute limit), so it is disabled by default and explicitly
+              requesting <code className="text-white/80">{"{ \"enabled\": true }"}</code> for it returns{" "}
+              <code className="text-white/80">403</code>.
             </p>
           </Prose>
         </section>

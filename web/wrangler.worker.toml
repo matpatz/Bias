@@ -1,6 +1,8 @@
 # Deploys the BUILT web app (dist/) to the existing `bias` Worker.
 # Fixes the white screen by serving dist/ (real app) instead of the source web/ folder.
+# The Worker also proxies /api/* to the Supabase Edge Function (supabase/functions/bias).
 name = "bias"
+main = "worker/index.ts"
 compatibility_date = "2025-01-01"
 
 [assets]

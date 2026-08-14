@@ -1,33 +1,36 @@
 -- Luau stdlib + lune shims for Lua 5.4 (wasmoon) so the bundled Bias obfuscator can run
--- bit32 polyfill (wasmoon's Lua 5.4 may not ship it; built on native bitwise ops)
+-- bit32 polyfill (wasmoon's Lua 5.4 may not ship it; built on native bitwise ops).
+-- Operands are coerced into the SIGNED 32-bit range first because fengari
+-- (Lua 5.3) refuses to convert integer-valued floats >= 2^31 to integers in
+-- bitwise ops; wrapping results back to unsigned keeps values identical to
+-- what wasmoon (5.4) produced, so client output is unchanged.
 if not bit32 then
-	local function u32(N) return N % 4294967296 end
-	bit32 = {}
-	bit32.band = function(A, B) return u32(A) & u32(B) end
-	bit32.bor = function(A, B) return u32(A) | u32(B) end
-	bit32.bxor = function(A, B) return u32(A) ~ u32(B) end
-	bit32.bnot = function(A) return u32(~u32(A)) end
-	bit32.btest = function(A, B) return (u32(A) & u32(B)) ~= 0 end
-	bit32.lshift = function(A, N) return u32(u32(A) << N) end
-	bit32.rshift = function(A, N) return u32(u32(A) >> N) end
-	bit32.arshift = function(A, N)
-		A = u32(A)
-		if A >= 2147483648 then A = A - 4294967296 end
-		return u32(math.floor(A / (2 ^ N)))
+	local function toSigned(N)
+		N = N % 4294967296
+		if N >= 2147483648 then N = N - 4294967296 end
+		return N
 	end
+	local function toUnsigned(N) return N % 4294967296 end
+	bit32 = {}
+	bit32.band = function(A, B) return toUnsigned(toSigned(A) & toSigned(B)) end
+	bit32.bor = function(A, B) return toUnsigned(toSigned(A) | toSigned(B)) end
+	bit32.bxor = function(A, B) return toUnsigned(toSigned(A) ~ toSigned(B)) end
+	bit32.bnot = function(A) return toUnsigned(~toSigned(A)) end
+	bit32.btest = function(A, B) return (toSigned(A) & toSigned(B)) ~= 0 end
+	bit32.lshift = function(A, N) return toUnsigned(toSigned(A) << N) end
+	bit32.rshift = function(A, N) return toUnsigned(toSigned(A) >> N) end
+	bit32.arshift = function(A, N) return toUnsigned(toSigned(A) >> N) end
 	bit32.lrotate = function(A, N)
 		N = N % 32
-		local V = u32(A)
-		return u32((V << N) | (V >> (32 - N)))
+		return toUnsigned((toSigned(A) << N) | (toSigned(A) >> (32 - N)))
 	end
 	bit32.rrotate = function(A, N)
 		N = N % 32
-		local V = u32(A)
-		return u32((V >> N) | (V << (32 - N)))
+		return toUnsigned((toSigned(A) >> N) | (toSigned(A) << (32 - N)))
 	end
 	bit32.extract = function(A, Field, Width)
 		Width = Width or 1
-		return (u32(A) >> Field) % (2 ^ Width)
+		return (toSigned(A) >> Field) % (2 ^ Width)
 	end
 end
 

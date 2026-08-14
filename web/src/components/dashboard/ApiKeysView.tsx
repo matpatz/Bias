@@ -1,19 +1,98 @@
-import { Plus, KeyRound } from "lucide-react"
+import { useCallback, useEffect, useState } from "react"
+import { Ban, Check, Copy, KeyRound, Loader2, Plus } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { useAuth } from "@/lib/auth"
+import { createApiKey, listApiKeys, revokeApiKey, type ApiKeyRow } from "@/lib/apiKeys"
 
-type ApiKeyRow = {
-  name: string
-  key: string
-  created: string
-  lastUsed: string
-  status: "active" | "revoked"
+function formatDate(value: string | null): string {
+  if (!value) {
+    return "—"
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString()
 }
 
-const SAMPLE_KEYS: ApiKeyRow[] = []
-
 export default function ApiKeysView() {
+  const { user } = useAuth()
+  const userId = user?.id ?? ""
+
+  const [keys, setKeys] = useState<ApiKeyRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [creating, setCreating] = useState(false)
+  const [revokingId, setRevokingId] = useState<string | null>(null)
+  const [showCreate, setShowCreate] = useState(false)
+  const [name, setName] = useState("")
+  const [newKey, setNewKey] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const load = useCallback(async () => {
+    if (!userId) {
+      setLoading(false)
+      return
+    }
+    try {
+      const rows = await listApiKeys(userId)
+      setKeys(rows)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(`Failed to load API keys: ${message}`)
+    } finally {
+      setLoading(false)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    setLoading(true)
+    void load()
+  }, [load])
+
+  async function handleCreate() {
+    if (!userId) {
+      return
+    }
+    setCreating(true)
+    try {
+      const secret = await createApiKey(userId, name.trim() || "default")
+      setNewKey(secret)
+      setShowCreate(false)
+      setName("")
+      await load()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(`Failed to create API key: ${message}`)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  async function handleRevoke(id: string) {
+    setRevokingId(id)
+    try {
+      await revokeApiKey(id)
+      setKeys((current) => current.map((key) => (key.id === id ? { ...key, revoked: true } : key)))
+      toast.success("API key revoked")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(`Failed to revoke API key: ${message}`)
+    } finally {
+      setRevokingId(null)
+    }
+  }
+
+  async function copyNewKey() {
+    if (!newKey) {
+      return
+    }
+    await navigator.clipboard.writeText(newKey)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1200)
+  }
+
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
       <div className="flex items-start justify-between">
@@ -24,17 +103,19 @@ export default function ApiKeysView() {
             limits of your plan.
           </p>
         </div>
-        <Button
-          onClick={() => toast("API key creation is coming soon.")}
-          className="shrink-0"
-        >
+        <Button onClick={() => setShowCreate(true)} className="shrink-0">
           <Plus />
           Create API key
         </Button>
       </div>
 
       <div className="mt-8 overflow-hidden rounded-lg border border-white/10 bg-card">
-        {SAMPLE_KEYS.length === 0 ? (
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 p-10 text-sm text-white/50">
+            <Loader2 className="size-4 animate-spin" />
+            Loading…
+          </div>
+        ) : keys.length === 0 ? (
           <div className="flex flex-col items-center gap-2 p-10 text-center">
             <KeyRound className="size-6 text-white/30" />
             <p className="text-sm text-muted-foreground">No API keys yet.</p>
@@ -49,25 +130,40 @@ export default function ApiKeysView() {
                 <th className="px-4 py-2 font-medium">Created</th>
                 <th className="px-4 py-2 font-medium">Last used</th>
                 <th className="px-4 py-2 font-medium">Status</th>
+                <th className="px-4 py-2 font-medium" />
               </tr>
             </thead>
             <tbody>
-              {SAMPLE_KEYS.map((row) => (
-                <tr key={row.key} className="border-b border-white/5 last:border-b-0">
+              {keys.map((row) => (
+                <tr key={row.id} className="border-b border-white/5 last:border-b-0">
                   <td className="px-4 py-2 text-white/80">{row.name}</td>
-                  <td className="px-4 py-2 font-mono text-xs text-white/60">{row.key}</td>
-                  <td className="px-4 py-2 text-white/60">{row.created}</td>
-                  <td className="px-4 py-2 text-white/60">{row.lastUsed}</td>
+                  <td className="px-4 py-2 font-mono text-xs text-white/60">{row.key_prefix}…</td>
+                  <td className="px-4 py-2 text-white/60">{formatDate(row.created_at)}</td>
+                  <td className="px-4 py-2 text-white/60">{formatDate(row.last_used_at)}</td>
                   <td className="px-4 py-2">
                     <span
                       className={
-                        row.status === "active"
-                          ? "rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300"
-                          : "rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/50"
+                        row.revoked
+                          ? "rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/50"
+                          : "rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300"
                       }
                     >
-                      {row.status}
+                      {row.revoked ? "revoked" : "active"}
                     </span>
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    {!row.revoked ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-white/50 hover:text-red-300"
+                        onClick={() => void handleRevoke(row.id)}
+                        disabled={revokingId === row.id}
+                      >
+                        {revokingId === row.id ? <Loader2 className="size-3.5 animate-spin" /> : <Ban className="size-3.5" />}
+                        Revoke
+                      </Button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -81,6 +177,59 @@ export default function ApiKeysView() {
         <code className="text-white/80">Bearer</code> token to the Web API. Keep keys secret — treat them like
         passwords. You can revoke a key at any time.
       </div>
+
+      <Dialog open={showCreate} onOpenChange={setShowCreate}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Create API key</DialogTitle>
+            <DialogDescription>Give the key a name so you can tell it apart later.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="api-key-name">Name</Label>
+            <Input
+              id="api-key-name"
+              placeholder="e.g. ci-pipeline"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  void handleCreate()
+                }
+              }}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCreate(false)} disabled={creating}>
+              Cancel
+            </Button>
+            <Button onClick={() => void handleCreate()} disabled={creating}>
+              {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus />}
+              Create
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(newKey)} onOpenChange={(open) => !open && setNewKey(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Copy your API key</DialogTitle>
+            <DialogDescription>
+              This is the only time the full key is shown. Store it somewhere safe — you can't view it again.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2 rounded-md border border-white/10 bg-background p-3">
+            <code className="min-w-0 flex-1 break-all font-mono text-xs text-white/90">{newKey}</code>
+            <Button variant="outline" size="icon" onClick={() => void copyNewKey()} aria-label="Copy API key">
+              {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setNewKey(null)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
