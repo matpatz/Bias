@@ -20,6 +20,8 @@ const PLANS: Record<string, { monthly: number; chars: number; tokenPriceCents: n
   free: { monthly: 15, chars: 200_000, tokenPriceCents: 60 },
   basic: { monthly: 30, chars: 5_000_000, tokenPriceCents: 30 },
   plus: { monthly: 80, chars: 10_000_000, tokenPriceCents: 15 },
+  // Secret internal admin tier — effectively unlimited.
+  admin: { monthly: 1_000_000_000, chars: 1_000_000_000, tokenPriceCents: 0 },
 }
 
 const CONFIGURABLE_STEPS = [
