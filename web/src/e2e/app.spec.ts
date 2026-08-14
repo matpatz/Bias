@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 test("loads under the GitHub Pages base and obfuscates input", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/#/playground")
   await expect(page.getByRole("heading", { name: "Bias Playground" })).toBeVisible()
 
   const input = page.getByLabel("Lua input").locator(".cm-content")
@@ -21,7 +21,7 @@ test("loads under the GitHub Pages base and obfuscates input", async ({ page }) 
 })
 
 test("runs input script and shows logs", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/#/playground")
   await expect(page.getByRole("heading", { name: "Bias Playground" })).toBeVisible()
 
   const input = page.getByLabel("Lua input").locator(".cm-content")
@@ -35,7 +35,7 @@ test("runs input script and shows logs", async ({ page }) => {
 })
 
 test("shows a strictness warning for the Strong preset", async ({ page }) => {
-  await page.goto("/")
+  await page.goto("/#/playground")
   await expect(page.getByRole("heading", { name: "Bias Playground" })).toBeVisible()
 
   const warning = page.getByText("Strong is very strict and only supports Lua 5.1. It will fail in environments such as the web playground runtime (Lua 5.4).")
@@ -52,7 +52,7 @@ test("shows a strictness warning for the Strong preset", async ({ page }) => {
 
 test("share link roundtrip keeps the same obfuscated output", async ({ browser, page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
-  await page.goto("/")
+  await page.goto("/#/playground")
   await expect(page.getByRole("heading", { name: "Bias Playground" })).toBeVisible()
 
   const input = page.getByLabel("Lua input").locator(".cm-content")
@@ -81,7 +81,7 @@ test("share link roundtrip keeps the same obfuscated output", async ({ browser, 
 
 test("share link can be created after obfuscation fails", async ({ browser, page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
-  await page.goto("/")
+  await page.goto("/#/playground")
   await expect(page.getByRole("heading", { name: "Bias Playground" })).toBeVisible()
 
   const input = page.getByLabel("Lua input").locator(".cm-content")

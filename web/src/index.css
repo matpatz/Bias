@@ -75,3 +75,43 @@ body {
   font-family:
     "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
+
+/* Smooth anchor scrolling for the landing page. */
+html {
+  scroll-behavior: smooth;
+}
+
+/* ---- Landing page theme ----------------------------------------------
+   The landing page is a self-contained dark theme. It redefines the CSS
+   variables that the @theme inline block maps onto, so utilities like
+   bg-background / text-muted-foreground resolve to the dark palette
+   everywhere inside a `.landing` subtree. */
+.landing {
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.985 0 0 / 0.02);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.141 0.005 285.823);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.141 0.005 285.823);
+  --secondary: oklch(0.985 0 0 / 0.06);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.985 0 0 / 0.04);
+  --muted-foreground: oklch(0.871 0.006 286.286);
+  --accent: oklch(0.985 0 0 / 0.08);
+  --accent-foreground: oklch(0.985 0 0);
+  --border: oklch(0.985 0 0 / 0.08);
+  --input: oklch(0.985 0 0 / 0.1);
+  --ring: oklch(0.985 0 0 / 0.2);
+}
+
+/* Soft glow + faint dot grid behind the landing hero. */
+.landing-hero-bg {
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% -10%, oklch(0.62 0.12 158 / 0.16), transparent),
+    radial-gradient(circle, oklch(0.985 0 0 / 0.05) 1px, transparent 1px);
+  background-position: center top, center top;
+  background-size: 100% 100%, 24px 24px;
+  mask-image: linear-gradient(to bottom, black 40%, transparent 100%);
+}
