@@ -135,9 +135,12 @@ export default function BillingView({
               id="topup-tokens"
               type="number"
               min={1}
-              max={1000}
+              max={100}
               value={tokens}
-              onChange={(event) => setTokens(Math.max(1, Number(event.target.value) || 1))}
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                setTokens(Math.min(100, Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1)))
+              }}
               className="w-28"
             />
           </div>

@@ -22,9 +22,9 @@ standard "2 months free" rule (10 × monthly). Adjust before creating if you wan
 
 ## 2. Top-Up tokens — one-time, per tier
 
-Top-ups are variable quantity (1 token = 1 obfuscation, min 1, max 1000). Use **one-time prices with quantity**
-in the checkout. The price charged depends on the buyer's tier, so expose only the matching price (or pick it
-server-side from their plan).
+Top-ups are variable quantity (1 token = 1 obfuscation, min 1, max 100 per purchase). Use **one-time prices with
+quantity** in the checkout. The price charged depends on the buyer's tier, so expose only the matching price (or pick
+it server-side from their plan).
 
 | Product (Paddle) | Price name | Type | Amount (`"cents"`) | USD | Paddle Product ID | Paddle Price ID |
 |---|---|---|---|---|---|---|
