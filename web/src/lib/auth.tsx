@@ -26,12 +26,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false
+    // True when we arrived via an auth redirect (e.g. email verification link)
+    // that carries the session tokens in the URL fragment.
+    const cameFromAuthRedirect = /#(?:access_token|refresh_token|error|code)=/.test(window.location.hash)
+
     void supabase!.auth.getSession().then(({ data }) => {
       if (cancelled) {
         return
       }
-      setUser(data.session?.user ?? null)
+      const sessionUser = data.session?.user ?? null
+      setUser(sessionUser)
       setLoading(false)
+      if (cameFromAuthRedirect && sessionUser) {
+        window.location.hash = "#/playground"
+      }
     })
 
     const { data: subscription } = supabase!.auth.onAuthStateChange((_event, session) => {

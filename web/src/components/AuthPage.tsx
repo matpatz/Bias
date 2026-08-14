@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react"
-import { FileCode2, Loader2, LogOut } from "lucide-react"
+import { Eye, EyeOff, FileCode2, Loader2, LogOut } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,6 +15,7 @@ export default function AuthPage() {
   const [mode, setMode] = useState<Mode>("sign-in")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -144,16 +145,27 @@ export default function AuthPage() {
                       <Label htmlFor="auth-password" className="text-white/80">
                         Password
                       </Label>
-                      <Input
-                        id="auth-password"
-                        type="password"
-                        autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
-                        required
-                        minLength={6}
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        placeholder="••••••••"
-                      />
+                      <div className="relative">
+                        <Input
+                          id="auth-password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+                          required
+                          minLength={6}
+                          value={password}
+                          onChange={(event) => setPassword(event.target.value)}
+                          placeholder="••••••••"
+                          className="pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((visible) => !visible)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-white/60 transition-colors hover:text-white"
+                        >
+                          {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
+                      </div>
                     </div>
 
                     {error ? (
