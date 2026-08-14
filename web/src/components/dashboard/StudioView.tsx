@@ -516,7 +516,16 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         </section>
 
         {showOptions ? (
-          <section className="overflow-hidden rounded-md border border-white/10 bg-card">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Obfuscation options"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setShowOptions(false)
+            }}
+          >
+          <section className="w-full max-w-md overflow-hidden rounded-md border border-white/10 bg-card shadow-2xl shadow-black/60">
             <div className="flex items-center justify-between border-b border-white/10 bg-background px-4 py-2">
               <div className="flex items-center gap-2 text-sm font-medium text-white/90">
                 <Lock className="size-4" />
@@ -568,6 +577,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
               })}
             </div>
           </section>
+          </div>
         ) : null}
 
         {isOverLimit ? (
