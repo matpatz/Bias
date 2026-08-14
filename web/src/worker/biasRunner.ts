@@ -62,8 +62,38 @@ async function getLuaFactoryConstructor(): Promise<LuaFactoryConstructor> {
   return luaFactoryCtorPromise
 }
 
+function luaValue(value: boolean | number | string): string {
+  if (typeof value === "boolean") {
+    return value ? "true" : "false"
+  }
+  if (typeof value === "number") {
+    return String(value)
+  }
+  return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+}
+
 export function buildRunLua(options: BiasOptions): string {
-  const minify = options.prettyPrint ? "false" : "true"
+  const seed = Math.max(1, Math.floor(options.seed ?? Math.floor(Math.random() * 2147483646) + 1))
+  const minify = options.minify !== false
+  const stepOverrides: string[] = []
+  for (const [stepName, override] of Object.entries(options.stepOverrides ?? {})) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(stepName)) {
+      continue
+    }
+    stepOverrides.push(`UserConfig.Steps.${stepName} = UserConfig.Steps.${stepName} or {}`)
+    if (override.enabled !== undefined) {
+      stepOverrides.push(`UserConfig.Steps.${stepName}.Enabled = ${override.enabled}`)
+    }
+    for (const [key, value] of Object.entries(override)) {
+      if (key === "enabled") {
+        continue
+      }
+      if (typeof value === "boolean" || typeof value === "number" || typeof value === "string") {
+        stepOverrides.push(`UserConfig.Steps.${stepName}.${key} = ${luaValue(value)}`)
+      }
+    }
+  }
+
   return `
 ${polyfillsSource}
 
@@ -72,7 +102,7 @@ ${bundleSource}
 end
 
 local Obfuscator = require("bias")
-math.randomseed(${Math.max(1, Math.floor(options.seed))})
+math.randomseed(${seed})
 local UserConfig = Obfuscator.Config:GetConfig("Default")
 UserConfig.Debug = UserConfig.Debug or {}
 UserConfig.Debug.TempFiles = false
@@ -80,6 +110,7 @@ UserConfig.Debug.LuneCompatibility = true
 UserConfig.Steps = UserConfig.Steps or {}
 UserConfig.Steps.Minify = UserConfig.Steps.Minify or {}
 UserConfig.Steps.Minify.Enabled = ${minify}
+${stepOverrides.join("\n")}
 
 local logs = {}
 local unpackFn = table.unpack or unpack

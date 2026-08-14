@@ -5,13 +5,24 @@ export type PresetName = (typeof PRESETS)[number]
 export type LuaVersion = (typeof LUA_VERSIONS)[number]
 export type LogLevel = "info" | "warn" | "error" | "debug"
 
+/** Overrides for individual pipeline steps (from src/Data/Config.json). */
+export interface BiasStepOverrides {
+  [stepName: string]: {
+    enabled?: boolean
+    [key: string]: boolean | number | string | undefined
+  }
+}
+
 export interface BiasOptions {
   source: string
   filename: string
-  preset: PresetName
-  luaVersion: LuaVersion
-  prettyPrint: boolean
-  seed: number
+  seed?: number
+  minify?: boolean
+  stepOverrides?: BiasStepOverrides
+  // Legacy fields kept optional for backward compatibility with App.tsx.
+  preset?: PresetName
+  luaVersion?: LuaVersion
+  prettyPrint?: boolean
 }
 
 export interface BiasLog {

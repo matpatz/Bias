@@ -1,92 +1,447 @@
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  return (
-    <section id={id} className="scroll-mt-20">
-      <h2 className="text-lg font-semibold text-white">{title}</h2>
-      <div className="mt-2 space-y-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
-    </section>
-  )
+import { useState } from "react"
+import { BookOpen, ShieldCheck, TerminalSquare } from "lucide-react"
+
+import { cn } from "@/lib/utils"
+
+type DocTab = "macros" | "api" | "legal"
+
+type MacroCategory = { label: string; items: string[] }
+
+const MACRO_CATEGORIES: MacroCategory[] = [
+  {
+    label: "Security",
+    items: ["VM", "CFF", "NO_VIRTUALIZE", "NO_UPVALUES", "ENCSTR", "ENC_STR", "ENCNUM", "ENCFUNC", "ENC_FUNC", "COMPRESS", "CRASH", "OBFUSCATED"],
+  },
+  {
+    label: "Optimization",
+    items: ["OMIT", "OMIT_FUNCTION", "OMIT_CFF", "OMIT_VM", "OMIT_CONSTANTS", "INLINE", "JIT", "JIT_MAX", "INDEX_TO_NUM"],
+  },
+  {
+    label: "Miscellaneous",
+    items: ["LINE", "GET_RNG_SEED", "GET_RNG"],
+  },
+]
+
+const MACRO_DESCRIPTIONS: Record<string, string> = {
+  OBFUSCATED: "Replaced with true at compile time.",
+  LINE: "Replaced with the current source line number.",
+  ENCSTR: "Encrypts a string literal.",
+  ENC_STR: "Encrypts a string using explicit encryption/decryption keys.",
+  ENCNUM: "Encrypts a number literal.",
+  ENCFUNC: "Encrypts a function using explicit keys.",
+  ENC_FUNC: "Alias of ENCFUNC.",
+  COMPRESS: "Compresses a string literal.",
+  CRASH: "Crashes execution with an error.",
+  JIT: "Marks a function as non-virtualized.",
+  JIT_MAX: "Marks a function as non-virtualized with maximum JIT optimization.",
+  NO_VIRTUALIZE: "Prevents virtualization of a function.",
+  NO_UPVALUES: "Prevents virtualization and disables upvalue handling.",
+  CFF: "Forces the function through the CFF pipeline.",
+  VM: "Forces the function through the VM pipeline.",
+  INLINE: "Marks a function for inlining.",
+  OMIT: "Omits all processing for the function.",
+  OMIT_FUNCTION: "Alias of OMIT.",
+  OMIT_CFF: "Omits only CFF processing.",
+  OMIT_VM: "Omits only VM processing.",
+  OMIT_CONSTANTS: "Omits constant obfuscation (numbers, strings, bools, arrays) for the function.",
+  INDEX_TO_NUM: "Converts named table keys into numeric indices using a deterministic hash.",
+  GET_RNG_SEED: "Returns a unique, non-deterministic integer seed on every script execution.",
+  GET_RNG: "Alias of GET_RNG_SEED.",
 }
+
+const TABS: { id: DocTab; label: string; icon: typeof BookOpen }[] = [
+  { id: "macros", label: "Macros", icon: TerminalSquare },
+  { id: "api", label: "API Reference", icon: BookOpen },
+  { id: "legal", label: "Legal & Privacy", icon: ShieldCheck },
+]
 
 function CodeBlock({ children }: { children: string }) {
   return (
-    <pre className="overflow-x-auto rounded-md border border-white/10 bg-background p-3 text-xs text-white/80">
+    <pre className="overflow-x-auto rounded-md border border-white/10 bg-background p-3 text-xs leading-relaxed text-white/80">
       <code>{children}</code>
     </pre>
   )
 }
 
-export default function DocsView() {
+function Prose({ children }: { children: React.ReactNode }) {
+  return <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
+}
+
+function MacrosTab() {
   return (
-    <div className="mx-auto max-w-3xl space-y-10 px-6 py-10">
-      <div>
-        <h1 className="text-xl font-semibold text-white">Documentation</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Everything you need to obfuscate with Bias, from the Studio to the Web API.
-        </p>
+    <div className="flex min-h-0 flex-1">
+      <aside className="w-52 shrink-0 overflow-y-auto border-r border-white/10 p-3">
+        <nav className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <a href="#docs-macros-overview" className="rounded-md px-2 py-1 text-sm font-medium text-white hover:bg-white/5">
+              Overview
+            </a>
+            <a href="#docs-macros-performance" className="rounded-md px-2 py-1 text-sm font-medium text-white hover:bg-white/5">
+              Performance
+            </a>
+            <a href="#docs-macros-security" className="rounded-md px-2 py-1 text-sm font-medium text-white hover:bg-white/5">
+              Security
+            </a>
+          </div>
+          {MACRO_CATEGORIES.map((category) => (
+            <div key={category.label}>
+              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-white/40">{category.label}</p>
+              <div className="flex flex-col gap-0.5">
+                {category.items.map((name) => (
+                  <a
+                    key={name}
+                    href={`#docs-macro-${name}`}
+                    className="rounded-md px-2 py-1 font-mono text-xs text-white/60 transition-colors hover:bg-white/5 hover:text-white"
+                  >
+                    {name}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="min-w-0 flex-1 overflow-y-auto px-6 py-8">
+        <div className="mx-auto max-w-3xl space-y-10">
+          <section id="docs-macros-overview" className="scroll-mt-20">
+            <h2 className="text-lg font-semibold text-white">Overview</h2>
+            <div className="mt-2">
+              <Prose>
+                <p>
+                  Macros are inline directives you drop into your Lua to control obfuscation function by function. Place
+                  a comment directive directly above a function declaration to apply it:
+                </p>
+              </Prose>
+              <CodeBlock>{`--! @OMIT
+local function verify()
+    return true -- 'secret'
+end`}</CodeBlock>
+              <Prose>
+                <p>
+                  Comment directives offer a seamless alternative to inline calls that fits better with modern Lua
+                  language servers. This lets you obfuscate the exact script you debug against, without annoying type
+                  checking warnings or SDK headers.
+                </p>
+              </Prose>
+            </div>
+          </section>
+
+          <section id="docs-macros-performance" className="scroll-mt-20">
+            <h2 className="text-lg font-semibold text-white">Performance</h2>
+            <div className="mt-2">
+              <Prose>
+                <p>
+                  Some macros are tailored specifically for you to optimize performance, such as{" "}
+                  <code className="text-white/80">@JIT</code> and <code className="text-white/80">@NO_VIRTUALIZE</code>:
+                </p>
+              </Prose>
+              <CodeBlock>{`--! @JIT
+local function handleRenderer(deltaTime)
+    local fps = math.round(1 / deltaTime)
+    label.Text = "FPS: " .. fps
+end`}</CodeBlock>
+              <Prose>
+                <p>
+                  Code which is expected to run often (e.g. per game tick, render frame, or otherwise multiple times per
+                  second) may cause application freezes, drop FPS, and increase latency even when obfuscated properly.
+                  Most of the time heavy obfuscation is not necessary on these functions — keep them native with{" "}
+                  <code className="text-white/80">@JIT</code> or <code className="text-white/80">@OMIT</code>.
+                </p>
+              </Prose>
+            </div>
+          </section>
+
+          <section id="docs-macros-security" className="scroll-mt-20">
+            <h2 className="text-lg font-semibold text-white">Security</h2>
+            <div className="mt-2">
+              <Prose>
+                <p>
+                  For sensitive logic, force the function through the virtual machine with{" "}
+                  <code className="text-white/80">@VM</code> or the control flow flattener with{" "}
+                  <code className="text-white/80">@CFF</code>, and encrypt string or number literals with{" "}
+                  <code className="text-white/80">@ENCSTR</code> / <code className="text-white/80">@ENCNUM</code>:
+                </p>
+              </Prose>
+              <CodeBlock>{`--! @VM
+--! @ENCSTR
+local function token()
+    return "secret-token"
+end`}</CodeBlock>
+              <Prose>
+                <p>
+                  The <code className="text-white/80">@CRASH</code> macro can be used as a tripwire inside checks that
+                  should never execute in a normal environment.
+                </p>
+              </Prose>
+            </div>
+          </section>
+
+          <section id="docs-macros-reference" className="scroll-mt-20">
+            <h2 className="text-lg font-semibold text-white">Reference</h2>
+            <div className="mt-2 space-y-6">
+              {MACRO_CATEGORIES.map((category) => (
+                <div key={category.label}>
+                  <h3 className="text-sm font-semibold uppercase tracking-wide text-white/70">{category.label}</h3>
+                  <div className="mt-2 divide-y divide-white/5 overflow-hidden rounded-lg border border-white/10 bg-card">
+                    {category.items.map((name) => (
+                      <div key={name} id={`docs-macro-${name}`} className="flex items-start gap-4 px-4 py-2.5">
+                        <code className="w-40 shrink-0 font-mono text-xs text-white/90">{name}</code>
+                        <p className="text-sm text-muted-foreground">{MACRO_DESCRIPTIONS[name]}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
       </div>
+    </div>
+  )
+}
 
-      <Section id="intro" title="Introduction">
-        <p>
-          Bias is a robust obfuscator for Luau. It compiles your script through an IR toolchain, then applies a stack
-          of protections — control flow flattening, virtualization, string encryption, and more — to produce output
-          that is far harder to read, diff, or reverse-engineer.
-        </p>
-      </Section>
+function ApiTab() {
+  return (
+    <div className="min-w-0 flex-1 overflow-y-auto px-6 py-8">
+      <div className="mx-auto max-w-3xl space-y-8">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Web API</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Automate obfuscation with the Bias HTTP API. Authenticate every request with an API key sent as a Bearer
+            token. Keys inherit the limits of your plan.
+          </p>
+        </div>
 
-      <Section id="quickstart" title="Quick start">
-        <p>1. Sign in and open the Studio.</p>
-        <p>2. Paste your Luau script into the editor.</p>
-        <p>3. Pick a preset and hit Obfuscate.</p>
-        <p>4. Copy the output, or share a link to reproduce it.</p>
-      </Section>
-
-      <Section id="presets" title="Presets">
-        <p>Bias ships with several presets that trade strength against size and runtime requirements:</p>
-        <ul className="list-disc space-y-1 pl-5">
-          <li>
-            <span className="text-white/90">Minify</span> — fold constants and strip dead code, no runtime overhead.
-          </li>
-          <li>
-            <span className="text-white/90">Weak</span> — light transformations for compatibility-sensitive scripts.
-          </li>
-          <li>
-            <span className="text-white/90">Medium</span> — the recommended default; strong protection with modest size.
-          </li>
-          <li>
-            <span className="text-white/90">Strong</span> — maximum protection. Strict, Lua 5.1 only.
-          </li>
-        </ul>
-      </Section>
-
-      <Section id="api" title="Web API">
-        <p>Automate obfuscation with the Bias HTTP API. All requests are authenticated with an API key.</p>
-        <CodeBlock>{`POST /v1/obfuscate
+        <div className="rounded-lg border border-white/10 bg-card">
+          <div className="border-b border-white/10 px-4 py-2 text-xs font-medium text-white/70">POST /v1/obfuscate</div>
+          <div className="space-y-2 p-4">
+            <CodeBlock>{`POST /v1/obfuscate
 Authorization: Bearer <api_key>
 Content-Type: application/json
 
 {
   "source": "print('hello')",
-  "preset": "Medium",
-  "luaVersion": "Lua51"
+  "options": {
+    "ControlFlowFlattening": { "enabled": true },
+    "Vmify": { "enabled": true }
+  }
 }`}</CodeBlock>
-        <p>Responses return the obfuscated script plus any logs from the pipeline.</p>
-      </Section>
+            <p className="text-sm text-muted-foreground">
+              Returns the obfuscated script and any pipeline logs. The <code className="text-white/80">options</code>{" "}
+              object mirrors the configurable steps from the Studio.
+            </p>
+          </div>
+        </div>
 
-      <Section id="macros" title="Macros">
-        <p>
-          Fine-tune the pipeline with comment-based macros placed directly above a function declaration, e.g.{" "}
-          <code className="text-white/80">--! @OMIT_CFF</code> to skip control flow flattening for a hot function, or{" "}
-          <code className="text-white/80">--! @NO_VIRTUALIZE</code> to keep a function native. See the full macro
-          reference in the repository.
-        </p>
-      </Section>
+        <div className="rounded-lg border border-white/10 bg-card">
+          <div className="border-b border-white/10 px-4 py-2 text-xs font-medium text-white/70">Response</div>
+          <div className="p-4">
+            <CodeBlock>{`{
+  "ok": true,
+  "output": "--[[ Bias ... ]] return ...",
+  "logs": []
+}`}</CodeBlock>
+          </div>
+        </div>
 
-      <Section id="limits" title="Rate limits">
-        <p>
-          Usage is counted per day and resets at midnight. Your plan determines how many requests and how many
-          characters per script you can use. Upgrade on the Billing page when you need more.
-        </p>
-      </Section>
+        <div className="rounded-lg border border-white/10 bg-card p-4 text-sm text-muted-foreground">
+          <span className="font-medium text-white/80">Rate limits:</span> usage is counted per day and resets at
+          midnight. Your plan determines how many requests and characters you can use.
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function LegalTab() {
+  return (
+    <div className="min-w-0 flex-1 overflow-y-auto px-6 py-8">
+      <div className="mx-auto max-w-3xl space-y-8">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Privacy Policy</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Last updated: August 14, 2026</p>
+        </div>
+
+        <Prose>
+          <section>
+            <h3 className="text-base font-semibold text-white">1. Introduction</h3>
+            <p>
+              This Privacy Policy explains how Bias ("we", "us", or "our") collects, uses, discloses, and safeguards
+              your information when you use our website, dashboard, and obfuscation services (collectively, the
+              "Service"). By accessing or using the Service, you agree to the practices described in this policy.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">2. Information We Collect</h3>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                <span className="text-white/90">Account information.</span> When you register, we collect your email
+                address and a password (stored only as a securely hashed credential by our authentication provider).
+              </li>
+              <li>
+                <span className="text-white/90">Obfuscation content.</span> The Lua source scripts you submit for
+                obfuscation, along with the resulting output. We process this content solely to provide the Service.
+              </li>
+              <li>
+                <span className="text-white/90">Usage data.</span> We track obfuscation request counts and character
+                usage to enforce plan limits and display your usage.
+              </li>
+              <li>
+                <span className="text-white/90">Technical data.</span> We may collect IP addresses, browser type, and
+                device information to operate, secure, and improve the Service.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">3. How We Use Your Information</h3>
+            <p>
+              We use your information to: provide and maintain the Service; enforce usage limits and plans; secure your
+              account; respond to your requests; and improve, analyze, and protect the Service.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">4. Legal Bases for Processing</h3>
+            <p>
+              We process personal data on the basis of contract (to provide the Service you request), legitimate
+              interests (security, fraud prevention, and service improvement), and consent (where required by law).
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">5. How We Share Information</h3>
+            <p>
+              We do not sell your personal information. We share data only with trusted service providers who help
+              operate the Service — including our authentication and database provider (Supabase) and our hosting/CDN
+              provider (Cloudflare) — under contractual obligations to protect your data. We may disclose information
+              where required by law or to protect our rights and users.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">6. Cookies and Local Storage</h3>
+            <p>
+              The Service uses browser local storage to persist your authentication session so you stay signed in. We do
+              not use third-party advertising cookies.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">7. Data Security</h3>
+            <p>
+              We implement appropriate technical and organizational measures to protect your data, including encryption
+              in transit (TLS), restricted access, and password hashing. No method of transmission or storage is
+              completely secure, and we cannot guarantee absolute security.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">8. Data Retention</h3>
+            <p>
+              We retain account and usage data for as long as your account is active or as needed to provide the
+              Service, comply with legal obligations, resolve disputes, and enforce agreements. You may request deletion
+              of your data at any time.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">9. Your Rights and Choices</h3>
+            <p>
+              Depending on your jurisdiction, you may have the right to access, correct, delete, or port your personal
+              data, to object to or restrict certain processing, and to withdraw consent. To exercise these rights,
+              contact us using the details below.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">10. Children's Privacy</h3>
+            <p>
+              The Service is not directed to individuals under the age of 13 (or the applicable age of consent in your
+              jurisdiction). We do not knowingly collect personal information from children. If you believe a child has
+              provided us with personal information, please contact us and we will delete it.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">11. International Data Transfers</h3>
+            <p>
+              Your information may be processed and stored in countries other than your own, including through our
+              hosting and authentication providers. We take steps to ensure such transfers are lawful and your data
+              remains protected.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">12. Changes to This Policy</h3>
+            <p>
+              We may update this Privacy Policy from time to time. We will notify you of material changes by posting the
+              updated policy on the Service with a new "Last updated" date. Continued use of the Service after changes
+              constitutes acceptance.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="text-base font-semibold text-white">13. Contact Us</h3>
+            <p>
+              If you have questions about this Privacy Policy or your data, please contact us at the email address
+              associated with the Service.
+            </p>
+          </section>
+        </Prose>
+
+        <div className="border-t border-white/10 pt-8">
+          <h2 className="text-lg font-semibold text-white">Terms of Service</h2>
+          <Prose>
+            <p>
+              By using the Service you agree to obfuscate only content you have the right to process, to comply with
+              applicable laws, and not to use the Service to harm others. The Service is provided "as is" without
+              warranties of any kind. Your use of the Service is at your own risk, and you are solely responsible for
+              the behavior of scripts you produce. We may suspend accounts that violate these terms or abuse the
+              Service.
+            </p>
+          </Prose>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function DocsView() {
+  const [tab, setTab] = useState<DocTab>("macros")
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-14 shrink-0 items-end gap-1 border-b border-white/10 px-6">
+        <h1 className="mr-6 text-base font-semibold text-white">Documentation</h1>
+        <div className="flex gap-1">
+          {TABS.map((item) => {
+            const Icon = item.icon
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-t-md px-3 py-2 text-sm font-medium transition-colors",
+                  tab === item.id ? "bg-white/10 text-white" : "text-white/60 hover:text-white",
+                )}
+              >
+                <Icon className="size-4" />
+                {item.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        {tab === "macros" ? <MacrosTab /> : null}
+        {tab === "api" ? <ApiTab /> : null}
+        {tab === "legal" ? <LegalTab /> : null}
+      </div>
     </div>
   )
 }

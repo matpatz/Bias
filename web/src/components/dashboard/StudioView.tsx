@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react"
-import { Check, Copy, Download, Loader2, Play, RotateCcw, Share2, Square, TriangleAlert } from "lucide-react"
+import {
+  Check,
+  Copy,
+  Download,
+  Loader2,
+  Play,
+  RotateCcw,
+  Share2,
+  SlidersHorizontal,
+  Square,
+  TriangleAlert,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { CodeEditor } from "@/components/CodeEditor"
@@ -7,19 +18,16 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import {
-  LUA_VERSIONS,
-  PRESETS,
-  type BiasLog,
-  type BiasResult,
-  type LuaVersion,
-  type PresetName,
-  type WorkerRequest,
-  type WorkerResponse,
+import { CONFIGURABLE_STEPS, defaultStepOverrides, type ConfigValue } from "@/lib/biasConfig"
+import type {
+  BiasLog,
+  BiasResult,
+  BiasStepOverrides,
+  WorkerRequest,
+  WorkerResponse,
 } from "@/lib/biasTypes"
 
 const initialSource = `local message = "Hello, World!"
@@ -28,13 +36,15 @@ print(message)
 const WORKER_TIMEOUT_MS = 90_000
 
 type ActiveJob = "idle" | "obfuscate" | "run-input" | "run-output"
+
+type StepOverridesState = Record<string, { enabled: boolean; [key: string]: ConfigValue }>
+
 type SharePayload = {
-  version: 1
+  version: 2
   source: string
-  preset: PresetName
-  luaVersion: LuaVersion
-  prettyPrint: boolean
   seed: number
+  minify: boolean
+  stepOverrides: BiasStepOverrides
   outputHash: string | null
 }
 type LastObfuscation = Omit<SharePayload, "version">
@@ -80,7 +90,6 @@ function decodeBase64Url(input: string): string {
 }
 
 function fallbackHash(input: string): string {
-  // FNV-1a 32-bit fallback for environments where SubtleCrypto is unavailable.
   let hash = 0x811c9dc5
   for (let i = 0; i < input.length; i += 1) {
     hash ^= input.charCodeAt(i)
@@ -98,13 +107,43 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
+function SubOptionControl({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: ConfigValue
+  onChange: (value: ConfigValue) => void
+}) {
+  if (typeof value === "boolean") {
+    return (
+      <div className="flex items-center justify-between">
+        <Label className="text-xs text-white/60">{label}</Label>
+        <Switch checked={value} onCheckedChange={onChange} />
+      </div>
+    )
+  }
+  if (typeof value === "number") {
+    return (
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-xs text-white/60">{label}</Label>
+        <Input type="number" value={value} onChange={(event) => onChange(Number(event.target.value))} className="h-7 w-24" />
+      </div>
+    )
+  }
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <Label className="text-xs text-white/60">{label}</Label>
+      <Input value={value} onChange={(event) => onChange(event.target.value)} className="h-7 w-32" />
+    </div>
+  )
+}
+
 export default function StudioView({ planLabel, charLimit }: { planLabel: string; charLimit: number }) {
   const [source, setSource] = useState(initialSource)
   const [output, setOutput] = useState("")
-  const [preset, setPreset] = useState<PresetName>("Medium")
-  const [luaVersion, setLuaVersion] = useState<LuaVersion>("Lua51")
-  const [prettyPrint, setPrettyPrint] = useState(false)
-  const [seed, setSeed] = useState(createSeed)
+  const [stepOverrides, setStepOverrides] = useState<StepOverridesState>(defaultStepOverrides)
   const [logs, setLogs] = useState<BiasLog[]>([])
   const [activeJob, setActiveJob] = useState<ActiveJob>("idle")
   const [copied, setCopied] = useState(false)
@@ -186,16 +225,19 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
   const isRunningOutput = activeJob === "run-output"
   const isOverLimit = source.length > charLimit
 
+  function setStepEnabled(name: string, enabled: boolean) {
+    setStepOverrides((prev) => ({ ...prev, [name]: { ...prev[name], enabled } }))
+  }
+
+  function setStepOption(name: string, key: string, value: ConfigValue) {
+    setStepOverrides((prev) => ({ ...prev, [name]: { ...prev[name], [key]: value } }))
+  }
+
   async function sendWorkerRequest(request: WorkerRequest): Promise<BiasResult> {
     try {
       let worker = workerRef.current
       if (window.location.protocol === "file:") {
-        return {
-          ok: false,
-          error:
-            "Worker cannot run from file://. Serve the app over http:// or https://.",
-          logs: [],
-        }
+        return { ok: false, error: "Worker cannot run from file://. Serve the app over http:// or https://.", logs: [] }
       }
       if (!worker) {
         worker = createWorker()
@@ -235,30 +277,16 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         worker?.addEventListener("message", listener)
         worker?.postMessage(request)
       }).catch((error): BiasResult => {
-        return {
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-          logs: [],
-        }
+        return { ok: false, error: error instanceof Error ? error.message : String(error), logs: [] }
       })
     } catch (error) {
-      return {
-        ok: false,
-        error: error instanceof Error ? error.message : String(error),
-        logs: [],
-      }
+      return { ok: false, error: error instanceof Error ? error.message : String(error), logs: [] }
     }
   }
 
   async function obfuscate(override?: {
     sharedOutputHash?: string | null
-    options?: {
-      source: string
-      preset: PresetName
-      luaVersion: LuaVersion
-      prettyPrint: boolean
-      seed: number
-    }
+    options?: { source: string; seed: number; minify: boolean; stepOverrides: BiasStepOverrides }
   }) {
     if (isBusy && !override) {
       return
@@ -267,17 +295,21 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
     try {
       setLogs([])
       const id = ++requestIdRef.current
-      const options = override?.options ?? { source, preset, luaVersion, prettyPrint, seed }
+      const options = override?.options ?? {
+        source,
+        seed: createSeed(),
+        minify: true,
+        stepOverrides,
+      }
       const request: WorkerRequest = {
         id,
         action: "obfuscate",
         options: {
           source: options.source,
           filename: "browser-input.lua",
-          preset: options.preset,
-          luaVersion: options.luaVersion,
-          prettyPrint: options.prettyPrint,
           seed: options.seed,
+          minify: options.minify,
+          stepOverrides: options.stepOverrides,
         },
       }
       const result = await sendWorkerRequest(request)
@@ -286,14 +318,12 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         const outputHash = await sha256Hex(result.output)
         setLastObfuscation({
           source: options.source,
-          preset: options.preset,
-          luaVersion: options.luaVersion,
-          prettyPrint: options.prettyPrint,
           seed: options.seed,
+          minify: options.minify,
+          stepOverrides: options.stepOverrides,
           outputHash,
         })
         setOutput(result.output)
-        setSeed(createSeed())
         if (typeof override?.sharedOutputHash === "string") {
           if (outputHash !== override.sharedOutputHash) {
             setOutput("")
@@ -316,10 +346,9 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
       }
       setLastObfuscation({
         source: options.source,
-        preset: options.preset,
-        luaVersion: options.luaVersion,
-        prettyPrint: options.prettyPrint,
         seed: options.seed,
+        minify: options.minify,
+        stepOverrides: options.stepOverrides,
         outputHash: null,
       })
       setOutput("")
@@ -340,12 +369,11 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
       return
     }
     const payload: SharePayload = {
-      version: 1,
+      version: 2,
       source: lastObfuscation.source,
-      preset: lastObfuscation.preset,
-      luaVersion: lastObfuscation.luaVersion,
-      prettyPrint: lastObfuscation.prettyPrint,
       seed: lastObfuscation.seed,
+      minify: lastObfuscation.minify,
+      stepOverrides: lastObfuscation.stepOverrides,
       outputHash: lastObfuscation.outputHash,
     }
     const encoded = encodeBase64Url(JSON.stringify(payload))
@@ -421,12 +449,11 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         return
       }
       if (
-        payload.version !== 1 ||
-        !PRESETS.includes(payload.preset) ||
-        !LUA_VERSIONS.includes(payload.luaVersion) ||
+        payload.version !== 2 ||
         typeof payload.source !== "string" ||
-        typeof payload.prettyPrint !== "boolean" ||
         typeof payload.seed !== "number" ||
+        typeof payload.minify !== "boolean" ||
+        typeof payload.stepOverrides !== "object" ||
         (typeof payload.outputHash !== "string" && payload.outputHash !== null)
       ) {
         setLogs([{ level: "error", message: "Invalid shared link payload." }])
@@ -434,18 +461,14 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         return
       }
       setSource(payload.source)
-      setPreset(payload.preset)
-      setLuaVersion(payload.luaVersion)
-      setPrettyPrint(payload.prettyPrint)
-      setSeed(Math.max(1, Math.floor(payload.seed)))
+      setStepOverrides(payload.stepOverrides as StepOverridesState)
       void obfuscate({
         sharedOutputHash: payload.outputHash,
         options: {
           source: payload.source,
-          preset: payload.preset,
-          luaVersion: payload.luaVersion,
-          prettyPrint: payload.prettyPrint,
           seed: payload.seed,
+          minify: payload.minify,
+          stepOverrides: payload.stepOverrides,
         },
       })
     }, 0)
@@ -455,71 +478,53 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
   return (
     <TooltipProvider>
       <div className="flex h-full min-h-0 flex-col gap-3 p-4">
-        <section className="flex flex-wrap items-end gap-3 border-b border-white/10 pb-3">
-          <div className="space-y-1.5">
-            <Label>Preset</Label>
-            <Select value={preset} onValueChange={(value) => setPreset(value as PresetName)}>
-              <SelectTrigger disabled={isBusy} className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {PRESETS.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {item}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <section className="flex flex-wrap items-center gap-3 border-b border-white/10 pb-3">
+          <div className="flex items-center gap-2 text-sm text-white/70">
+            <SlidersHorizontal className="size-4" />
+            <span>Pipeline options</span>
           </div>
-          <div className="space-y-1.5">
-            <Label>Lua Version</Label>
-            <Select value={luaVersion} onValueChange={(value) => setLuaVersion(value as LuaVersion)}>
-              <SelectTrigger disabled={isBusy} className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {LUA_VERSIONS.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {item}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex h-10 items-center gap-2 rounded-md border bg-card px-3">
-            <Switch checked={prettyPrint} onCheckedChange={setPrettyPrint} id="pretty-print" disabled={isBusy} />
-            <Label htmlFor="pretty-print" className="text-sm">
-              Pretty print
-            </Label>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="seed">Seed</Label>
-            <div className="flex gap-2">
-              <Input
-                id="seed"
-                type="number"
-                min={1}
-                value={seed}
-                disabled={isBusy}
-                onChange={(event) => setSeed(Math.max(1, Number(event.target.value) || 1))}
-                className="w-36"
-              />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="outline" size="icon" onClick={() => setSeed(createSeed())} disabled={isBusy} aria-label="Generate seed">
-                    <RotateCcw />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Generate seed</TooltipContent>
-              </Tooltip>
-            </div>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <Button onClick={isObfuscating ? stopCurrentJob : () => void obfuscate()} disabled={isBusy && !isObfuscating} className="min-w-32">
-              {isObfuscating ? <Loader2 className="animate-spin" /> : <Play />}
-              {isObfuscating ? "Stop" : "Obfuscate"}
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-auto border-white/20"
+            onClick={() => setStepOverrides(defaultStepOverrides())}
+          >
+            <RotateCcw />
+            Reset
+          </Button>
+          <Button onClick={isObfuscating ? stopCurrentJob : () => void obfuscate()} disabled={isBusy && !isObfuscating} className="min-w-32">
+            {isObfuscating ? <Loader2 className="animate-spin" /> : <Play />}
+            {isObfuscating ? "Stop" : "Obfuscate"}
+          </Button>
+        </section>
+
+        <section className="grid gap-3 rounded-md border border-white/10 bg-card p-3 sm:grid-cols-2 xl:grid-cols-3">
+          {CONFIGURABLE_STEPS.map((step) => {
+            const state = stepOverrides[step.name]
+            const enabled = state?.enabled ?? step.enabled
+            return (
+              <div key={step.name} className="rounded-md border border-white/10 bg-background p-3">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor={`step-${step.name}`} className="text-sm font-medium text-white/90">
+                    {step.name}
+                  </Label>
+                  <Switch id={`step-${step.name}`} checked={enabled} onCheckedChange={(value) => setStepEnabled(step.name, value)} />
+                </div>
+                {enabled && step.options.length > 0 ? (
+                  <div className="mt-3 space-y-2.5">
+                    {step.options.map((option) => (
+                      <SubOptionControl
+                        key={option.key}
+                        label={option.key}
+                        value={state?.[option.key] ?? option.value}
+                        onChange={(value) => setStepOption(step.name, option.key, value)}
+                      />
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
         </section>
 
         {isOverLimit ? (
@@ -529,12 +534,6 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
               Your {planLabel} plan allows {charLimit.toLocaleString()} characters per script. This script is over the
               limit.
             </p>
-          </div>
-        ) : null}
-        {preset === "Strong" ? (
-          <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-            <p>Strong is very strict and only supports Lua 5.1. It will fail in environments such as the web playground runtime (Lua 5.4).</p>
           </div>
         ) : null}
 
