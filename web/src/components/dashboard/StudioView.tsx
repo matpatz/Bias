@@ -41,6 +41,9 @@ const WORKER_TIMEOUT_MS = 90_000
 const RUN_TIMEOUT_MS = 10_000
 const NO_HIGHLIGHT_LIMIT = 200_000
 
+const PASTEFY_API_URL = "https://pastefy.app/api/v2"
+const PASTEFY_API_KEY = import.meta.env.VITE_PASTEFY_API_KEY as string | undefined
+
 type ActiveJob = "idle" | "obfuscate" | "run-input" | "run-output"
 
 type StepOverridesState = Record<string, { enabled: boolean; [key: string]: ConfigValue }>
@@ -76,15 +79,6 @@ function formatWorkerError(event: ErrorEvent): string {
       ? `${event.error.name}: ${event.error.message}${event.error.stack ? `\n${event.error.stack}` : ""}`
       : event.message || "Worker crashed while processing the request."
   return `${detail}${location}`
-}
-
-function encodeBase64Url(input: string): string {
-  const bytes = new TextEncoder().encode(input)
-  let binary = ""
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
 }
 
 function decodeBase64Url(input: string): string {
@@ -381,14 +375,41 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
       seed: lastObfuscation.seed,
       minify: lastObfuscation.minify,
       stepOverrides: lastObfuscation.stepOverrides,
-      outputHash: lastObfuscation.outputHash,
+      // The obfuscator reseeds with os.clock() (EncryptStrings), so output is
+      // intentionally non-reproducible — don't embed an output hash to verify.
+      outputHash: null,
     }
-    const encoded = encodeBase64Url(JSON.stringify(payload))
-    const shareUrl = new URL(window.location.href)
-    shareUrl.searchParams.set("share", encoded)
-    window.history.replaceState({}, "", shareUrl)
-    await navigator.clipboard.writeText(shareUrl.toString())
-    toast.success("Share link copied")
+    try {
+      const response = await fetch(`${PASTEFY_API_URL}/paste`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(PASTEFY_API_KEY ? { Authorization: `Bearer ${PASTEFY_API_KEY}` } : {}),
+        },
+        body: JSON.stringify({
+          title: "Bias obfuscation share",
+          content: JSON.stringify(payload),
+          visibility: "UNLISTED",
+          encrypted: false,
+        }),
+      })
+      if (!response.ok) {
+        throw new Error(`Pastefy returned ${response.status}`)
+      }
+      const data = (await response.json()) as { paste?: { id?: string } }
+      const id = data.paste?.id
+      if (!id) {
+        throw new Error("Pastefy did not return a paste id")
+      }
+      const shareUrl = new URL(window.location.href)
+      shareUrl.searchParams.delete("share")
+      shareUrl.searchParams.set("paste", id)
+      await navigator.clipboard.writeText(shareUrl.toString())
+      toast.success("Share link copied")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(`Sharing failed: ${message}`)
+    }
   }
 
   async function runScript(kind: "input" | "output") {
@@ -441,43 +462,56 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
     if (autoShareLoadedRef.current || isBusy) {
       return
     }
-    const encoded = new URL(window.location.href).searchParams.get("share")
-    if (!encoded) {
+    const params = new URL(window.location.href).searchParams
+    const encoded = params.get("share")
+    const pasteId = params.get("paste")
+    if (!encoded && !pasteId) {
       return
     }
     const timeout = window.setTimeout(() => {
-      autoShareLoadedRef.current = true
-      let payload: SharePayload | null = null
-      try {
-        payload = JSON.parse(decodeBase64Url(encoded)) as SharePayload
-      } catch {
-        setLogs([{ level: "error", message: "Invalid shared link payload." }])
-        toast.error("Invalid shared link")
-        return
-      }
-      if (
-        payload.version !== 2 ||
-        typeof payload.source !== "string" ||
-        typeof payload.seed !== "number" ||
-        typeof payload.minify !== "boolean" ||
-        typeof payload.stepOverrides !== "object" ||
-        (typeof payload.outputHash !== "string" && payload.outputHash !== null)
-      ) {
-        setLogs([{ level: "error", message: "Invalid shared link payload." }])
-        toast.error("Invalid shared link")
-        return
-      }
-      setSource(payload.source)
-      setStepOverrides(payload.stepOverrides as StepOverridesState)
-      void obfuscate({
-        sharedOutputHash: payload.outputHash,
-        options: {
-          source: payload.source,
-          seed: payload.seed,
-          minify: payload.minify,
-          stepOverrides: payload.stepOverrides,
-        },
-      })
+      void (async () => {
+        autoShareLoadedRef.current = true
+        let payload: SharePayload | null = null
+        try {
+          if (pasteId) {
+            // Pastefy's public raw_url (/paste/{id}/raw is not served by the API).
+            const response = await fetch(`https://pastefy.app/${encodeURIComponent(pasteId)}/raw`)
+            if (!response.ok) {
+              throw new Error(`Pastefy returned ${response.status}`)
+            }
+            payload = JSON.parse(await response.text()) as SharePayload
+          } else {
+            payload = JSON.parse(decodeBase64Url(encoded!)) as SharePayload
+          }
+        } catch {
+          setLogs([{ level: "error", message: "Invalid shared link payload." }])
+          toast.error("Invalid shared link")
+          return
+        }
+        if (
+          payload.version !== 2 ||
+          typeof payload.source !== "string" ||
+          typeof payload.seed !== "number" ||
+          typeof payload.minify !== "boolean" ||
+          typeof payload.stepOverrides !== "object" ||
+          (typeof payload.outputHash !== "string" && payload.outputHash !== null)
+        ) {
+          setLogs([{ level: "error", message: "Invalid shared link payload." }])
+          toast.error("Invalid shared link")
+          return
+        }
+        setSource(payload.source)
+        setStepOverrides(payload.stepOverrides as StepOverridesState)
+        void obfuscate({
+          sharedOutputHash: payload.outputHash,
+          options: {
+            source: payload.source,
+            seed: payload.seed,
+            minify: payload.minify,
+            stepOverrides: payload.stepOverrides,
+          },
+        })
+      })()
     }, 0)
     return () => window.clearTimeout(timeout)
   }, [isBusy])
