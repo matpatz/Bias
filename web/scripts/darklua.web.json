@@ -1,0 +1,18 @@
+{
+  "generator": "retain_lines",
+  "bundle": {
+    "require_mode": { "name": "luau" },
+    "excludes": ["@lune/**"]
+  },
+  "rules": [
+    "remove_types",
+    "remove_compound_assignment",
+    "remove_continue",
+    "remove_if_expression",
+    "convert_luau_number",
+    "make_assignment_local",
+    "remove_attribute",
+    "remove_comments",
+    "remove_spaces"
+  ]
+}

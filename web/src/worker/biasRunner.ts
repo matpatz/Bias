@@ -1,6 +1,7 @@
 import glueWasmUrl from "wasmoon/dist/glue.wasm?url"
 
-import luaSources from "virtual:bias-lua"
+import polyfillsSource from "./biasPolyfills.lua?raw"
+import bundleSource from "./biasBundle.lua?raw"
 import type { BiasLog, BiasOptions, BiasResult } from "@/lib/biasTypes"
 import { toLuaLongString } from "./luaString"
 
@@ -61,24 +62,24 @@ async function getLuaFactoryConstructor(): Promise<LuaFactoryConstructor> {
   return luaFactoryCtorPromise
 }
 
-const bootstrapLua = Object.entries(luaSources)
-  .map(([name, source]) => {
-    const chunkName = `@/src/${name.split(".").join("/")}.lua`
-    return `
-package.preload[ ${toLuaLongString(name)} ] = function(...)
-  local chunk, err = load(${toLuaLongString(source)}, ${toLuaLongString(chunkName)}, "t")
-  if not chunk then
-    error(err)
-  end
-  return chunk(...)
-end`
-  })
-  .join("\n")
-
 export function buildRunLua(options: BiasOptions): string {
+  const minify = options.prettyPrint ? "false" : "true"
   return `
-_G.arg = _G.arg or {}
-${bootstrapLua}
+${polyfillsSource}
+
+package.preload["bias"] = function()
+${bundleSource}
+end
+
+local Obfuscator = require("bias")
+math.randomseed(${Math.max(1, Math.floor(options.seed))})
+local UserConfig = Obfuscator.Config:GetConfig("Default")
+UserConfig.Debug = UserConfig.Debug or {}
+UserConfig.Debug.TempFiles = false
+UserConfig.Debug.LuneCompatibility = true
+UserConfig.Steps = UserConfig.Steps or {}
+UserConfig.Steps.Minify = UserConfig.Steps.Minify or {}
+UserConfig.Steps.Minify.Enabled = ${minify}
 
 local logs = {}
 local unpackFn = table.unpack or unpack
@@ -93,43 +94,8 @@ local function pushLog(level, ...)
   logs[#logs + 1] = { level = level, message = table.concat(parts, " ") }
 end
 
-if not math.log10 then
-  math.log10 = function(value)
-    return math.log(value, 10)
-  end
-end
-
-local Bias = require("bias")
-Bias.Logger.logLevel = Bias.Logger.LogLevel.Info
-Bias.colors.enabled = false
-Bias.Logger.debugCallback = function(...) pushLog("debug", ...) end
-Bias.Logger.logCallback = function(...) pushLog("info", ...) end
-Bias.Logger.warnCallback = function(...) pushLog("warn", ...) end
-Bias.Logger.errorCallback = function(...)
-  pushLog("error", ...)
-  error(table.concat((function(...)
-    local parts = {}
-    for i = 1, select("#", ...) do
-      parts[#parts + 1] = tostring(select(i, ...))
-    end
-    return parts
-  end)(...), " "))
-end
-
 local ok, outputOrError = xpcall(function()
-  local preset = ${toLuaLongString(options.preset)}
-  local source = ${toLuaLongString(options.source)}
-  local filename = ${toLuaLongString(options.filename)}
-  local config = {}
-  for key, value in pairs(Bias.Presets[preset]) do
-    config[key] = value
-  end
-
-  config.LuaVersion = ${toLuaLongString(options.luaVersion)}
-  config.PrettyPrint = ${options.prettyPrint ? "true" : "false"}
-  config.Seed = ${Math.max(1, Math.floor(options.seed))}
-
-  return Bias.Pipeline:fromConfig(config):apply(source, filename)
+  return Obfuscator.Obfuscate(${toLuaLongString(options.source)}, UserConfig)
 end, debug.traceback)
 
 return { ok = ok, output = ok and outputOrError or "", error = ok and "" or outputOrError, logs = logs }

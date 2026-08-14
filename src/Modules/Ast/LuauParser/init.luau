@@ -13,8 +13,6 @@ local LuauDisallowExternClassInTypeDefinitions = false
 local LuauTableEntriesDontNeedToMatchIndent = true
 local LuauStoreConstKeywordBegin = true
 
-local LuauRecursionLimit = 1000
-local LuauTypeLengthLimit = 1000
 local LuauParseErrorLimit = 100
 
 -- // Requires modules
@@ -1869,7 +1867,7 @@ end
 local function incrementRecursionCounter(context: string)
 	recursionCounter += 1
 
-	if recursionCounter > LuauRecursionLimit then
+	if recursionCounter > 1000 then
 		local msg = `Exceeded allowed recursion depth; simplify your {context} to make the code compile`
 		report(snapshot(), "%s", msg)
 		error(msg, 0)
@@ -2026,7 +2024,7 @@ local function parseTypeSuffixImpl(type_: Syntax.AstType?, beginLine: number, be
 			break
 		end
 
-		if #parts > LuauTypeLengthLimit + optionalCount then
+		if #parts > 1000 + optionalCount then
 			local msg = "Exceeded allowed type length; simplify your type annotation to make the code compile"
 			report(parts[#parts].location, "%s", msg)
 			error(msg, 0)
