@@ -14,6 +14,7 @@ interface CodeEditorProps {
   readOnly?: boolean
   label: string
   className?: string
+  highlight?: boolean
   actionButton?: {
     label: string
     icon?: ReactNode
@@ -22,7 +23,7 @@ interface CodeEditorProps {
   }
 }
 
-export function CodeEditor({ value, onChange, readOnly = false, label, className, actionButton }: CodeEditorProps) {
+export function CodeEditor({ value, onChange, readOnly = false, label, className, highlight = true, actionButton }: CodeEditorProps) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<EditorView | null>(null)
   const valueRef = useRef(value)
@@ -33,6 +34,10 @@ export function CodeEditor({ value, onChange, readOnly = false, label, className
       return
     }
 
+    const syntaxExtensions = highlight
+      ? [StreamLanguage.define(lua), syntaxHighlighting(defaultHighlightStyle, { fallback: true })]
+      : []
+
     const view = new EditorView({
       parent: parentRef.current,
       state: EditorState.create({
@@ -41,8 +46,7 @@ export function CodeEditor({ value, onChange, readOnly = false, label, className
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightActiveLine(),
-          StreamLanguage.define(lua),
-          syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+          ...syntaxExtensions,
           EditorView.lineWrapping,
           EditorView.editable.of(!readOnly),
           EditorState.readOnly.of(readOnly),
@@ -79,7 +83,7 @@ export function CodeEditor({ value, onChange, readOnly = false, label, className
       view.destroy()
       viewRef.current = null
     }
-  }, [onChange, readOnly])
+  }, [onChange, readOnly, highlight])
 
   useEffect(() => {
     const view = viewRef.current

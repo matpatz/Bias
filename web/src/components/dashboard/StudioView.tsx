@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react"
 import {
   Check,
+  ChevronDown,
   Copy,
   Download,
   Loader2,
+  Lock,
   Play,
   RotateCcw,
   Share2,
   SlidersHorizontal,
   Square,
   TriangleAlert,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -21,7 +24,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { CONFIGURABLE_STEPS, defaultStepOverrides, type ConfigValue } from "@/lib/biasConfig"
+import { CONFIGURABLE_STEPS, STEP_DESCRIPTIONS, defaultStepOverrides, type ConfigValue } from "@/lib/biasConfig"
+import { cn } from "@/lib/utils"
 import type {
   BiasLog,
   BiasResult,
@@ -34,6 +38,8 @@ const initialSource = `local message = "Hello, World!"
 print(message)
 `
 const WORKER_TIMEOUT_MS = 90_000
+const RUN_TIMEOUT_MS = 10_000
+const NO_HIGHLIGHT_LIMIT = 200_000
 
 type ActiveJob = "idle" | "obfuscate" | "run-input" | "run-output"
 
@@ -144,6 +150,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
   const [source, setSource] = useState(initialSource)
   const [output, setOutput] = useState("")
   const [stepOverrides, setStepOverrides] = useState<StepOverridesState>(defaultStepOverrides)
+  const [showOptions, setShowOptions] = useState(false)
   const [logs, setLogs] = useState<BiasLog[]>([])
   const [activeJob, setActiveJob] = useState<ActiveJob>("idle")
   const [copied, setCopied] = useState(false)
@@ -233,7 +240,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
     setStepOverrides((prev) => ({ ...prev, [name]: { ...prev[name], [key]: value } }))
   }
 
-  async function sendWorkerRequest(request: WorkerRequest): Promise<BiasResult> {
+  async function sendWorkerRequest(request: WorkerRequest, timeoutMs = WORKER_TIMEOUT_MS): Promise<BiasResult> {
     try {
       let worker = workerRef.current
       if (window.location.protocol === "file:") {
@@ -256,8 +263,8 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         }
         const rejectRequest = (error: Error) => settle(() => reject(error))
         const timeout = window.setTimeout(() => {
-          rejectRequest(new Error("Worker timed out before returning a result."))
-        }, WORKER_TIMEOUT_MS)
+          rejectRequest(new Error(`Worker timed out after ${timeoutMs / 1000}s before returning a result.`))
+        }, timeoutMs)
 
         const listener = (event: MessageEvent<WorkerResponse>) => {
           const response = event.data
@@ -402,7 +409,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
       source: script,
       filename: kind === "input" ? "browser-input.lua" : "browser-output.lua",
     }
-    const result = await sendWorkerRequest(request)
+    const result = await sendWorkerRequest(request, RUN_TIMEOUT_MS)
     setActiveJob("idle")
     if (result.ok) {
       setLogs((current) => {
@@ -479,53 +486,89 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
     <TooltipProvider>
       <div className="flex h-full min-h-0 flex-col gap-3 p-4">
         <section className="flex flex-wrap items-center gap-3 border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2 text-sm text-white/70">
-            <SlidersHorizontal className="size-4" />
-            <span>Pipeline options</span>
-          </div>
           <Button
             variant="outline"
             size="sm"
-            className="ml-auto border-white/20"
-            onClick={() => setStepOverrides(defaultStepOverrides())}
+            onClick={() => setShowOptions((value) => !value)}
+            aria-expanded={showOptions}
+            className={cn("border-white/20", showOptions && "bg-white/10 text-white")}
           >
-            <RotateCcw />
-            Reset
+            <SlidersHorizontal className="size-4" />
+            Options
+            <ChevronDown className={cn("size-4 transition-transform", showOptions && "rotate-180")} />
           </Button>
+          {showOptions ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-white/60 hover:text-white"
+              onClick={() => setStepOverrides(defaultStepOverrides())}
+            >
+              <RotateCcw />
+              Reset
+            </Button>
+          ) : null}
+          <div className="ml-auto" />
           <Button onClick={isObfuscating ? stopCurrentJob : () => void obfuscate()} disabled={isBusy && !isObfuscating} className="min-w-32">
             {isObfuscating ? <Loader2 className="animate-spin" /> : <Play />}
             {isObfuscating ? "Stop" : "Obfuscate"}
           </Button>
         </section>
 
-        <section className="grid gap-3 rounded-md border border-white/10 bg-card p-3 sm:grid-cols-2 xl:grid-cols-3">
-          {CONFIGURABLE_STEPS.map((step) => {
-            const state = stepOverrides[step.name]
-            const enabled = state?.enabled ?? step.enabled
-            return (
-              <div key={step.name} className="rounded-md border border-white/10 bg-background p-3">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor={`step-${step.name}`} className="text-sm font-medium text-white/90">
-                    {step.name}
-                  </Label>
-                  <Switch id={`step-${step.name}`} checked={enabled} onCheckedChange={(value) => setStepEnabled(step.name, value)} />
-                </div>
-                {enabled && step.options.length > 0 ? (
-                  <div className="mt-3 space-y-2.5">
-                    {step.options.map((option) => (
-                      <SubOptionControl
-                        key={option.key}
-                        label={option.key}
-                        value={state?.[option.key] ?? option.value}
-                        onChange={(value) => setStepOption(step.name, option.key, value)}
-                      />
-                    ))}
-                  </div>
-                ) : null}
+        {showOptions ? (
+          <section className="overflow-hidden rounded-md border border-white/10 bg-card">
+            <div className="flex items-center justify-between border-b border-white/10 bg-background px-4 py-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-white/90">
+                <Lock className="size-4" />
+                Obfuscation Options
               </div>
-            )
-          })}
-        </section>
+              <Button variant="ghost" size="icon-xs" onClick={() => setShowOptions(false)} aria-label="Close options">
+                <X />
+              </Button>
+            </div>
+            <div className="max-h-[420px] divide-y divide-white/5 overflow-y-auto">
+              {CONFIGURABLE_STEPS.map((step) => {
+                const state = stepOverrides[step.name]
+                const enabled = state?.enabled ?? step.enabled
+                return (
+                  <div
+                    key={step.name}
+                    className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
+                  >
+                    <div className="min-w-0 sm:pr-4">
+                      <Label htmlFor={`step-${step.name}`} className="text-sm font-medium text-white/90">
+                        {step.name}
+                      </Label>
+                      {STEP_DESCRIPTIONS[step.name] ? (
+                        <p className="mt-0.5 max-w-md text-xs leading-relaxed text-muted-foreground">
+                          {STEP_DESCRIPTIONS[step.name]}
+                        </p>
+                      ) : null}
+                      {enabled && step.options.length > 0 ? (
+                        <div className="mt-3 space-y-2.5">
+                          {step.options.map((option) => (
+                            <SubOptionControl
+                              key={option.key}
+                              label={option.key}
+                              value={state?.[option.key] ?? option.value}
+                              onChange={(value) => setStepOption(step.name, option.key, value)}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                    <Switch
+                      id={`step-${step.name}`}
+                      checked={enabled}
+                      onCheckedChange={(value) => setStepEnabled(step.name, value)}
+                      className="shrink-0"
+                    />
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        ) : null}
 
         {isOverLimit ? (
           <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
@@ -549,6 +592,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
               label="Lua input"
               value={source}
               onChange={setSource}
+              highlight={source.length <= NO_HIGHLIGHT_LIMIT}
               className="min-h-[320px] flex-1"
               actionButton={{
                 label: isRunningInput ? "Stop" : "Run",
