@@ -292,6 +292,13 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
     if (isBusy && !override) {
       return
     }
+    if (isOverLimit) {
+      setLogs([
+        { level: "error", message: `Script exceeds the ${charLimit.toLocaleString()} character limit for your ${planLabel} plan.` },
+      ])
+      toast.error("Script is over the character limit")
+      return
+    }
     setActiveJob("obfuscate")
     try {
       setLogs([])
@@ -543,7 +550,11 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
             </Button>
           ) : null}
           <div className="ml-auto" />
-          <Button onClick={isObfuscating ? stopCurrentJob : () => void obfuscate()} disabled={isBusy && !isObfuscating} className="min-w-32">
+          <Button
+            onClick={isObfuscating ? stopCurrentJob : () => void obfuscate()}
+            disabled={(isBusy && !isObfuscating) || isOverLimit}
+            className="min-w-32"
+          >
             {isObfuscating ? <Loader2 className="animate-spin" /> : <Play />}
             {isObfuscating ? "Stop" : "Obfuscate"}
           </Button>
@@ -642,7 +653,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
                 label: isRunningInput ? "Stop" : "Run",
                 icon: isRunningInput ? <Square /> : <Play />,
                 onClick: isRunningInput ? stopCurrentJob : () => runScript("input"),
-                disabled: isBusy && !isRunningInput,
+                disabled: (isBusy && !isRunningInput) || isOverLimit,
               }}
             />
           </div>

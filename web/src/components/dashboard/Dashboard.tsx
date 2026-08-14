@@ -93,7 +93,7 @@ export default function Dashboard() {
         </a>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-white/70">
-            {data.todayCount} / {planInfo.requestsPerDay} today
+            {data.monthCount} / {data.monthlyQuota} this month
           </span>
           <span className="rounded-full border border-white/15 px-2 py-0.5 text-xs font-medium text-white/80">
             {planInfo.label}
@@ -135,8 +135,8 @@ export default function Dashboard() {
           {view === "overview" ? <OverviewView user={user} data={data} /> : null}
           {view === "studio" ? <StudioView planLabel={planInfo.label} charLimit={planInfo.charLimit} /> : null}
           {view === "docs" ? <DocsView /> : null}
-          {view === "api-keys" ? <ApiKeysView /> : null}
-          {view === "billing" ? <BillingView user={user} data={data} /> : null}
+          {view === "api-keys" ? <ApiKeysView data={data} /> : null}
+          {view === "billing" ? <BillingView user={user} data={data} onChanged={data.reload} /> : null}
         </main>
       </div>
 

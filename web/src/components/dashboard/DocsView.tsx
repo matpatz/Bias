@@ -297,8 +297,9 @@ async function bias(op: string, body: object) {
               <tbody>
                 <ApiRow k="id" v="Unique account id." />
                 <ApiRow k="email" v="Account email." />
-                <ApiRow k="plan" v={<>Active plan: name, maxScriptChars, dailyQuota, allowedOptions.</>} />
-                <ApiRow k="usage" v={<>Today's usage: used, quota, obfuscationCount, resetsAt.</>} />
+                <ApiRow k="plan" v={<>Active plan: name, maxScriptChars, monthlyQuota, tokenPriceCents, allowedOptions.</>} />
+                <ApiRow k="tokens" v="Top-up tokens credited to this month's quota." />
+                <ApiRow k="usage" v={<>This month's usage: used, quota, obfuscationCount, resetsAt.</>} />
               </tbody>
             </table>
           </div>
@@ -458,18 +459,18 @@ const account = await res.json();`}</CodeBlock>
           <h2 className="text-lg font-semibold text-white">Rate limits</h2>
           <Prose>
             <p>
-              Each plan sets a daily obfuscation quota and a short-window rate limit. Obfuscation counts against both;
+              Each plan sets a monthly obfuscation quota and a short-window rate limit. Obfuscation counts against both;
               minify is only rate limited. When you hit a limit you get <code className="text-white/80">429</code>, with
-              a <code className="text-white/80">Retry-After</code> header on the rate-limit case. Usage resets at
-              midnight UTC, and your plan also caps the character limit per script.
+              a <code className="text-white/80">Retry-After</code> header on the rate-limit case. Top-up tokens add
+              extra obfuscations to the current month's quota, and each plan also caps the character limit per script.
             </p>
           </Prose>
           <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
             <table className="w-full text-left">
               <tbody>
-                <ApiRow k="Free" v="0 requests / day · 200,000 character limit" />
-                <ApiRow k="Basic" v="10 requests / day · 5,000,000 character limit" />
-                <ApiRow k="Plus" v="80 requests / day · 10,000,000 character limit" />
+                <ApiRow k="Free" v="15 obfuscations / month · 200,000 character limit" />
+                <ApiRow k="Basic" v="30 obfuscations / month · 5,000,000 character limit" />
+                <ApiRow k="Plus" v="80 obfuscations / month · 10,000,000 character limit" />
               </tbody>
             </table>
           </div>

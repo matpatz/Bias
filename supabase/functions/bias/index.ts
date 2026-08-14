@@ -16,10 +16,10 @@ const { lua, lauxlib, lualib, to_luastring } = fengariModule
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "https://dtfnhmehvzqcgwwdkmzh.supabase.co"
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 
-const PLANS: Record<string, { daily: number; chars: number }> = {
-  free: { daily: 0, chars: 200_000 },
-  basic: { daily: 10, chars: 5_000_000 },
-  plus: { daily: 80, chars: 10_000_000 },
+const PLANS: Record<string, { monthly: number; chars: number; tokenPriceCents: number }> = {
+  free: { monthly: 15, chars: 200_000, tokenPriceCents: 60 },
+  basic: { monthly: 30, chars: 5_000_000, tokenPriceCents: 30 },
+  plus: { monthly: 80, chars: 10_000_000, tokenPriceCents: 15 },
 }
 
 const CONFIGURABLE_STEPS = [
@@ -173,7 +173,8 @@ function runLua(code: string): { ok: boolean; output?: string; error?: string } 
 type Authed = {
   userId: string
   plan: string
-  todayUsed: number
+  extraObfuscations: number
+  monthUsed: number
 }
 
 async function authenticate(request: Request): Promise<{ authed: Authed } | { error: Response }> {
@@ -198,19 +199,24 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
     body: JSON.stringify({ last_used_at: new Date().toISOString() }),
   })
 
-  const profileResult = await supabaseFetch(`profiles?select=plan&user_id=eq.${userId}`, { method: "GET" })
+  const profileResult = await supabaseFetch(`profiles?select=plan,extra_obfuscations&user_id=eq.${userId}`, { method: "GET" })
   const profile = Array.isArray(profileResult.data) ? (profileResult.data[0] as Record<string, unknown> | undefined) : undefined
   const plan = typeof profile?.plan === "string" ? profile.plan : "free"
+  const extraObfuscations = typeof profile?.extra_obfuscations === "number" ? profile.extra_obfuscations : 0
 
-  const today = new Date().toISOString().slice(0, 10)
+  const now = new Date()
+  const monthPrefix = now.toISOString().slice(0, 7)
   const usageResult = await supabaseFetch(
-    `usage?select=request_count&user_id=eq.${userId}&usage_date=eq.${today}`,
+    `usage?select=request_count&user_id=eq.${userId}&usage_date=gte.${monthPrefix}-01`,
     { method: "GET" },
   )
-  const usageRow = Array.isArray(usageResult.data) ? (usageResult.data[0] as Record<string, unknown> | undefined) : undefined
-  const todayUsed = typeof usageRow?.request_count === "number" ? usageRow.request_count : 0
+  const usageRows = Array.isArray(usageResult.data) ? (usageResult.data as Record<string, unknown>[]) : []
+  let monthUsed = 0
+  for (const row of usageRows) {
+    monthUsed += typeof row.request_count === "number" ? row.request_count : 0
+  }
 
-  return { authed: { userId, plan, todayUsed } }
+  return { authed: { userId, plan, extraObfuscations, monthUsed } }
 }
 
 function recordUsage(userId: string): void {
@@ -238,8 +244,9 @@ function recordUsage(userId: string): void {
 
 function checkLimits(authed: Authed, source: string): { error?: Response } {
   const plan = PLANS[authed.plan] ?? PLANS.free
-  if (authed.todayUsed >= plan.daily) {
-    return { error: json({ error: "Daily quota reached, or you are being rate limited." }, 429) }
+  const quota = plan.monthly + authed.extraObfuscations
+  if (authed.monthUsed >= quota) {
+    return { error: json({ error: "Monthly quota reached, or you are being rate limited." }, 429) }
   }
   if (source.length > plan.chars) {
     return { error: json({ error: "The script exceeds your character limit." }, 400) }
@@ -337,20 +344,25 @@ async function handleAccount(authed: Authed): Promise<Response> {
     // email is best-effort
   }
   const plan = PLANS[authed.plan] ?? PLANS.free
+  const quota = plan.monthly + authed.extraObfuscations
+  const now = new Date()
+  const nextMonth = new Date(now.getUTCFullYear(), now.getUTCMonth() + 1, 1).toISOString()
   return json({
     id: authed.userId,
     email,
     plan: {
       name: authed.plan,
       maxScriptChars: plan.chars,
-      dailyQuota: plan.daily,
+      monthlyQuota: plan.monthly,
+      tokenPriceCents: plan.tokenPriceCents,
       allowedOptions: CONFIGURABLE_STEPS,
     },
+    tokens: authed.extraObfuscations,
     usage: {
-      used: authed.todayUsed,
-      quota: plan.daily,
-      obfuscationCount: authed.todayUsed,
-      resetsAt: new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z").toISOString(),
+      used: authed.monthUsed,
+      quota,
+      obfuscationCount: authed.monthUsed,
+      resetsAt: nextMonth,
     },
   })
 }

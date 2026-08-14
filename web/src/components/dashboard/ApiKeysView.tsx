@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/lib/auth"
 import { createApiKey, listApiKeys, revokeApiKey, type ApiKeyRow } from "@/lib/apiKeys"
+import type { DashboardData } from "@/lib/dashboardData"
 
 function formatDate(value: string | null): string {
   if (!value) {
@@ -17,9 +18,10 @@ function formatDate(value: string | null): string {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString()
 }
 
-export default function ApiKeysView() {
+export default function ApiKeysView({ data }: { data: DashboardData }) {
   const { user } = useAuth()
   const userId = user?.id ?? ""
+  const isFree = data.plan === "free"
 
   const [keys, setKeys] = useState<ApiKeyRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -29,6 +31,7 @@ export default function ApiKeysView() {
   const [name, setName] = useState("")
   const [newKey, setNewKey] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [revokeTarget, setRevokeTarget] = useState<{ id: string; name: string } | null>(null)
 
   const load = useCallback(async () => {
     if (!userId) {
@@ -103,11 +106,23 @@ export default function ApiKeysView() {
             limits of your plan.
           </p>
         </div>
-        <Button onClick={() => setShowCreate(true)} className="shrink-0">
+        <Button
+          onClick={() =>
+            isFree ? toast("API keys are available on Basic and Plus plans — upgrade to create one.") : setShowCreate(true)
+          }
+          className="shrink-0"
+        >
           <Plus />
           Create API key
         </Button>
       </div>
+
+      {isFree ? (
+        <div className="mt-3 rounded-lg border border-white/10 bg-card px-3 py-2 text-xs text-muted-foreground">
+          API keys require a <span className="text-white/80">Basic</span> or <span className="text-white/80">Plus</span>{" "}
+          plan — upgrade in Billing to create one.
+        </div>
+      ) : null}
 
       <div className="mt-8 overflow-hidden rounded-lg border border-white/10 bg-card">
         {loading ? (
@@ -157,7 +172,7 @@ export default function ApiKeysView() {
                         variant="ghost"
                         size="sm"
                         className="text-white/50 hover:text-red-300"
-                        onClick={() => void handleRevoke(row.id)}
+                        onClick={() => setRevokeTarget({ id: row.id, name: row.name })}
                         disabled={revokingId === row.id}
                       >
                         {revokingId === row.id ? <Loader2 className="size-3.5 animate-spin" /> : <Ban className="size-3.5" />}
@@ -206,6 +221,34 @@ export default function ApiKeysView() {
             <Button onClick={() => void handleCreate()} disabled={creating}>
               {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus />}
               Create
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(revokeTarget)} onOpenChange={(open) => !open && setRevokeTarget(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Revoke API key?</DialogTitle>
+            <DialogDescription>
+              This immediately invalidates{" "}
+              <span className="font-mono text-white/80">{revokeTarget?.name}</span> and cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRevokeTarget(null)}>
+              No
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (revokeTarget) {
+                  void handleRevoke(revokeTarget.id)
+                }
+                setRevokeTarget(null)
+              }}
+            >
+              Yes, revoke
             </Button>
           </DialogFooter>
         </DialogContent>

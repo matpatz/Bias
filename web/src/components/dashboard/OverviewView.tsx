@@ -26,12 +26,12 @@ export default function OverviewView({ user, data }: { user: User; data: Dashboa
         <SummaryCard
           label="Plan"
           title={planInfo.label}
-          sub={`${planInfo.charLimit.toLocaleString()} chars • ${planInfo.requestsPerDay}/day`}
+          sub={`${planInfo.charLimit.toLocaleString()} chars • ${planInfo.monthlyObfuscations}/month`}
         />
         <SummaryCard
-          label="Today"
-          title={`${data.todayCount}/${planInfo.requestsPerDay}`}
-          sub="requests used"
+          label="This month"
+          title={`${data.monthCount} / ${data.monthlyQuota}`}
+          sub="obfuscations used"
         />
         <SummaryCard label="All time" title={String(data.totalCount)} sub="scripts obfuscated" />
       </div>
