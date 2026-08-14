@@ -1,0 +1,6 @@
+# Cloudflare Pages config (used by `wrangler pages deploy` for direct-upload deploys).
+# NOTE: For git-based deployments, Cloudflare Pages reads build settings from the
+# dashboard, NOT this file. See the README/instructions for the dashboard setup.
+name = "bias-playground"
+compatibility_date = "2025-01-01"
+pages_build_output_dir = "dist"
