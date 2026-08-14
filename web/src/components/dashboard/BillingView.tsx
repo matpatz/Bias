@@ -64,7 +64,7 @@ export default function BillingView({
     }
     setBuying(true)
     try {
-      await buyTopup(tokens, totalPriceCents)
+      await buyTopup(tokens)
       toast.success(`Added ${tokens} top-up token${tokens === 1 ? "" : "s"}`)
       setConfirming(false)
       onChanged()

@@ -1,15 +1,15 @@
 import { supabase } from "./supabase"
 
 /**
- * Purchases top-up tokens. Calls the server-side `buy_topup` RPC which records
- * the purchase and atomically credits the account's extra obfuscations, so the
- * balance can't be forged by editing the profile directly.
+ * Purchases top-up tokens. The client only sends the quantity — the server-side
+ * `buy_topup` RPC derives the token price from the caller's plan, records the
+ * purchase, and atomically credits the balance.
  */
-export async function buyTopup(tokens: number, priceCents: number): Promise<void> {
+export async function buyTopup(tokens: number): Promise<void> {
   if (!supabase) {
     throw new Error("Supabase is not configured")
   }
-  const { error } = await supabase.rpc("buy_topup", { tokens, price_cents: priceCents })
+  const { error } = await supabase.rpc("buy_topup", { tokens })
   if (error) {
     throw error
   }
