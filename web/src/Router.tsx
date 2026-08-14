@@ -1,22 +1,22 @@
 import { useEffect, useState } from "react"
 
-import App from "./App"
 import AuthPage from "./components/AuthPage"
+import Dashboard from "./components/dashboard/Dashboard"
 import LandingPage from "./components/LandingPage"
 
-type Route = "landing" | "playground" | "auth"
+type Route = "landing" | "dashboard" | "auth"
 
 function resolveRoute(): Route {
   const { hash, search } = window.location
-  if (hash.startsWith("#/playground")) {
-    return "playground"
+  if (hash.startsWith("#/dashboard") || hash.startsWith("#/playground")) {
+    return "dashboard"
   }
   if (hash.startsWith("#/auth")) {
     return "auth"
   }
   // Shared playground links (?share=...) keep working from a cold load.
   if (new URLSearchParams(search).has("share")) {
-    return "playground"
+    return "dashboard"
   }
   return "landing"
 }
@@ -35,8 +35,8 @@ export default function Router() {
     }
   }, [])
 
-  if (route === "playground") {
-    return <App />
+  if (route === "dashboard") {
+    return <Dashboard />
   }
   if (route === "auth") {
     return <AuthPage />

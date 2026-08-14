@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(sessionUser)
       setLoading(false)
       if (cameFromAuthRedirect && sessionUser) {
-        window.location.hash = "#/playground"
+        window.location.hash = "#/dashboard/studio"
       }
     })
 

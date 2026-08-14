@@ -28,7 +28,7 @@ const NAV_LINKS = [
   { label: "Features", href: "#features" },
   { label: "Pricing", href: "#pricing" },
   { label: "Docs", href: docsHref },
-  { label: "Dashboard", href: "#/playground" },
+  { label: "Dashboard", href: "#/dashboard/overview" },
 ]
 
 type Feature = {
@@ -158,7 +158,7 @@ export default function LandingPage() {
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, signOut } = useAuth()
-  const getStartedHref = user ? "#/playground" : "#/auth"
+  const getStartedHref = user ? "#/dashboard/studio" : "#/auth"
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -385,7 +385,7 @@ export default function LandingPage() {
                 </a>
               </li>
               <li>
-                <a href="#/playground" className="transition-colors hover:text-white">
+                <a href="#/dashboard/overview" className="transition-colors hover:text-white">
                   Dashboard
                 </a>
               </li>

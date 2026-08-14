@@ -32,7 +32,7 @@ export default function AuthPage() {
           setError(result.error)
           return
         }
-        window.location.hash = "#/playground"
+        window.location.hash = "#/dashboard/studio"
         return
       }
 
@@ -46,7 +46,7 @@ export default function AuthPage() {
         setMode("sign-in")
         return
       }
-      window.location.hash = "#/playground"
+      window.location.hash = "#/dashboard/studio"
     } finally {
       setSubmitting(false)
     }

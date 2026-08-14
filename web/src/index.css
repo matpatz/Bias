@@ -81,12 +81,13 @@ html {
   scroll-behavior: smooth;
 }
 
-/* ---- Landing page theme ----------------------------------------------
-   The landing page is a self-contained dark theme. It redefines the CSS
-   variables that the @theme inline block maps onto, so utilities like
-   bg-background / text-muted-foreground resolve to the dark palette
-   everywhere inside a `.landing` subtree. */
-.landing {
+/* ---- Landing + dashboard theme ---------------------------------------
+   Both are self-contained dark themes. They redefine the CSS variables
+   that the @theme inline block maps onto, so utilities like bg-background /
+   text-muted-foreground resolve to the dark palette everywhere inside a
+   `.landing` or `.dashboard` subtree. */
+.landing,
+.dashboard {
   --background: oklch(0.141 0.005 285.823);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.985 0 0 / 0.02);
