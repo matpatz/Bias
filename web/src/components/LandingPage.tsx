@@ -7,6 +7,7 @@ import {
   FileCode2,
   GitBranch,
   LayoutDashboard,
+  LogOut,
   Menu,
   RefreshCw,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { useAuth } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 
 const docsHref = `${import.meta.env.BASE_URL}docs/index.html`
@@ -155,6 +157,8 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
 export default function LandingPage() {
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const { user, signOut } = useAuth()
+  const getStartedHref = user ? "#/playground" : "#/auth"
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -181,8 +185,19 @@ export default function LandingPage() {
 
           <nav className="hidden items-center gap-8 md:flex">
             <NavLinks />
+            {user ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 rounded-md px-3 text-white/80 hover:bg-white/10 hover:text-white"
+                onClick={() => void signOut()}
+              >
+                <LogOut />
+                Sign out
+              </Button>
+            ) : null}
             <Button asChild size="sm" className="h-8 rounded-md px-4">
-              <a href="#/playground">Get started</a>
+              <a href={getStartedHref}>Get started</a>
             </Button>
           </nav>
 
@@ -203,8 +218,19 @@ export default function LandingPage() {
                 setMenuOpen(false)
               }}
             />
+            {user ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-white/80 hover:bg-white/10 hover:text-white"
+                onClick={() => void signOut()}
+              >
+                <LogOut />
+                Sign out
+              </Button>
+            ) : null}
             <Button asChild size="sm">
-              <a href="#/playground">Get started</a>
+              <a href={getStartedHref}>Get started</a>
             </Button>
           </nav>
         ) : null}
@@ -227,7 +253,7 @@ export default function LandingPage() {
             </p>
             <div className="mt-8 flex items-center justify-center gap-3">
               <Button asChild size="lg" className="h-10 rounded-md px-6 text-sm">
-                <a href="#/playground">
+                <a href={getStartedHref}>
                   Get started
                   <ArrowRight />
                 </a>
@@ -248,7 +274,7 @@ export default function LandingPage() {
                 fine-tune them to better fit your script.
               </p>
               <Button asChild variant="ghost" className="mt-6 px-0 text-white hover:bg-transparent hover:text-white/80">
-                <a href="#/playground">
+                <a href={getStartedHref}>
                   Get started
                   <ArrowRight />
                 </a>
@@ -316,7 +342,7 @@ export default function LandingPage() {
                     variant={plan.highlight ? "default" : "outline"}
                     className={cn("mt-8 w-full", !plan.highlight && "border-white/20")}
                   >
-                    <a href="#/playground">{plan.cta}</a>
+                    <a href={getStartedHref}>{plan.cta}</a>
                   </Button>
                 </div>
               ))}
