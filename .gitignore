@@ -15,3 +15,6 @@ Changelogs
 TODO
 
 AGENTS.md
+
+# Supabase CLI local state (contains DB pooler URL with password)
+supabase/.temp/
