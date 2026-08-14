@@ -67,6 +67,15 @@ function Prose({ children }: { children: React.ReactNode }) {
   return <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
 }
 
+function ApiRow({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
+  return (
+    <tr className="border-b border-white/5">
+      <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">{k}</td>
+      <td className="py-1.5 text-sm text-muted-foreground">{v}</td>
+    </tr>
+  )
+}
+
 function MacrosTab() {
   return (
     <div className="flex min-h-0 flex-1">
@@ -205,50 +214,243 @@ function ApiTab() {
   return (
     <div className="min-w-0 flex-1 overflow-y-auto px-6 py-8">
       <div className="mx-auto max-w-3xl space-y-8">
-        <div>
-          <h2 className="text-lg font-semibold text-white">Web API</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Automate obfuscation with the Bias HTTP API. Authenticate every request with an API key sent as a Bearer
-            token. Keys inherit the limits of your plan.
-          </p>
-        </div>
-
-        <div className="rounded-lg border border-white/10 bg-card">
-          <div className="border-b border-white/10 px-4 py-2 text-xs font-medium text-white/70">POST /v1/obfuscate</div>
-          <div className="space-y-2 p-4">
-            <CodeBlock>{`POST /v1/obfuscate
-Authorization: Bearer <api_key>
-Content-Type: application/json
-
-{
-  "source": "print('hello')",
-  "options": {
-    "ControlFlowFlattening": { "enabled": true },
-    "Vmify": { "enabled": true }
-  }
-}`}</CodeBlock>
-            <p className="text-sm text-muted-foreground">
-              Returns the obfuscated script and any pipeline logs. The <code className="text-white/80">options</code>{" "}
-              object mirrors the configurable steps from the Studio.
+        {/* Overview */}
+        <section id="docs-api-overview" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">Overview</h2>
+          <Prose>
+            <p>
+              The Bias API obfuscates and minifies Luau over HTTP. The base URL is{" "}
+              <code className="rounded bg-white/5 px-1.5 py-0.5 text-xs text-white/80">https://bias.webingwme.workers.dev/api</code>
+              , and every endpoint is versioned under <code className="rounded bg-white/5 px-1.5 py-0.5 text-xs text-white/80">/v2</code>.
             </p>
-          </div>
-        </div>
+            <p>
+              A successful response returns the transformed script as <code className="text-white/80">text/plain</code>.
+              Errors return JSON shaped like <code className="text-white/80">{"{ \"error\": \"...\" }"}</code>.
+            </p>
+          </Prose>
+        </section>
 
-        <div className="rounded-lg border border-white/10 bg-card">
-          <div className="border-b border-white/10 px-4 py-2 text-xs font-medium text-white/70">Response</div>
-          <div className="p-4">
-            <CodeBlock>{`{
-  "ok": true,
-  "output": "--[[ Bias ... ]] return ...",
-  "logs": []
+        {/* Authentication */}
+        <section id="docs-api-auth" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">Authentication</h2>
+          <Prose>
+            <p>
+              Send your API key as a bearer token on every request. The endpoint examples below reuse this client:
+            </p>
+          </Prose>
+          <div className="mt-2">
+            <CodeBlock>{`const KEY = process.env.BIAS_KEY!;
+
+async function bias(op: string, body: object) {
+  const res = await fetch(\`https://bias.webingwme.workers.dev/api/v2/\${op}\`, {
+    method: "POST",
+    headers: {
+      Authorization: \`Bearer \${KEY}\`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await res.json()).error);
+  return res.text();
 }`}</CodeBlock>
           </div>
-        </div>
+          <Prose>
+            <p className="mt-3">
+              Browser sessions authenticate with the <code className="text-white/80">token</code> cookie instead, which
+              the dashboard handles automatically. API keys can be generated in the Dashboard in the{" "}
+              <span className="text-white/80">API Keys</span> section. Keys inherit the limits of your plan.
+            </p>
+          </Prose>
+        </section>
 
-        <div className="rounded-lg border border-white/10 bg-card p-4 text-sm text-muted-foreground">
-          <span className="font-medium text-white/80">Rate limits:</span> usage is counted per day and resets at
-          midnight. Your plan determines how many requests and characters you can use.
-        </div>
+        {/* Account */}
+        <section id="docs-api-account" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">Account</h2>
+          <div className="mt-1 flex items-center gap-2 font-mono text-xs text-white/70">
+            <span className="rounded bg-white/5 px-1.5 py-0.5">GET</span>
+            <span>/api/account</span>
+          </div>
+          <Prose>
+            <p className="mt-2">
+              Returns the authenticated account, its plan and limits, and today's usage.
+            </p>
+          </Prose>
+          <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
+            <table className="w-full text-left">
+              <tbody>
+                <ApiRow k="id" v="Unique account id." />
+                <ApiRow k="email" v="Account email." />
+                <ApiRow k="plan" v={<>Active plan: name, maxScriptChars, dailyQuota, allowedOptions.</>} />
+                <ApiRow k="usage" v={<>Today's usage: used, quota, obfuscationCount, resetsAt.</>} />
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-2">
+            <CodeBlock>{`const res = await fetch("https://bias.webingwme.workers.dev/api/account", {
+  headers: { Authorization: \`Bearer \${KEY}\` },
+});
+
+const account = await res.json();`}</CodeBlock>
+          </div>
+        </section>
+
+        {/* Obfuscate */}
+        <section id="docs-api-obfuscate" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">Obfuscate</h2>
+          <div className="mt-1 flex items-center gap-2 font-mono text-xs text-white/70">
+            <span className="rounded bg-white/5 px-1.5 py-0.5">POST</span>
+            <span>/api/v2/obf</span>
+          </div>
+          <Prose>
+            <p className="mt-2">
+              Runs the full obfuscation pipeline over a script. The body takes the script and an optional{" "}
+              <code className="text-white/80">options</code> object; any step you omit falls back to its default. The{" "}
+              <code className="text-white/80">options</code> object mirrors the configurable steps from the Studio.
+            </p>
+          </Prose>
+          <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
+            <table className="w-full text-left">
+              <tbody>
+                <ApiRow
+                  k="script"
+                  v={
+                    <>
+                      <span className="text-white/80">string</span> — the Luau source to obfuscate.
+                    </>
+                  }
+                />
+                <ApiRow
+                  k="options"
+                  v={<>object — per-step overrides; any step you omit uses its default. See the table below.</>}
+                />
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-white/10 text-xs text-white/70">
+                  <th className="py-2 pr-4 text-left font-medium">Step</th>
+                  <th className="py-2 pr-4 text-left font-medium">Options</th>
+                  <th className="py-2 text-left font-medium">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">Vmify</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Compiles the script into a custom virtual machine.</td>
+                </tr>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">ControlFlowFlattening</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled, Strength, DeadCode, Encrypt_jumps</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Flattens branches and loops into an opaque state machine.</td>
+                </tr>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">ControlFlowScrambling</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled, Strength</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Scrambles branch evaluation order.</td>
+                </tr>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">Macros</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Applies comment-based macros (e.g. --! @VM).</td>
+                </tr>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">FunctionInliner</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Inlines small non-recursive functions.</td>
+                </tr>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">AntiTamper</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Instruments the script to detect debuggers and tampering.</td>
+                </tr>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">Compression</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Compresses the final output with a runtime decoder.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-2">
+            <CodeBlock>{`const obfuscated = await bias("obf", {
+  script: 'print("hello")',
+  options: { Vmify: { enabled: true }, ControlFlowFlattening: { enabled: true, Strength: 20 } },
+});`}</CodeBlock>
+          </div>
+          <Prose>
+            <p className="mt-2">
+              Returns the obfuscated Luau as <code className="text-white/80">text/plain</code> (sent as an{" "}
+              <code className="text-white/80">obfuscated.lua</code> attachment). Requesting an option your plan does not
+              allow returns <code className="text-white/80">403</code>.
+            </p>
+          </Prose>
+        </section>
+
+        {/* Minify */}
+        <section id="docs-api-minify" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">Minify</h2>
+          <div className="mt-1 flex items-center gap-2 font-mono text-xs text-white/70">
+            <span className="rounded bg-white/5 px-1.5 py-0.5">POST</span>
+            <span>/api/v2/minify</span>
+          </div>
+          <Prose>
+            <p className="mt-2">
+              Folds constants, strips dead code, and shrinks a script. It runs the pipeline optimizer, not just
+              whitespace removal. Body <code className="text-white/80">{"{ \"script\": \"...\" }"}</code>, returns{" "}
+              <code className="text-white/80">text/plain</code>.
+            </p>
+          </Prose>
+          <div className="mt-2">
+            <CodeBlock>{`const minified = await bias("minify", { script });`}</CodeBlock>
+          </div>
+        </section>
+
+        {/* Errors */}
+        <section id="docs-api-errors" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">Errors</h2>
+          <Prose>
+            <p>
+              Errors return a JSON envelope with a single <code className="text-white/80">error</code> message and a
+              matching status code.
+            </p>
+          </Prose>
+          <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
+            <table className="w-full text-left">
+              <tbody>
+                <ApiRow k="400" v="Malformed JSON, an unknown field, or the script exceeds your character limit." />
+                <ApiRow k="401" v="Missing or invalid API key / session." />
+                <ApiRow k="403" v="A requested option is not allowed on your plan." />
+                <ApiRow k="429" v="Daily quota reached, or you are being rate limited." />
+                <ApiRow k="500" v="Something failed on our side." />
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Rate limits */}
+        <section id="docs-api-rate-limits" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">Rate limits</h2>
+          <Prose>
+            <p>
+              Each plan sets a daily obfuscation quota and a short-window rate limit. Obfuscation counts against both;
+              minify is only rate limited. When you hit a limit you get <code className="text-white/80">429</code>, with
+              a <code className="text-white/80">Retry-After</code> header on the rate-limit case. Usage resets at
+              midnight UTC, and your plan also caps the character limit per script.
+            </p>
+          </Prose>
+          <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
+            <table className="w-full text-left">
+              <tbody>
+                <ApiRow k="Free" v="0 requests / day · 200,000 character limit" />
+                <ApiRow k="Basic" v="10 requests / day · 5,000,000 character limit" />
+                <ApiRow k="Plus" v="80 requests / day · 10,000,000 character limit" />
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
     </div>
   )
