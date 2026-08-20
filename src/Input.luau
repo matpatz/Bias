@@ -1,15 +1,9 @@
-local g = {}
+const Constants = {
+	["LEBRONJAMES"] = true
+}
 
-if g and false then
-	for _, item in next, g do
-		if item.ClassName == "Ugc" then
-			break
-		else
-			print(item:GetDebugId())
-		end
-	end
-elseif 1 == 1 then
-	if 1+1 == 2 then
-		print("yay")
-	end
+if Constants["LEBRONJAMES"] then
+	print("yesy lebron tuff")
+else
+	print("NOOOOOOOOOOOOOO")
 end
