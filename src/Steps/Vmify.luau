@@ -3,7 +3,6 @@ local StepHandler, Parser, Config, Logger, VmCompiler =
 	ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser"), ModuleHandler:GetModule("Config"), ModuleHandler:GetModule("Logger"), ModuleHandler:GetModule("VmCompiler")
 
 local Vmify = StepHandler:AddStep("Vmify")
-local string_gmatch = string.gmatch
 local table_insert = table.insert
 
 local Renderer = require("../Modules/Ast/LuauRenderer")
@@ -25,23 +24,12 @@ local function BuildMacroRegistry(Pipeline: table): ({[string]: boolean}, {[stri
 
 	local Used = {}
 
-	-- The Macros step (runs before Vmify) has already expanded the `--! @*`
-	-- markers and removed them from the comment list, so MacroMetadata is now the
-	-- source of truth for which macros are actually used.
+	-- The Macros step (runs before Vmify) has already expanded the function
+	-- macros (e.g. OMIT(function() end)) and recorded their metadata, so
+	-- MacroMetadata is the source of truth for which macros are actually used.
 	for _Node, Meta in next, Pipeline.MacroMetadata or {} do
 		for Name in next, Meta do
 			Used[Name] = true
-		end
-	end
-
-	-- Backward-compat: also scan any remaining comments for @Name markers.
-	local Comments = Pipeline.Ast and Pipeline.Ast.comments or {}
-	for _, Comment in next, Comments do
-		local Text = Comment.value or Comment.raw or ""
-		for Name in string_gmatch(Text, "@([%w_]+)") do
-			if Available[Name] then
-				Used[Name] = true
-			end
 		end
 	end
 

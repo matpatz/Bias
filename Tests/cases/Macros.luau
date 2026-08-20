@@ -13,34 +13,29 @@ if not OBFUSCATED then
 	print("this should never run either")
 end
 
---! @OMIT
-local function omitFn()
+local omitFn = OMIT(function()
 	print("omit works")
-end
+end)
 omitFn()
 
---! @VM
-local function vmFn()
+local vmFn = VM(function()
 	print("vm works")
-end
+end)
 vmFn()
 
---! @CFF
-local function cffFn()
+local cffFn = CFF(function()
 	print("cff works")
-end
+end)
 cffFn()
 
---! @OMIT_CFF
-local function omitCffFn()
+local omitCffFn = OMIT_CFF(function()
 	print("omit cff works")
-end
+end)
 omitCffFn()
 
---! @NO_VIRTUALIZE
-local function noVirtFn()
+local noVirtFn = NO_VIRTUALIZE(function()
 	print("no virt works")
-end
+end)
 noVirtFn()
 
 print(ENCSTR("encstr works"))

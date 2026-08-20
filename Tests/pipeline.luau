@@ -70,30 +70,27 @@ return function()
     end)
 
 	test.suite("macros", function()
-		test.case("comment markers do not leak into output", function()
+		test.case("function macros are callable and stripped from output", function()
 			local Source = [==[
---! @OMIT
-local function omitFn()
+local omitFn = OMIT(function()
 	return "omit"
-end
+end)
 print(omitFn())
 ]==]
 			local Output = Helpers.Obfuscate(Source)
-			check.equal(nil, Output:find("--! @"))
+			check.equal(nil, Output:find("OMIT"))
 		end)
 
-		test.case("comment markers attach to the following function", function()
+		test.case("function macros accept a function argument", function()
 			local Source = [==[
---! @OMIT
---! @CFF
-local function markedFn()
+local markedFn = OMIT(function()
 	return 1
-end
+end)
 print(markedFn())
 ]==]
 			local Output = Helpers.Obfuscate(Source)
-			-- Markers must be consumed by the obfuscator (no leak), output still runs.
-			check.equal(nil, Output:find("--! @"))
+			-- The macro call must be consumed (no leak), output still runs.
+			check.equal(nil, Output:find("OMIT"))
 		end)
 	end)
 
@@ -135,19 +132,19 @@ print(markedFn())
 
 	test.suite("control flow flattening", function()
 		test.case("flattens non-loop conditional functions", function()
-			local Source = "--! @CFF\nlocal function Pick(Value)\nif Value > 0 then return 'positive' else return 'negative' end\nend\nprint(Pick(1))"
+			local Source = "local Pick = CFF(function(Value)\nif Value > 0 then return 'positive' else return 'negative' end\nend)\nprint(Pick(1))"
 			local Output = Helpers.ObfuscateAndRun(Source)
 			check.equal("positive", Output[1])
 		end)
 
 		test.case("preserves negative numeric loops and returns", function()
-			local Source = "--! @CFF\nlocal function Sum(Start, Finish, Step)\nlocal Total = 0\nfor Index = Start, Finish, Step do Total += Index end\nreturn Total\nend\nprint(Sum(3, 1, -1))"
+			local Source = "local Sum = CFF(function(Start, Finish, Step)\nlocal Total = 0\nfor Index = Start, Finish, Step do Total += Index end\nreturn Total\nend)\nprint(Sum(3, 1, -1))"
 			local Output = Helpers.ObfuscateAndRun(Source)
 			check.equal("6", Output[1])
 		end)
 
 		test.case("preserves generic iterator results", function()
-			local Source = "--! @CFF\nlocal function Sum()\nlocal Total = 0\nfor _, Value in ipairs({1, 2, 3}) do Total += Value end\nreturn Total\nend\nprint(Sum())"
+			local Source = "local Sum = CFF(function()\nlocal Total = 0\nfor _, Value in ipairs({1, 2, 3}) do Total += Value end\nreturn Total\nend)\nprint(Sum())"
 			local Output = Helpers.ObfuscateAndRun(Source)
 			check.equal("6", Output[1])
 		end)

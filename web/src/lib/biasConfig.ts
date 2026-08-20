@@ -28,7 +28,7 @@ const HIDDEN_OPTIONS: Record<string, string[]> = {
 
 /** Human-friendly descriptions shown next to each option in the Studio. */
 export const STEP_DESCRIPTIONS: Record<string, string> = {
-  Macros: "Applies comment-based macros (e.g. `--! @VM`) to control obfuscation per function.",
+  Macros: "Applies function-based macros (e.g. `ENCSTR`, `OMIT(fn)`) to control obfuscation.",
   FunctionInliner: "Inlines small non-recursive functions so more of the script passes through the pipeline.",
   ControlFlowScrambling: "Scrambles branch evaluation order to dissolve conditional structure.",
   ControlFlowFlattening: "Flattens branches and loops into an opaque state machine.",

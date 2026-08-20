@@ -2,7 +2,7 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler, Logger = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Logger")
 
 local Macros = StepHandler:AddStep("Macros")
-local math_random, string_gmatch = math.random, string.gmatch
+local math_random = math.random
 local table_insert = table.insert
 local bit32_bxor, bit32_lshift, bit32_band = bit32.bxor, bit32.lshift, bit32.band
 
@@ -431,80 +431,6 @@ function Macros:apply(ast: table, pipeline: table): table
 	local Available = {}
 	for Name in next, MacroList do
 		Available[Name] = true
-	end
-
-	-- Comment-based function macros: `--! @XXX` directly above a function
-	-- declaration marks that function. Attach the metadata and strip the marker
-	-- comments so they never leak into the obfuscated output.
-	local FunctionDeclarations = {}
-	local function CollectFunctionDeclarations(Node: table)
-		if not IsNode(Node) then
-			return
-		end
-		if Node.type == "FunctionDeclaration" then
-			local FunctionLine = Node.loc and Node.loc.start and Node.loc.start.line or 0
-			FunctionDeclarations[#FunctionDeclarations + 1] = { Node = Node, Line = FunctionLine }
-		end
-		for Index = 1, #Node do
-			local Child = Node[Index]
-			if IsNode(Child) then
-				CollectFunctionDeclarations(Child)
-			end
-		end
-		for Key, Value in next, Node do
-			if type(Key) == "string" then
-				if IsNode(Value) then
-					CollectFunctionDeclarations(Value)
-				elseif type(Value) == "table" then
-					for _, Item in next, Value do
-						if IsNode(Item) then
-							CollectFunctionDeclarations(Item)
-						end
-					end
-				end
-			end
-		end
-	end
-	CollectFunctionDeclarations(ast)
-
-	local ProcessedComments = {}
-	for _, Comment in next, ast.comments or {} do
-		if Comment.type ~= "Comment" then
-			continue
-		end
-		local CommentLine = Comment.loc and Comment.loc.start and Comment.loc.start.line or 0
-		local FoundMacro = false
-		for Name in string_gmatch(Comment.value or "", "@([%w_]+)") do
-			if not Available[Name] then
-				continue
-			end
-			FoundMacro = true
-			if FunctionMacros[Name] then
-				local Target = nil
-				for _, FunctionDecl in next, FunctionDeclarations do
-					if FunctionDecl.Line >= CommentLine then
-						Target = FunctionDecl.Node
-						break
-					end
-				end
-				if Target then
-					Target.MacroMetadata = Target.MacroMetadata or {}
-					Target.MacroMetadata[Name] = true
-				end
-			end
-		end
-		if FoundMacro then
-			ProcessedComments[Comment] = true
-		end
-	end
-	if next(ProcessedComments) then
-		local RemainingComments = {}
-		for _, Comment in next, ast.comments or {} do
-			if not ProcessedComments[Comment] then
-				RemainingComments[#RemainingComments + 1] = Comment
-			end
-		end
-		ast.comments = RemainingComments
 	end
 
 	local function ReplaceMacro(Node)

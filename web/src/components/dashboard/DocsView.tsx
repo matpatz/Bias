@@ -9,44 +9,48 @@ type MacroCategory = { label: string; items: string[] }
 
 const MACRO_CATEGORIES: MacroCategory[] = [
   {
-    label: "Security",
-    items: ["VM", "CFF", "NO_VIRTUALIZE", "NO_UPVALUES", "ENCSTR", "ENC_STR", "ENCNUM", "ENCFUNC", "ENC_FUNC", "COMPRESS", "CRASH", "OBFUSCATED"],
+    label: "Callable",
+    items: ["ENCSTR", "ENC_STR", "ENCNUM", "COMPRESS", "CRASH", "INDEX_TO_NUM", "GET_RNG_SEED", "GET_RNG"],
   },
   {
-    label: "Optimization",
-    items: ["OMIT", "OMIT_FUNCTION", "OMIT_CFF", "OMIT_VM", "OMIT_CONSTANTS", "INLINE", "JIT", "JIT_MAX", "INDEX_TO_NUM"],
+    label: "Value",
+    items: ["OBFUSCATED", "LINE"],
   },
   {
-    label: "Miscellaneous",
-    items: ["LINE", "GET_RNG_SEED", "GET_RNG"],
+    label: "Function",
+    items: ["OMIT", "OMIT_FUNCTION", "OMIT_CFF", "OMIT_VM", "NO_VIRTUALIZE", "OMIT_CONSTANTS", "NO_UPVALUES"],
+  },
+  {
+    label: "Reserved",
+    items: ["CFF", "VM", "JIT", "JIT_MAX", "INLINE", "ENCFUNC", "ENC_FUNC"],
   },
 ]
 
 const MACRO_DESCRIPTIONS: Record<string, string> = {
-  OBFUSCATED: "Replaced with true at compile time.",
-  LINE: "Replaced with the current source line number.",
-  ENCSTR: "Encrypts a string literal.",
-  ENC_STR: "Encrypts a string using explicit encryption/decryption keys.",
-  ENCNUM: "Encrypts a number literal.",
-  ENCFUNC: "Encrypts a function using explicit keys.",
-  ENC_FUNC: "Alias of ENCFUNC.",
-  COMPRESS: "Compresses a string literal.",
-  CRASH: "Crashes execution with an error.",
-  JIT: "Marks a function as non-virtualized.",
-  JIT_MAX: "Marks a function as non-virtualized with maximum JIT optimization.",
-  NO_VIRTUALIZE: "Prevents virtualization of a function.",
-  NO_UPVALUES: "Prevents virtualization and disables upvalue handling.",
-  CFF: "Forces the function through the CFF pipeline.",
-  VM: "Forces the function through the VM pipeline.",
-  INLINE: "Marks a function for inlining.",
-  OMIT: "Omits all processing for the function.",
-  OMIT_FUNCTION: "Alias of OMIT.",
-  OMIT_CFF: "Omits only CFF processing.",
-  OMIT_VM: "Omits only VM processing.",
-  OMIT_CONSTANTS: "Omits constant obfuscation (numbers, strings, bools, arrays) for the function.",
-  INDEX_TO_NUM: "Converts named table keys into numeric indices using a deterministic hash.",
-  GET_RNG_SEED: "Returns a unique, non-deterministic integer seed on every script execution.",
-  GET_RNG: "Alias of GET_RNG_SEED.",
+  OBFUSCATED: "Value macro — `if OBFUSCATED then` is replaced with `true`, so the dead branch is eliminated.",
+  LINE: "`LINE()` — replaced with the source line number the macro appears on.",
+  ENCSTR: "`ENCSTR(\"...\")` — encrypts a string literal (Base85 + XOR, decoded at runtime).",
+  ENC_STR: "Alias of `ENCSTR` — identical behavior.",
+  ENCNUM: "`ENCNUM(123)` — encrypts a number literal into a bitwise expression.",
+  COMPRESS: "`COMPRESS(\"...\")` — currently identical to `ENCSTR` (string encoded and decoded at runtime).",
+  CRASH: "As an expression (`CRASH`) becomes `error(\"CRASH\")`; as a standalone statement (`CRASH()` on its own line) becomes an infinite loop.",
+  INDEX_TO_NUM: "`INDEX_TO_NUM({...})` — converts string keys of a table literal to deterministic numeric hash keys.",
+  GET_RNG_SEED: "`GET_RNG_SEED()` — replaced with `math.random(0, 2147483647)`.",
+  GET_RNG: "Alias of `GET_RNG_SEED()`.",
+  OMIT: "`OMIT(function() ... end)` — skips control-flow flattening and scrambling for that function.",
+  OMIT_FUNCTION: "Alias of `OMIT`.",
+  OMIT_CFF: "`OMIT_CFF(function() ... end)` — skips only control-flow flattening/scrambling.",
+  OMIT_VM: "`OMIT_VM(function() ... end)` — keeps it out of the VM (emitted as native Lua).",
+  NO_VIRTUALIZE: "Same as `OMIT_VM` — keeps the function native, not virtualized.",
+  OMIT_CONSTANTS: "`OMIT_CONSTANTS(function() ... end)` — skips constant obfuscation (numbers, strings, booleans, arrays).",
+  NO_UPVALUES: "Call form `NO_UPVALUES(fn)` — wraps `fn` in a zero-upvalue proxy (for callback compatibility).",
+  CFF: "Accepted for compatibility, currently no effect (CFF is applied to eligible functions regardless).",
+  VM: "Accepted for compatibility, currently no effect (functions are virtualized by default).",
+  JIT: "Accepted for compatibility, currently no effect.",
+  JIT_MAX: "Accepted for compatibility, currently no effect.",
+  INLINE: "Accepted for compatibility, currently no effect (inlining is automatic).",
+  ENCFUNC: "Accepted for compatibility, currently no effect.",
+  ENC_FUNC: "Alias of `ENCFUNC` — no current effect.",
 }
 
 const TABS: { id: DocTab; label: string; icon: typeof BookOpen }[] = [
@@ -135,19 +139,21 @@ function MacrosTab() {
             <div className="mt-2">
               <Prose>
                 <p>
-                  Macros are inline directives you drop into your Lua to control obfuscation function by function. Place
-                  a comment directive directly above a function declaration to apply it:
+                  Macros are purely function-based — call them like normal functions (or reference them as values) in
+                  your Lua, and they're replaced at compile time. <strong>Callable macros</strong> (e.g.{" "}
+                  <code className="text-white/80">ENCSTR("secret")</code>, <code className="text-white/80">ENCNUM(123)</code>) and{" "}
+                  <strong>value macros</strong> (e.g. <code className="text-white/80">OBFUSCATED</code>,{" "}
+                  <code className="text-white/80">LINE()</code>) are used inline. <strong>Function macros</strong> wrap a
+                  function to apply per-function obfuscation options:
                 </p>
               </Prose>
-              <CodeBlock>{`--! @OMIT
-local function verify()
-    return true -- 'secret'
-end`}</CodeBlock>
+              <CodeBlock>{`local verify = OMIT(function()
+    return true
+end)`}</CodeBlock>
               <Prose>
                 <p>
-                  Comment directives offer a seamless alternative to inline calls that fits better with modern Lua
-                  language servers. This lets you obfuscate the exact script you debug against, without annoying type
-                  checking warnings or SDK headers.
+                  Because they're just function calls, macros work with language servers and don't disturb your source
+                  structure — you can debug the exact script you obfuscate.
                 </p>
               </Prose>
             </div>
@@ -158,21 +164,20 @@ end`}</CodeBlock>
             <div className="mt-2">
               <Prose>
                 <p>
-                  Some macros are tailored specifically for you to optimize performance, such as{" "}
-                  <code className="text-white/80">@JIT</code> and <code className="text-white/80">@NO_VIRTUALIZE</code>:
+                  Hot functions that run often (e.g. per game tick or render frame) can stutter under heavy obfuscation.
+                  Keep them out of the VM with <code className="text-white/80">NO_VIRTUALIZE</code> /{" "}
+                  <code className="text-white/80">OMIT_VM</code>, or skip control-flow flattening with{" "}
+                  <code className="text-white/80">OMIT</code>:
                 </p>
               </Prose>
-              <CodeBlock>{`--! @JIT
-local function handleRenderer(deltaTime)
+              <CodeBlock>{`local handleRenderer = NO_VIRTUALIZE(function(deltaTime)
     local fps = math.round(1 / deltaTime)
     label.Text = "FPS: " .. fps
-end`}</CodeBlock>
+end)`}</CodeBlock>
               <Prose>
                 <p>
-                  Code which is expected to run often (e.g. per game tick, render frame, or otherwise multiple times per
-                  second) may cause application freezes, drop FPS, and increase latency even when obfuscated properly.
-                  Most of the time heavy obfuscation is not necessary on these functions — keep them native with{" "}
-                  <code className="text-white/80">@JIT</code> or <code className="text-white/80">@OMIT</code>.
+                  Most of the time heavy obfuscation isn't necessary on these functions — keep them native with{" "}
+                  <code className="text-white/80">NO_VIRTUALIZE</code> or <code className="text-white/80">OMIT</code>.
                 </p>
               </Prose>
             </div>
@@ -183,20 +188,15 @@ end`}</CodeBlock>
             <div className="mt-2">
               <Prose>
                 <p>
-                  For sensitive logic, force the function through the virtual machine with{" "}
-                  <code className="text-white/80">@VM</code> or the control flow flattener with{" "}
-                  <code className="text-white/80">@CFF</code>, and encrypt string or number literals with{" "}
-                  <code className="text-white/80">@ENCSTR</code> / <code className="text-white/80">@ENCNUM</code>:
+                  For sensitive literals, encrypt them inline with <code className="text-white/80">ENCSTR</code> or{" "}
+                  <code className="text-white/80">ENCNUM</code>:
                 </p>
               </Prose>
-              <CodeBlock>{`--! @VM
---! @ENCSTR
-local function token()
-    return "secret-token"
-end`}</CodeBlock>
+              <CodeBlock>{`local token = ENCSTR("secret-token")
+local cooldown = ENCNUM(3000)`}</CodeBlock>
               <Prose>
                 <p>
-                  The <code className="text-white/80">@CRASH</code> macro can be used as a tripwire inside checks that
+                  The <code className="text-white/80">CRASH</code> macro can be used as a tripwire inside checks that
                   should never execute in a normal environment.
                 </p>
               </Prose>
@@ -372,7 +372,7 @@ const account = await res.json();`}</CodeBlock>
                 <tr className="border-b border-white/5">
                   <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">Macros</td>
                   <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled</td>
-                  <td className="py-1.5 text-sm text-muted-foreground">Applies comment-based macros (e.g. --! @VM).</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Applies function-based macros (e.g. ENCSTR, OMIT(fn)).</td>
                 </tr>
                 <tr className="border-b border-white/5">
                   <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">FunctionInliner</td>

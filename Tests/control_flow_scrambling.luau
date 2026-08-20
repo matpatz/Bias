@@ -25,14 +25,13 @@ end
 
 		test.case("preserves multiple returns through flattening", function()
 			local Source = [=[
---! @CFF
-local function Pair(Flag)
+local Pair = CFF(function(Flag)
 		if Flag then
 			return "A", "B"
 		else
 			return "C", "D"
 		end
-end
+end)
 local First, Second = Pair(true)
 print(First, Second)
 ]=]

@@ -1213,29 +1213,29 @@ return[=[
         "Macros": {
             "Enable": true,
             "MacroList": {
-                "OBFUSCATED": "Replaced with true at compile time.",
-                "LINE": "Replaced with the current source line number.",
-                "ENCSTR": "Encrypts a string literal.",
-                "ENC_STR": "Encrypts a string using explicit encryption/decryption keys.",
-                "ENCNUM": "Encrypts a number literal.",
-                "ENCFUNC": "Encrypts a function using explicit keys.",
-                "ENC_FUNC": "Alias of ENCFUNC.",
-                "COMPRESS": "Compresses a string literal.",
-                "CRASH": "Crashes execution with an error.",
-                "JIT": "Marks a function as non-virtualized.",
-                "JIT_MAX": "Marks a function as non-virtualized with maximum JIT optimization.",
-                "NO_VIRTUALIZE": "Prevents virtualization of a function.",
-                "NO_UPVALUES": "Prevents virtualization and disables upvalue handling.",
-                "CFF": "Forces the function through the CFF pipeline.",
-                "VM": "Forces the function through the VM pipeline.",
-                "INLINE": "Marks a function for inlining.",
-                "OMIT": "Omits all processing for the function.",
+                "OBFUSCATED": "Value macro - if OBFUSCATED then is replaced with true.",
+                "LINE": "LINE() - replaced with the current source line number.",
+                "ENCSTR": "ENCSTR(\"str\") - encrypts a string literal.",
+                "ENC_STR": "Alias of ENCSTR - identical behavior.",
+                "ENCNUM": "ENCNUM(num) - encrypts a number literal.",
+                "ENCFUNC": "Accepted for compatibility; currently no effect.",
+                "ENC_FUNC": "Alias of ENCFUNC; currently no effect.",
+                "COMPRESS": "COMPRESS(\"str\") - currently identical to ENCSTR.",
+                "CRASH": "As an expression becomes error(\"CRASH\"); as a statement becomes an infinite loop.",
+                "JIT": "Accepted for compatibility; currently no effect.",
+                "JIT_MAX": "Accepted for compatibility; currently no effect.",
+                "NO_VIRTUALIZE": "NO_VIRTUALIZE(fn) - keeps the function native (out of the VM).",
+                "NO_UPVALUES": "NO_UPVALUES(fn) - wraps fn in a zero-upvalue proxy.",
+                "CFF": "Accepted for compatibility; currently no effect.",
+                "VM": "Accepted for compatibility; currently no effect.",
+                "INLINE": "Accepted for compatibility; currently no effect.",
+                "OMIT": "OMIT(fn) - skips control-flow flattening and scrambling for the function.",
                 "OMIT_FUNCTION": "Alias of OMIT.",
-                "OMIT_CFF": "Omits only CFF processing.",
-                "OMIT_VM": "Omits only VM processing.",
-                "OMIT_CONSTANTS": "Omits constant obfuscation (numbers, strings, bools, arrays) for the function.",
-                "INDEX_TO_NUM": "Converts named table keys into numeric indices using a deterministic hash.",
-                "GET_RNG_SEED": "Returns a unique, non-deterministic integer seed on every script execution.",
+                "OMIT_CFF": "OMIT_CFF(fn) - skips only control-flow flattening/scrambling.",
+                "OMIT_VM": "OMIT_VM(fn) - keeps the function out of the VM (native Lua).",
+                "OMIT_CONSTANTS": "OMIT_CONSTANTS(fn) - skips constant obfuscation (numbers, strings, bools, arrays) for the function.",
+                "INDEX_TO_NUM": "INDEX_TO_NUM({...}) - converts string keys to numeric hash keys.",
+                "GET_RNG_SEED": "GET_RNG_SEED() - replaced with math.random(0, 2147483647).",
                 "GET_RNG": "Alias of GET_RNG_SEED."
             }
         },
@@ -1359,182 +1359,7 @@ return[=[
     }
 }
 
-]=]end function __DARKLUA_BUNDLE_MODULES.d()local v=__DARKLUA_BUNDLE_MODULES.cache.d if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.d=v end return v.c end end do local function __modImpl()
-
-local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-
-local Config=ModuleHandler:AddModule("Config")
-local string_gmatch=string.gmatch
-
-local Fs,Serde=require("@lune/fs"),require("@lune/serde")
-
-local function DecodeJson(Content)
-if Content:sub(1,3)=="\239\187\191"then
-Content=Content:sub(4)
-end
-return Serde.decode("json",Content)
-end
-
-
-
-
-local ConfigJsonPath="./src/Data/Config.json"
-local Configs=DecodeJson(__DARKLUA_BUNDLE_MODULES.d())
-if Fs.isFile(ConfigJsonPath)then
-Configs=DecodeJson(Fs.readFile(ConfigJsonPath))
-end
-
-
-local UserConfigs={}
-
-function Config:Get(Key)
-local Current=Configs
-for Part in string_gmatch(Key,"[^/]+")do
-if type(Current)~="table"then
-return nil
-end
-Current=Current[Part]
-end
-return Current
-end
-
-function Config:GetConfig(Id)
-Id=tostring(Id)
-if Id=="Default"then
-return Configs
-end
-local UserConfig=UserConfigs[Id]
-if UserConfig==nil then
-return Configs
-end
-local Merged={}
-for Key,Value in next,Configs do
-Merged[Key]=Value
-end
-for Key,Value in next,UserConfig do
-Merged[Key]=Value
-end
-return Merged
-end
-
-function Config:FixConfig(UserConfig)
-if UserConfig.Debug and UserConfig.Debug.LuneCompatibility then
-if UserConfig.Steps and UserConfig.Steps.AntiTamper then
-UserConfig.Steps.AntiTamper.Enabled=false
-end
-end
-end
-
-return Config end function __DARKLUA_BUNDLE_MODULES.e()local v=__DARKLUA_BUNDLE_MODULES.cache.e if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.e=v end return v.c end end do local function __modImpl()
-
-
-
-
-return{
-[34]='"',
-[48]="O",
-[49]="l",
-[73]="l",
-[96]="'",
-[109]="rn",
-[124]="l",
-[160]=" ",
-[180]="'",
-[184]=",",
-[198]="AE",
-[215]="x",
-[230]="ae",
-[305]="i",
-[306]="lJ",
-[307]="ij",
-[329]="'n",
-[338]="OE",
-[339]="oe",
-[383]="f",
-[385]="'B",
-[388]="b",
-[391]="C'",
-[394]="'D",
-[397]="g",
-[403]="G'",
-[406]="l",
-[408]="K'",
-[416]="O'",
-[417]="o'",
-[420]="'P",
-[422]="R",
-[423]="2",
-[428]="'T",
-[435]="'Y",
-[439]="3",
-[444]="5",
-[445]="s",
-[448]="l",
-[449]="ll",
-[451]="!",
-[455]="LJ",
-[456]="Lj",
-[457]="lj",
-[458]="NJ",
-[459]="Nj",
-[460]="nj",
-[497]="DZ",
-[498]="Dz",
-[499]="dz",
-[540]="3",
-[546]="8",
-[547]="8",
-[577]="?",
-[593]="a",
-[609]="g",
-[611]="y",
-[617]="i",
-[618]="i",
-[623]="w",
-[651]="u",
-[655]="y",
-[660]="?",
-[675]="dz",
-[678]="ts",
-[682]="ls",
-[683]="lz",
-[697]="'",
-[698]='"',
-[699]="'",
-[700]="'",
-[701]="'",
-[702]="'",
-[706]="<",
-[707]=">",
-[708]="^",
-[710]="^",
-[712]="'",
-[714]="'",
-[715]="'",
-[720]=":",
-[727]="-",
-[731]="i",
-[732]="~",
-[733]='"',
-[750]='"',
-[756]="'",
-[758]='"',
-[760]=":",
-[884]="'",
-[890]="i",
-[894]=";",
-[895]="J",
-[900]="'",
-[913]="A",
-[914]="B",
-[917]="E",
-[918]="Z",
-[919]="H",
-[921]="l",
-[922]="K",
-[924]="M",
-[925]="N",
-[927]="O",
+]=]end function __DARKLUA_BUNDLE_MODULES.d()local v=__DARKLUA_BUNDLE_MODULES.cache.d if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.d=v end return v.c end end do local function __modImpl()local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()local Config=ModuleHandler:AddModule("Config")local string_gmatch=string.gmatch local Fs,Serde=require("@lune/fs"),require("@lune/serde")local function DecodeJson(Content)if Content:sub(1,3)=="\239\187\191"then Content=Content:sub(4)end return Serde.decode("json",Content)end local ConfigJsonPath="./src/Data/Config.json"local Configs=DecodeJson(__DARKLUA_BUNDLE_MODULES.d())if Fs.isFile(ConfigJsonPath)then Configs=DecodeJson(Fs.readFile(ConfigJsonPath))end local UserConfigs={}function Config:Get(Key)local Current=Configs for Part in string_gmatch(Key,"[^/]+")do if type(Current)~="table"then return nil end Current=Current[Part]end return Current end function Config:GetConfig(Id)Id=tostring(Id)if Id=="Default"then return Configs end local UserConfig=UserConfigs[Id]if UserConfig==nil then return Configs end local Merged={}for Key,Value in next,Configs do Merged[Key]=Value end for Key,Value in next,UserConfig do Merged[Key]=Value end return Merged end function Config:FixConfig(UserConfig)if UserConfig.Debug and UserConfig.Debug.LuneCompatibility then if UserConfig.Steps and UserConfig.Steps.AntiTamper then UserConfig.Steps.AntiTamper.Enabled=false end end end return Config end function __DARKLUA_BUNDLE_MODULES.e()local v=__DARKLUA_BUNDLE_MODULES.cache.e if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.e=v end return v.c end end do local function __modImpl()return{[34]='"',[48]="O",[49]="l",[73]="l",[96]="'",[109]="rn",[124]="l",[160]=" ",[180]="'",[184]=",",[198]="AE",[215]="x",[230]="ae",[305]="i",[306]="lJ",[307]="ij",[329]="'n",[338]="OE",[339]="oe",[383]="f",[385]="'B",[388]="b",[391]="C'",[394]="'D",[397]="g",[403]="G'",[406]="l",[408]="K'",[416]="O'",[417]="o'",[420]="'P",[422]="R",[423]="2",[428]="'T",[435]="'Y",[439]="3",[444]="5",[445]="s",[448]="l",[449]="ll",[451]="!",[455]="LJ",[456]="Lj",[457]="lj",[458]="NJ",[459]="Nj",[460]="nj",[497]="DZ",[498]="Dz",[499]="dz",[540]="3",[546]="8",[547]="8",[577]="?",[593]="a",[609]="g",[611]="y",[617]="i",[618]="i",[623]="w",[651]="u",[655]="y",[660]="?",[675]="dz",[678]="ts",[682]="ls",[683]="lz",[697]="'",[698]='"',[699]="'",[700]="'",[701]="'",[702]="'",[706]="<",[707]=">",[708]="^",[710]="^",[712]="'",[714]="'",[715]="'",[720]=":",[727]="-",[731]="i",[732]="~",[733]='"',[750]='"',[756]="'",[758]='"',[760]=":",[884]="'",[890]="i",[894]=";",[895]="J",[900]="'",[913]="A",[914]="B",[917]="E",[918]="Z",[919]="H",[921]="l",[922]="K",[924]="M",[925]="N",[927]="O",
 [929]="P",
 [932]="T",
 [933]="Y",
@@ -13767,7 +13592,7 @@ local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler,Logger=ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Logger")
 
 local Macros=StepHandler:AddStep("Macros")
-local math_random,string_gmatch=math.random,string.gmatch
+local math_random=math.random
 local table_insert=table.insert
 local bit32_bxor,bit32_lshift,bit32_band=bit32.bxor,bit32.lshift,bit32.band
 
@@ -14196,80 +14021,6 @@ and pipeline.Config.DeveloperSettings.Macros.MacroList or{}
 local Available={}
 for Name in next,MacroList do
 Available[Name]=true
-end
-
-
-
-
-local FunctionDeclarations={}
-local function CollectFunctionDeclarations(Node)
-if not IsNode(Node)then
-return
-end
-if Node.type=="FunctionDeclaration"then
-local FunctionLine=Node.loc and Node.loc.start and Node.loc.start.line or 0
-FunctionDeclarations[#FunctionDeclarations+1]={Node=Node,Line=FunctionLine}
-end
-for Index=1,#Node do
-local Child=Node[Index]
-if IsNode(Child)then
-CollectFunctionDeclarations(Child)
-end
-end
-for Key,Value in next,Node do
-if type(Key)=="string"then
-if IsNode(Value)then
-CollectFunctionDeclarations(Value)
-elseif type(Value)=="table"then
-for _,Item in next,Value do
-if IsNode(Item)then
-CollectFunctionDeclarations(Item)
-end
-end
-end
-end
-end
-end
-CollectFunctionDeclarations(ast)
-
-local ProcessedComments={}
-for _,Comment in next,ast.comments or{}do local __DARKLUA_CONTINUE_175=false repeat
-if Comment.type~="Comment"then __DARKLUA_CONTINUE_175=true
-break
-end
-local CommentLine=Comment.loc and Comment.loc.start and Comment.loc.start.line or 0
-local FoundMacro=false
-for Name in string_gmatch(Comment.value or"","@([%w_]+)")do local __DARKLUA_CONTINUE_176=false repeat
-if not Available[Name]then __DARKLUA_CONTINUE_176=true
-break
-end
-FoundMacro=true
-if FunctionMacros[Name]then
-local Target=nil
-for _,FunctionDecl in next,FunctionDeclarations do
-if FunctionDecl.Line>=CommentLine then
-Target=FunctionDecl.Node
-break
-end
-end
-if Target then
-Target.MacroMetadata=Target.MacroMetadata or{}
-Target.MacroMetadata[Name]=true
-end
-end __DARKLUA_CONTINUE_176=true until true if not __DARKLUA_CONTINUE_176 then break end
-end
-if FoundMacro then
-ProcessedComments[Comment]=true
-end __DARKLUA_CONTINUE_175=true until true if not __DARKLUA_CONTINUE_175 then break end
-end
-if next(ProcessedComments)then
-local RemainingComments={}
-for _,Comment in next,ast.comments or{}do
-if not ProcessedComments[Comment]then
-RemainingComments[#RemainingComments+1]=Comment
-end
-end
-ast.comments=RemainingComments
 end
 
 local function ReplaceMacro(Node)
@@ -14883,8 +14634,8 @@ end
 
 
 local function ProcessStatements(Statements,CurrentBlock,LoopStack)
-for _,Statement in next,Statements do local __DARKLUA_CONTINUE_195=false repeat
-if not IsNode(Statement)then __DARKLUA_CONTINUE_195=true
+for _,Statement in next,Statements do local __DARKLUA_CONTINUE_188=false repeat
+if not IsNode(Statement)then __DARKLUA_CONTINUE_188=true
 break
 end
 
@@ -15179,7 +14930,7 @@ end
 
 else
 CurrentBlock.stmts[#CurrentBlock.stmts+1]=Statement
-end __DARKLUA_CONTINUE_195=true until true if not __DARKLUA_CONTINUE_195 then break end
+end __DARKLUA_CONTINUE_188=true until true if not __DARKLUA_CONTINUE_188 then break end
 end
 return CurrentBlock
 end
@@ -15931,7 +15682,6 @@ local StepHandler,Parser,Config,Logger,VmCompiler=
 ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Parser"),ModuleHandler:GetModule("Config"),ModuleHandler:GetModule("Logger"),ModuleHandler:GetModule("VmCompiler")
 
 local Vmify=StepHandler:AddStep("Vmify")
-local string_gmatch=string.gmatch
 local table_insert=table.insert
 
 local Renderer=__DARKLUA_BUNDLE_MODULES.i()
@@ -15959,17 +15709,6 @@ local Used={}
 for _Node,Meta in next,Pipeline.MacroMetadata or{}do
 for Name in next,Meta do
 Used[Name]=true
-end
-end
-
-
-local Comments=Pipeline.Ast and Pipeline.Ast.comments or{}
-for _,Comment in next,Comments do
-local Text=Comment.value or Comment.raw or""
-for Name in string_gmatch(Text,"@([%w_]+)")do
-if Available[Name]then
-Used[Name]=true
-end
 end
 end
 
@@ -16787,7 +16526,7 @@ if#Eligible==0 then
 return ast
 end
 
-for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_262=false repeat
+for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_253=false repeat
 local Value=Entry.Node.value
 
 local Chunks={}
@@ -16803,7 +16542,7 @@ Chunks[#Chunks+1]=string_sub(Value,Position,Position+ChunkLength-1)
 Position=Position+ChunkLength
 end
 
-if#Chunks<2 then __DARKLUA_CONTINUE_262=true
+if#Chunks<2 then __DARKLUA_CONTINUE_253=true
 break
 end
 
@@ -16828,7 +16567,7 @@ Entry.Node[Key]=nil
 end
 for Key,Value in next,Replacement do
 Entry.Node[Key]=Value
-end __DARKLUA_CONTINUE_262=true until true if not __DARKLUA_CONTINUE_262 then break end
+end __DARKLUA_CONTINUE_253=true until true if not __DARKLUA_CONTINUE_253 then break end
 end
 
 if not SplitStrings.CachedDecoderAst then
@@ -17283,12 +17022,12 @@ elseif type(Child)=="table"then
 WalkProxify(Child)
 end
 end
-for Field,Value in next,Node do local __DARKLUA_CONTINUE_297=false repeat
+for Field,Value in next,Node do local __DARKLUA_CONTINUE_288=false repeat
 if type(Field)=="string"then
-if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_297=true
+if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_288=true
 break
 end
-if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_297=true
+if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_288=true
 break
 end
 if IsNode(Value)then
@@ -17296,7 +17035,7 @@ WalkProxify(Value)
 elseif type(Value)=="table"then
 WalkProxify(Value)
 end
-end __DARKLUA_CONTINUE_297=true until true if not __DARKLUA_CONTINUE_297 then break end
+end __DARKLUA_CONTINUE_288=true until true if not __DARKLUA_CONTINUE_288 then break end
 end
 end
 
@@ -20073,8 +19812,8 @@ return Hashed
 end
 
 local AllOpcodeEntries={}
-for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_379=false repeat
-if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]then __DARKLUA_CONTINUE_379=true
+for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_370=false repeat
+if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]then __DARKLUA_CONTINUE_370=true
 break
 end
 local RawId=PerformanceMode and OpcodeId or bit32_bxor(OpcodeId,DispatchKey)
@@ -20083,7 +19822,7 @@ AllOpcodeEntries[#AllOpcodeEntries+1]={
 Id=DispatchId,
 OpcodeId=OpcodeId,
 Name=OpcodeName,
-}__DARKLUA_CONTINUE_379=true until true if not __DARKLUA_CONTINUE_379 then break end
+}__DARKLUA_CONTINUE_370=true until true if not __DARKLUA_CONTINUE_370 then break end
 end
 table_sort(AllOpcodeEntries,function(A,B)return A.Id<B.Id end)
 
