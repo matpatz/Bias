@@ -18,3 +18,18 @@ AGENTS.md
 
 # Supabase CLI local state (contains DB pooler URL with password)
 supabase/.temp/
+
+# Agent tooling / local scratch (not project code)
+.agents/
+.claude/
+.continue/
+.kiro/
+.pi/
+skills/
+skills-lock.json
+
+# Local API test script (contains a real API key — never commit)
+a.py
+
+# Diagnostic scratch inside web/scripts
+web/scripts/diag-entry.luau

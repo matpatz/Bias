@@ -14550,6 +14550,17 @@ local function MakeComparison(Op,Left,Right)
 return{type="BinaryExpression",operator=Op,left=Left,right=Right}
 end
 
+local function MakeStringLiteral(Value)
+return{type="StringLiteral",value=Value,raw="'"..Value.."'"}
+end
+
+local function MakeGuaranteedFalse(VariableName)
+return MakeComparison("==",
+MakeCall(MakeIdentifier("type"),{MakeIdentifier(VariableName)}),
+MakeStringLiteral("string")
+)
+end
+
 
 
 
@@ -14961,6 +14972,16 @@ local VarB=GenerateName("CffD")
 return{
 MakeLocalDecl({VarA},{MakeNumberLiteral(math_random(0,255))}),
 MakeAssign(VarB,MakeBinary("+",MakeIdentifier(VarA),MakeNumberLiteral(math_random(1,100)))),
+{
+type="IfStatement",
+clauses={
+{
+type="IfClause",
+condition=MakeGuaranteedFalse(VarA),
+body={MakeAssign(VarB,MakeNumberLiteral(0))},
+},
+},
+},
 }
 end,
 function()
@@ -14969,6 +14990,16 @@ local A,B=math_random(1,100),math_random(1,100)
 return{
 MakeLocalDecl({VarA},{MakeBinary("+",MakeNumberLiteral(A),MakeNumberLiteral(B))}),
 MakeAssign(VarA,MakeBinary("*",MakeNumberLiteral(A),MakeNumberLiteral(B))),
+{
+type="IfStatement",
+clauses={
+{
+type="IfClause",
+condition=MakeGuaranteedFalse(VarA),
+body={MakeAssign(VarA,MakeNumberLiteral(0))},
+},
+},
+},
 }
 end,
 function()
@@ -14976,19 +15007,28 @@ local VarA=GenerateName("CffT")
 return{
 MakeLocalDecl({VarA},{{type="TableConstructorExpression",fields={}}}),
 MakeAssign(VarA,MakeNilLiteral()),
-}
-end,
-function()
-local VarA=GenerateName("CffN")
-local Val=math_random(0,1)
-return{
-MakeLocalDecl({VarA},{MakeBoolLiteral(Val==1)}),
 {
 type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeIdentifier(VarA),
+condition=MakeGuaranteedFalse(VarA),
+body={MakeAssign(VarA,MakeNilLiteral())},
+},
+},
+},
+}
+end,
+function()
+local VarA=GenerateName("CffN")
+return{
+MakeLocalDecl({VarA},{MakeBoolLiteral(math_random(0,1)==1)}),
+{
+type="IfStatement",
+clauses={
+{
+type="IfClause",
+condition=MakeGuaranteedFalse(VarA),
 body={MakeAssign(VarA,MakeBoolLiteral(false))},
 },
 },
@@ -15115,16 +15155,7 @@ local JunkCount=math_random(1,math_floor(#Clauses/4))
 for _=1,JunkCount do
 local JunkClause={
 type="IfClause",
-condition=MakeComparison("==",
-MakeXorExpression(
-MakeBinary("*",
-MakeIdentifier("CffState"),
-MakeNumberLiteral(math_random(2,997))
-),
-MakeNumberLiteral(math_random(1,2147483646))
-),
-MakeNumberLiteral(math_random(1,2147483646))
-),
+condition=MakeGuaranteedFalse("CffState"),
 body={},
 }
 table_insert(Clauses,math_random(1,#Clauses),JunkClause)
@@ -16087,6 +16118,7 @@ local table_insert=table.insert
 
 local function DummyIf()
 local RandomValue=math_random(1,1000)
+local VarName="dmy"..RandomValue
 return{
 type="IfStatement",
 clauses={
@@ -16095,13 +16127,17 @@ type="IfClause",
 condition={
 type="BinaryExpression",
 operator="==",
-left={type="NumericLiteral",value=RandomValue,raw=tostring(RandomValue)},
-right={type="NumericLiteral",value=RandomValue+1,raw=tostring(RandomValue+1)}
+left={
+type="CallExpression",
+base={type="Identifier",name="type",isLocal=true},
+arguments={{type="Identifier",name=VarName,isLocal=true}}
+},
+right={type="StringLiteral",value="string",raw="'string'"}
 },
 body={
 {
 type="LocalStatement",
-variables={{type="Identifier",name="dummy_"..RandomValue,isLocal=true}},
+variables={{type="Identifier",name=VarName,isLocal=true}},
 init={{type="NumericLiteral",value=RandomValue,raw=tostring(RandomValue)}}
 }
 }

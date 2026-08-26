@@ -444,15 +444,15 @@ local OpcodeTemplates = {
     IDIV = { "Registers[InstructionBuffer[2]] = math.floor(Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]])", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(LeftOperand / RightOperand)", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(_LeftDividend / _RightDivisor)" },
     MOD = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] % Registers[InstructionBuffer[4]]", "local DividendValue = Registers[InstructionBuffer[3]]; local DivisorValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DividendValue % DivisorValue", "local ModuloOperand = Registers[InstructionBuffer[3]]; local ModuloDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = ModuloOperand % ModuloDivisor" },
     POW = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ^ Registers[InstructionBuffer[4]]", "local BaseValue = Registers[InstructionBuffer[3]]; local ExponentValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = BaseValue ^ ExponentValue", "local _BaseOperand = Registers[InstructionBuffer[3]]; local _ExponentOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _BaseOperand ^ _ExponentOperand" },
-    CONCAT = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]", "local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString", "local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]" },
+    CONCAT = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]", "local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString", "local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]", "_CWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = _CWrap .. Registers[InstructionBuffer[4]]" },
     EQ = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] == Registers[InstructionBuffer[4]]", "local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftComp == RightComp", "local _EqualityLeft = Registers[InstructionBuffer[3]]; local _EqualityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _EqualityLeft == _EqualityRight" },
     NE = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ~= Registers[InstructionBuffer[4]]", "local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftComp ~= RightComp", "local _InequalityLeft = Registers[InstructionBuffer[3]]; local _InequalityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _InequalityLeft ~= _InequalityRight" },
     LT = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] < Registers[InstructionBuffer[4]]", "local LeftBound = Registers[InstructionBuffer[3]]; local RightBound = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftBound < RightBound", "local _LessThanLeft = Registers[InstructionBuffer[3]]; local _LessThanRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LessThanLeft < _LessThanRight" },
     LE = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] <= Registers[InstructionBuffer[4]]", "local LeftBound = Registers[InstructionBuffer[3]]; local RightBound = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftBound <= RightBound", "local _LessEqualLeft = Registers[InstructionBuffer[3]]; local _LessEqualRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LessEqualLeft <= _LessEqualRight" },
-    UNM = { "Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]", "local SourceValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -SourceValue", "Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]", "local NegSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -NegSource" },
-    BNOT = { "Registers[InstructionBuffer[2]] = bit32.bnot(Registers[InstructionBuffer[3]])", "local SourceBits = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(SourceBits)", "local _BitNotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(_BitNotSource)" },
+    UNM = { "Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]", "local SourceValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -SourceValue", "Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]", "local NegSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -NegSource", "_UWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -_UWrap" },
+    BNOT = { "Registers[InstructionBuffer[2]] = bit32.bnot(Registers[InstructionBuffer[3]])", "local SourceBits = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(SourceBits)", "local _BitNotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(_BitNotSource)", "_BWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ~_BWrap" },
     NOT = { "Registers[InstructionBuffer[2]] = not Registers[InstructionBuffer[3]]", "if Registers[InstructionBuffer[3]] then Registers[InstructionBuffer[2]] = false else Registers[InstructionBuffer[2]] = true end", "Registers[InstructionBuffer[2]] = not Registers[InstructionBuffer[3]] == true", "local _NotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = not _NotSource" },
-    LEN = { "Registers[InstructionBuffer[2]] = #Registers[InstructionBuffer[3]]", "local LengthValue = #Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LengthValue", "local LengthSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = #LengthSource" },
+    LEN = { "Registers[InstructionBuffer[2]] = #Registers[InstructionBuffer[3]]", "local LengthValue = #Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LengthValue", "local LengthSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = #LengthSource", "_LWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = #_LWrap" },
     CLOSURE = {
         [=[
 
@@ -510,21 +510,21 @@ local OpcodeTemplates = {
     IMPL_DIV = { "TmpAccumulator = TmpAccumulator / Registers[InstructionBuffer[4]]", "local DividendValue = TmpAccumulator; local DivisorValue = Registers[InstructionBuffer[4]]; TmpAccumulator = DividendValue / DivisorValue", "local DivideRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator / DivideRight" },
     IMPL_MOD = { "TmpAccumulator = TmpAccumulator % Registers[InstructionBuffer[4]]", "local _ImplModRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator % _ImplModRight" },
     IMPL_POW = { "TmpAccumulator = TmpAccumulator ^ Registers[InstructionBuffer[4]]", "local _ImplPowRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator ^ _ImplPowRight" },
-    IMPL_CONCAT = { "TmpAccumulator = TmpAccumulator .. Registers[InstructionBuffer[4]]", "local _ImplConcatRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator .. _ImplConcatRight" },
+    IMPL_CONCAT = { "TmpAccumulator = TmpAccumulator .. Registers[InstructionBuffer[4]]", "local _ImplConcatRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator .. _ImplConcatRight", "_CWrap._v = TmpAccumulator; TmpAccumulator = _CWrap .. Registers[InstructionBuffer[4]]" },
     IMPL_EQ = { "TmpAccumulator = TmpAccumulator == Registers[InstructionBuffer[4]]", "local EqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator == EqualRight" },
     IMPL_NE = { "TmpAccumulator = TmpAccumulator ~= Registers[InstructionBuffer[4]]", "local NotEqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator ~= NotEqualRight" },
     IMPL_LT = { "TmpAccumulator = TmpAccumulator < Registers[InstructionBuffer[4]]", "local _ImplLessThanRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator < _ImplLessThanRight" },
     IMPL_LE = { "TmpAccumulator = TmpAccumulator <= Registers[InstructionBuffer[4]]", "local LessEqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator <= LessEqualRight" },
-    IMPL_UNM = { "TmpAccumulator = -TmpAccumulator", "local _ImplUnaryMinusValue = TmpAccumulator; TmpAccumulator = -_ImplUnaryMinusValue" },
+    IMPL_UNM = { "TmpAccumulator = -TmpAccumulator", "local _ImplUnaryMinusValue = TmpAccumulator; TmpAccumulator = -_ImplUnaryMinusValue", "_UWrap._v = TmpAccumulator; TmpAccumulator = -_UWrap" },
     IMPL_NOT = { "TmpAccumulator = not TmpAccumulator", "if TmpAccumulator then TmpAccumulator = false else TmpAccumulator = true end", "local _ImplNotValue = TmpAccumulator; TmpAccumulator = not _ImplNotValue" },
-    IMPL_BNOT = { "TmpAccumulator = bit32.bnot(TmpAccumulator)", "local BitNotValue = TmpAccumulator; TmpAccumulator = bit32.bnot(BitNotValue)" },
+    IMPL_BNOT = { "TmpAccumulator = bit32.bnot(TmpAccumulator)", "local BitNotValue = TmpAccumulator; TmpAccumulator = bit32.bnot(BitNotValue)", "_BWrap._v = TmpAccumulator; TmpAccumulator = ~_BWrap" },
     IMPL_LEN = { "TmpAccumulator = #TmpAccumulator", "local _ImplLengthValue = TmpAccumulator; TmpAccumulator = #_ImplLengthValue" },
     FUSE_ADD_CONST = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] + ProtoNumbers[InstructionBuffer[4]]", "local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] + ConstValue", "local _FusedAddBase = Registers[InstructionBuffer[3]]; local _FusedAddConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _FusedAddBase + _FusedAddConstant" },
     FUSE_SUB_CONST = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - ProtoNumbers[InstructionBuffer[4]]", "local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - ConstValue", "local _FusedSubBase = Registers[InstructionBuffer[3]]; local _FusedSubConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _FusedSubBase - _FusedSubConstant" },
     FUSE_MUL_CONST = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * ProtoNumbers[InstructionBuffer[4]]", "local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * ConstValue", "local FusedMulBase = Registers[InstructionBuffer[3]]; local FusedMulConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = FusedMulBase * FusedMulConstant" },
     FUSE_DIV_CONST = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / ProtoNumbers[InstructionBuffer[4]]", "local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / ConstValue", "local _FusedDivBase = Registers[InstructionBuffer[3]]; local _FusedDivConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _FusedDivBase / _FusedDivConstant" },
     FUSE_NOT_CONST = { "Registers[InstructionBuffer[2]] = not ProtoNumbers[InstructionBuffer[4]]", "local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = not ConstValue", "local _FusedNotConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = not _FusedNotConstant" },
-    FUSE_UNM_CONST = { "Registers[InstructionBuffer[2]] = -ProtoNumbers[InstructionBuffer[4]]", "Registers[InstructionBuffer[2]] = 0 - ProtoNumbers[InstructionBuffer[4]]", "local FusedUnaryMinusConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = -FusedUnaryMinusConstant" },
+    FUSE_UNM_CONST = { "Registers[InstructionBuffer[2]] = -ProtoNumbers[InstructionBuffer[4]]", "Registers[InstructionBuffer[2]] = 0 - ProtoNumbers[InstructionBuffer[4]]", "local FusedUnaryMinusConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = -FusedUnaryMinusConstant", "_FWrap._v = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = -_FWrap" },
     MOS_LOAD = {
         "MicroStackTop = MicroStackTop + 1; MicroStack[MicroStackTop] = Registers[InstructionBuffer[2]]",
         "local MslValue = Registers[InstructionBuffer[2]]; MicroStackTop = MicroStackTop + 1; MicroStack[MicroStackTop] = MslValue",
@@ -566,6 +566,7 @@ local OpcodeTemplates = {
     MOS_CAT = {
         "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; local MosL = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = MosL .. MosR",
         "MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] .. MicroStack[MicroStackTop + 1]",
+        "_CWrap._v = MicroStack[MicroStackTop - 1]; MicroStack[MicroStackTop - 1] = _CWrap .. MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1",
     },
     MOS_EQ = {
         "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] == MosR",
@@ -586,6 +587,7 @@ local OpcodeTemplates = {
     MOS_UNM = {
         "MicroStack[MicroStackTop] = -MicroStack[MicroStackTop]",
         "local MosUVal = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = -MosUVal",
+        "_UWrap._v = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = -_UWrap",
     },
     MOS_NOT = {
         "MicroStack[MicroStackTop] = not MicroStack[MicroStackTop]",
@@ -594,10 +596,12 @@ local OpcodeTemplates = {
     MOS_BNOT = {
         "MicroStack[MicroStackTop] = bit32.bnot(MicroStack[MicroStackTop])",
         "local MosBVal = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = bit32.bnot(MosBVal)",
+        "_BWrap._v = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = ~_BWrap",
     },
     MOS_LEN = {
         "MicroStack[MicroStackTop] = #MicroStack[MicroStackTop]",
         "local MosLenVal = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = #MosLenVal",
+        "_LWrap._v = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = #_LWrap",
     },
 }
 
@@ -628,13 +632,13 @@ local OpcodeGroups = {
 local NeutralNoise = {
     function() return "local NeutralUnused" .. math_random(10000, 99999) .. " = nil" end,
 	function() return "if Registers[" .. math_random(1000000, 999999999) .. "] then error(" .. math_random(10000, 99999) .. ") end" end,
-	function() return "if " .. GenerateIdentifer.GenerateLowercase(math_random(10, 14)) .. " then error(" .. math_random(10000, 99999) .. ") end" end,
+	function() return "if " .. ({ "Registers", "StackBase", "MicroStackTop" })[math_random(1, 3)] .. " == true then error(" .. math_random(10000, 99999) .. ") end" end,
 	function() return "local DiscardRegister = " .. math_random(1, 100) .. " + " .. math_random(1, 100) .. " - " .. math_random(1, 100) end,
-	function() return "if typeof({}) ~= typeof(" .. ({ "true", "false", "0", "\"\"", "nil", "buffer.create(0)" })[math_random(1, 6)] .. ") then end" end,
-	function() return "if \"" .. GenerateIdentifer.GenerateLowercase(math_random(5, 10)) .. "\" == " .. math_random(10000, 99999) .. " then return end" end,
+	function() return "if typeof(" .. ({ "Registers", "MicroStackTop", "OpcodeKey" })[math_random(1, 3)] .. ") ~= typeof(" .. ({ "true", "false", "0", "\"\"", "nil", "buffer.create(0)" })[math_random(1, 6)] .. ") then end" end,
+	function() return "if " .. ({ "InstructionPointer", "StackBase", "CodeLength" })[math_random(1, 3)] .. " == " .. math_random(10000, 99999) .. " then return end" end,
     function() return "do local DiscardRegister" .. math_random(10000, 99999) .. " = nil end" end,
     function() return "local NeutralUnused" .. math_random(10000, 99999) .. " = " .. math_random(0, 255) end,
-	function() return "if " .. GenerateIdentifer.GenerateLowercase(math_random(10, 14)) .. " == true then return " .. math_random(10000, 99999) .. " end" end,
+	function() return "if " .. ({ "Registers", "MicroStackTop", "OpcodeKey" })[math_random(1, 3)] .. " == true then return " .. math_random(10000, 99999) .. " end" end,
 	function() return "if nil == true then return " .. math_random(10000, 99999) .. " end" end,
 }
 
@@ -690,20 +694,34 @@ function VmCompiler.EmitRuntime(CompilerInstance: table, ProtosSource: string, B
         UsedOperationKeys[OperationKey] = true
         return OperationKey
     end
-    local BinaryOperatorLines = { "local " .. BinaryOperatorTableName .. " = {" }
+    local BinaryOperatorLines = {}
+    local UnaryOperatorLines = {}
+
+    BinaryOperatorLines[#BinaryOperatorLines + 1] = "local _BOpC" .. BinaryOperatorTableName .. " = {}"
+    BinaryOperatorLines[#BinaryOperatorLines + 1] = "local " .. BinaryOperatorTableName .. " = setmetatable({}, {"
+    BinaryOperatorLines[#BinaryOperatorLines + 1] = "__index = function(_, _OpK)"
+    BinaryOperatorLines[#BinaryOperatorLines + 1] = "local _OpC = _BOpC" .. BinaryOperatorTableName .. "[_OpK]"
+    BinaryOperatorLines[#BinaryOperatorLines + 1] = "if _OpC then return _OpC end"
     for _, Definition in next, BinaryOperationDefinitions do
         local OperationKey = AllocateOperationKey()
         BinaryOperationKeys[Definition.Name] = OperationKey
-        BinaryOperatorLines[#BinaryOperatorLines + 1] = "    [" .. OperationKey .. "] = function(LeftOperand, RightOperand) return " .. Definition.Expression .. " end,"
+        BinaryOperatorLines[#BinaryOperatorLines + 1] = "if _OpK == " .. OperationKey .. " then local _OpF = function(LeftOperand, RightOperand) return " .. Definition.Expression .. " end; _BOpC" .. BinaryOperatorTableName .. "[_OpK] = _OpF; return _OpF end"
     end
-    BinaryOperatorLines[#BinaryOperatorLines + 1] = "}"
-    local UnaryOperatorLines = { "local " .. UnaryOperatorTableName .. " = {" }
+    BinaryOperatorLines[#BinaryOperatorLines + 1] = "end"
+    BinaryOperatorLines[#BinaryOperatorLines + 1] = "})"
+
+    UnaryOperatorLines[#UnaryOperatorLines + 1] = "local _UOpC" .. UnaryOperatorTableName .. " = {}"
+    UnaryOperatorLines[#UnaryOperatorLines + 1] = "local " .. UnaryOperatorTableName .. " = setmetatable({}, {"
+    UnaryOperatorLines[#UnaryOperatorLines + 1] = "__index = function(_, _OpK)"
+    UnaryOperatorLines[#UnaryOperatorLines + 1] = "local _OpC = _UOpC" .. UnaryOperatorTableName .. "[_OpK]"
+    UnaryOperatorLines[#UnaryOperatorLines + 1] = "if _OpC then return _OpC end"
     for _, Definition in next, UnaryOperationDefinitions do
         local OperationKey = AllocateOperationKey()
         UnaryOperationKeys[Definition.Name] = OperationKey
-        UnaryOperatorLines[#UnaryOperatorLines + 1] = "    [" .. OperationKey .. "] = function(Operand) return " .. Definition.Expression .. " end,"
+        UnaryOperatorLines[#UnaryOperatorLines + 1] = "if _OpK == " .. OperationKey .. " then local _OpF = function(Operand) return " .. Definition.Expression .. " end; _UOpC" .. UnaryOperatorTableName .. "[_OpK] = _OpF; return _OpF end"
     end
-    UnaryOperatorLines[#UnaryOperatorLines + 1] = "}"
+    UnaryOperatorLines[#UnaryOperatorLines + 1] = "end"
+    UnaryOperatorLines[#UnaryOperatorLines + 1] = "})"
 
     local BinaryOpcodeMap = {
         ADD = "ADD", SUB = "SUB", MUL = "MUL", DIV = "DIV", IDIV = "IDIV", MOD = "MOD", POW = "POW", CONCAT = "CONCAT",
@@ -1071,6 +1089,15 @@ end
     })]]
 
     Emit(table_concat(BinaryOperatorLines, "\n") .. "\n" .. table_concat(UnaryOperatorLines, "\n") .. "\n\n")
+
+    Emit([[local _HandlerMeta = {__call = function(self) return self._fn() end}
+local _UWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
+local _BWrap = setmetatable({_v = 0}, {__bnot = function(self) return bit32.bnot(self._v) end})
+local _LWrap = setmetatable({_v = 0}, {__len = function(self) return #self._v end})
+local _CWrap = setmetatable({_v = ""}, {__concat = function(self, Other) return self._v .. Other end})
+local _FWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
+]])
+
     Emit([[local ClosureRegistry = {}
 
 local function Pack(...)
@@ -1274,7 +1301,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
             else
                 HandlerCode = ProcessHandler(Entry.Name)
             end
-            Entries[#Entries + 1] = string_format("        [%d] = function()\n%s\n        end", Entry.OpcodeId, HandlerCode)
+            Entries[#Entries + 1] = string_format("        [%d] = setmetatable({_fn = function()\n%s\n        end}, _HandlerMeta)", Entry.OpcodeId, HandlerCode)
         end
         return "{\n" .. table_concat(Entries, ",\n") .. "\n    }"
     end

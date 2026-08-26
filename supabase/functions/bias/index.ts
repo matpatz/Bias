@@ -5,16 +5,46 @@
 //   POST /v2/obf         -> full obfuscation pipeline
 //   POST /v2/minify      -> pipeline optimizer only
 //
-// Auth: `Authorization: Bearer <api_key>` (api_keys table, SHA-256 hashed).
+// Auth: `Authorization: Bearer <api_key>` (api_keys table, SHA-256 hashed), or a
+// Supabase session access token (validated via /auth/v1/user) for the web Studio.
 
-import fengariModule from "./fengari-web.js"
+// WASM Lua runtime (wasmoon, Deno-patched) — fast enough to run the full
+// pipeline INCLUDING Vmify, which the previous pure-JS runtime (fengari) could
+// not fit in the edge function's CPU budget. wasmoon.js is vendored + patched
+// to use the browser fetch path (no window/process/importScripts required).
+// It's a UMD bundle: in Deno's ESM evaluation it populates `globalThis.wasmoon`
+// instead of exporting a default, so import it for side effects only.
+import "./wasmoon.js"
 import { bundleBase64, polyfillsBase64 } from "./bundle-b64.ts"
+import { glueWasmBase64 } from "./wasm-b64.ts"
 
-// @ts-expect-error fengari-web is a CJS UMD bundle
-const { lua, lauxlib, lualib, to_luastring } = fengariModule
+type LuaEngine = {
+  doString(code: string): Promise<unknown>
+  global: { close(): void }
+}
+type LuaFactoryCtor = new (wasmUri: string) => {
+  createEngine(options?: { openStandardLibs?: boolean }): Promise<LuaEngine>
+}
+
+function resolveLuaFactoryCtor(): LuaFactoryCtor {
+  const globalWasmoon = (globalThis as { wasmoon?: { LuaFactory?: unknown } }).wasmoon
+  const candidate = globalWasmoon?.LuaFactory
+  if (typeof candidate !== "function") {
+    throw new Error("Unable to resolve LuaFactory from vendored wasmoon.js")
+  }
+  return candidate as LuaFactoryCtor
+}
+
+const GLUE_WASM_URI = "data:application/octet-stream;base64," + glueWasmBase64
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "https://dtfnhmehvzqcgwwdkmzh.supabase.co"
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? ""
+
+// Script size cap. wasmoon (WASM) is fast enough for the full pipeline (incl.
+// Vmify); this just matches the free plan's 200k char limit. Very large scripts
+// may still hit the platform's CPU limit (546 WORKER_RESOURCE_LIMIT).
+const SERVER_MAX_SCRIPT_CHARS = 200_000
 
 const PLANS: Record<string, { monthly: number; chars: number; tokenPriceCents: number }> = {
   free: { monthly: 15, chars: 200_000, tokenPriceCents: 60 },
@@ -69,6 +99,25 @@ const bundleSource = decodeB64(bundleBase64)
 async function sha256Hex(input: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input))
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+/**
+ * Validates a Supabase session access token and returns the user id.
+ * Lets the web playground call the API with the logged-in user's session
+ * (no API key needed). Returns null when the token is missing/invalid/expired.
+ */
+async function resolveSessionUserId(token: string): Promise<string | null> {
+  if (!ANON_KEY) return null
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) return null
+    const data = (await res.json()) as { id?: string }
+    return typeof data.id === "string" ? data.id : null
+  } catch {
+    return null
+  }
 }
 
 async function supabaseFetch(path: string, init: RequestInit): Promise<{ status: number; data: unknown }> {
@@ -149,27 +198,29 @@ return outputOrError
 `
 }
 
-function runLua(code: string): { ok: boolean; output?: string; error?: string } {
-  const L = lauxlib.luaL_newstate()
-  lualib.luaL_openlibs(L)
-  lauxlib.luaL_loadstring(L, to_luastring(code))
-  const status = lua.lua_pcall(L, 0, 1, 0)
-  const read = (idx: number): string => {
-    const tojs = (lua as Record<string, unknown>).lua_tojsstring
-    if (typeof tojs === "function") {
-      return String((tojs as (L: unknown, i: number) => string)(L, idx) ?? "")
-    }
-    const ts = lua.lua_tostring(L, idx)
-    return ts == null ? "" : String(ts)
+let luaFactoryPromise: Promise<InstanceType<LuaFactoryCtor>> | null = null
+
+function getLuaFactory(): Promise<InstanceType<LuaFactoryCtor>> {
+  luaFactoryPromise ??= Promise.resolve(new (resolveLuaFactoryCtor())(GLUE_WASM_URI))
+  return luaFactoryPromise
+}
+
+// Runs the generated Lua program in wasmoon (WASM). The factory (which holds the
+// instantiated wasm) is cached; a fresh engine is created per request so globals
+// never leak between requests. wasmoon surfaces Lua errors as JS exceptions.
+async function runLua(code: string): Promise<{ ok: boolean; output?: string; error?: string }> {
+  let engine: LuaEngine | null = null
+  try {
+    const factory = await getLuaFactory()
+    engine = await factory.createEngine({ openStandardLibs: true })
+    const value = await engine.doString(code)
+    const output = value instanceof Uint8Array ? new TextDecoder().decode(value) : String(value ?? "")
+    return { ok: true, output }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  } finally {
+    engine?.global.close()
   }
-  if (status !== lua.LUA_OK) {
-    const err = read(-1)
-    lua.lua_close(L)
-    return { ok: false, error: err }
-  }
-  const output = read(-1)
-  lua.lua_close(L)
-  return { ok: true, output }
 }
 
 type Authed = {
@@ -185,21 +236,32 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
   if (!token) {
     return { error: json({ error: "Missing or invalid API key / session." }, 401) }
   }
-  const keyHash = await sha256Hex(token)
-  const keyResult = await supabaseFetch(
-    `api_keys?select=id,user_id,revoked&key_hash=eq.${keyHash}`,
-    { method: "GET" },
-  )
-  const keys = Array.isArray(keyResult.data) ? keyResult.data : []
-  const key = keys.find((k: Record<string, unknown>) => !k.revoked)
-  if (!key) {
-    return { error: json({ error: "Missing or invalid API key / session." }, 401) }
+  let userId: string
+  if (token.startsWith("bias_")) {
+    // API key (stored as a SHA-256 hash).
+    const keyHash = await sha256Hex(token)
+    const keyResult = await supabaseFetch(
+      `api_keys?select=id,user_id,revoked&key_hash=eq.${keyHash}`,
+      { method: "GET" },
+    )
+    const keys = Array.isArray(keyResult.data) ? keyResult.data : []
+    const key = keys.find((k: Record<string, unknown>) => !k.revoked)
+    if (!key) {
+      return { error: json({ error: "Missing or invalid API key / session." }, 401) }
+    }
+    userId = String(key.user_id)
+    void supabaseFetch(`api_keys?id=eq.${key.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ last_used_at: new Date().toISOString() }),
+    })
+  } else {
+    // Supabase session token from the web playground.
+    const sessionUserId = await resolveSessionUserId(token)
+    if (!sessionUserId) {
+      return { error: json({ error: "Missing or invalid API key / session." }, 401) }
+    }
+    userId = sessionUserId
   }
-  const userId = String(key.user_id)
-  void supabaseFetch(`api_keys?id=eq.${key.id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ last_used_at: new Date().toISOString() }),
-  })
 
   const profileResult = await supabaseFetch(`profiles?select=plan,extra_obfuscations&user_id=eq.${userId}`, { method: "GET" })
   const profile = Array.isArray(profileResult.data) ? (profileResult.data[0] as Record<string, unknown> | undefined) : undefined
@@ -268,18 +330,18 @@ async function handleObfuscate(request: Request, authed: Authed): Promise<Respon
   }
   const limitError = checkLimits(authed, body.script)
   if (limitError.error) return limitError.error
+  if (body.script.length > SERVER_MAX_SCRIPT_CHARS) {
+    return json(
+      {
+        error: `This script is too large for the web API's server budget (currently ~${Math.floor(SERVER_MAX_SCRIPT_CHARS / 1000)}KB). Use the desktop Bias CLI for larger scripts.`,
+      },
+      400,
+    )
+  }
 
   const options = (body.options ?? {}) as Record<string, { enabled?: boolean; [key: string]: unknown }>
 
-  // The VM compiler exceeds the free Edge Function's compute/memory cap (546
-  // WORKER_RESOURCE_LIMIT), so it cannot run server-side right now. Reject it
-  // cleanly instead of crashing, and keep it off by default so plain requests
-  // always succeed.
-  if (options.Vmify && typeof options.Vmify === "object" && options.Vmify.enabled === true) {
-    return json({ error: "Vmify is not available on the API server (compute limit) — disable it." }, 403)
-  }
-
-  const stepOverrides: Record<string, { enabled?: boolean; [key: string]: unknown }> = { Vmify: { enabled: false } }
+  const stepOverrides: Record<string, { enabled?: boolean; [key: string]: unknown }> = {}
   for (const step of CONFIGURABLE_STEPS) {
     if (options[step] && typeof options[step] === "object") {
       stepOverrides[step] = options[step] as { enabled?: boolean; [key: string]: unknown }
@@ -293,7 +355,7 @@ async function handleObfuscate(request: Request, authed: Authed): Promise<Respon
 
   recordUsage(authed.userId)
   const code = buildLua(body.script, seed, minify, stepOverrides)
-  const result = runLua(code)
+  const result = await runLua(code)
   if (!result.ok || !result.output) {
     return json({ error: "Obfuscation failed: " + (result.error ?? "unknown") }, 500)
   }
@@ -315,6 +377,14 @@ async function handleMinify(request: Request, authed: Authed): Promise<Response>
   }
   const limitError = checkLimits(authed, body.script)
   if (limitError.error) return limitError.error
+  if (body.script.length > SERVER_MAX_SCRIPT_CHARS) {
+    return json(
+      {
+        error: `This script is too large for the web API's server budget (currently ~${Math.floor(SERVER_MAX_SCRIPT_CHARS / 1000)}KB). Use the desktop Bias CLI for larger scripts.`,
+      },
+      400,
+    )
+  }
 
   const stepOverrides: Record<string, { enabled?: boolean }> = {}
   for (const step of CONFIGURABLE_STEPS) {
@@ -324,7 +394,7 @@ async function handleMinify(request: Request, authed: Authed): Promise<Response>
 
   recordUsage(authed.userId)
   const code = buildLua(body.script, seed, true, stepOverrides)
-  const result = runLua(code)
+  const result = await runLua(code)
   if (!result.ok || !result.output) {
     return json({ error: "Minification failed: " + (result.error ?? "unknown") }, 500)
   }

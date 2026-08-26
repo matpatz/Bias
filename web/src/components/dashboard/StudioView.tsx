@@ -25,6 +25,8 @@ import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { CONFIGURABLE_STEPS, STEP_DESCRIPTIONS, defaultStepOverrides, type ConfigValue } from "@/lib/biasConfig"
+import { obfuscateViaApi } from "@/lib/biasApi"
+import { supabase } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
 import type {
   BiasLog,
@@ -151,6 +153,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
   const [lastObfuscation, setLastObfuscation] = useState<LastObfuscation | null>(null)
   const workerRef = useRef<Worker | null>(null)
   const requestIdRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
   const autoShareLoadedRef = useRef(false)
   const pendingWorkerRejectsRef = useRef(new Set<(error: Error) => void>())
 
@@ -202,6 +205,8 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
     if (activeJob === "idle") {
       return
     }
+    abortRef.current?.abort()
+    abortRef.current = null
     rejectPendingWorkerRequests("Execution stopped by user.")
     workerRef.current?.terminate()
     workerRef.current = null
@@ -302,25 +307,41 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
     setActiveJob("obfuscate")
     try {
       setLogs([])
-      const id = ++requestIdRef.current
       const options = override?.options ?? {
         source,
         seed: createSeed(),
         minify: true,
         stepOverrides,
       }
-      const request: WorkerRequest = {
-        id,
-        action: "obfuscate",
-        options: {
-          source: options.source,
-          filename: "browser-input.lua",
-          seed: options.seed,
-          minify: options.minify,
-          stepOverrides: options.stepOverrides,
-        },
+      if (!supabase) {
+        setOutput("")
+        setLogs([{ level: "error", message: "Supabase is not configured on this deployment." }])
+        toast.error("Obfuscation failed")
+        return
       }
-      const result = await sendWorkerRequest(request)
+      const { data: sessionData } = await supabase.auth.getSession()
+      const accessToken = sessionData.session?.access_token
+      if (!accessToken) {
+        setOutput("")
+        setLogs([{ level: "error", message: "Your session expired. Please log in again and retry." }])
+        toast.error("Obfuscation failed")
+        return
+      }
+      const abortController = new AbortController()
+      abortRef.current = abortController
+      const result = await obfuscateViaApi({
+        source: options.source,
+        seed: options.seed,
+        minify: options.minify,
+        stepOverrides: options.stepOverrides,
+        accessToken,
+        signal: abortController.signal,
+      })
+      abortRef.current = null
+      if (abortController.signal.aborted) {
+        // stopCurrentJob already handled the UI.
+        return
+      }
       setLogs(result.logs)
       if (result.ok) {
         const outputHash = await sha256Hex(result.output)

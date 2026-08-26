@@ -1,9 +1,11 @@
 import glueWasmUrl from "wasmoon/dist/glue.wasm?url"
 
-import polyfillsSource from "./biasPolyfills.lua?raw"
-import bundleSource from "./biasBundle.lua?raw"
-import type { BiasLog, BiasOptions, BiasResult } from "@/lib/biasTypes"
+import type { BiasLog, BiasResult } from "@/lib/biasTypes"
 import { toLuaLongString } from "./luaString"
+
+// This module only RUNS USER SCRIPTS (wasmoon) — the obfuscation engine is NOT
+// bundled here. Obfuscation happens server-side via the Supabase Edge Function
+// (see @/lib/biasApi), so the engine source never ships to the browser.
 
 type LuaFactoryConstructor = new (
   customWasmUri?: string,
@@ -62,77 +64,6 @@ async function getLuaFactoryConstructor(): Promise<LuaFactoryConstructor> {
   return luaFactoryCtorPromise
 }
 
-function luaValue(value: boolean | number | string): string {
-  if (typeof value === "boolean") {
-    return value ? "true" : "false"
-  }
-  if (typeof value === "number") {
-    return String(value)
-  }
-  return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
-}
-
-export function buildRunLua(options: BiasOptions): string {
-  const seed = Math.max(1, Math.floor(options.seed ?? Math.floor(Math.random() * 2147483646) + 1))
-  const minify = options.minify !== false
-  const stepOverrides: string[] = []
-  for (const [stepName, override] of Object.entries(options.stepOverrides ?? {})) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(stepName)) {
-      continue
-    }
-    stepOverrides.push(`UserConfig.Steps.${stepName} = UserConfig.Steps.${stepName} or {}`)
-    if (override.enabled !== undefined) {
-      stepOverrides.push(`UserConfig.Steps.${stepName}.Enabled = ${override.enabled}`)
-    }
-    for (const [key, value] of Object.entries(override)) {
-      if (key === "enabled") {
-        continue
-      }
-      if (typeof value === "boolean" || typeof value === "number" || typeof value === "string") {
-        stepOverrides.push(`UserConfig.Steps.${stepName}.${key} = ${luaValue(value)}`)
-      }
-    }
-  }
-
-  return `
-${polyfillsSource}
-
-package.preload["bias"] = function()
-${bundleSource}
-end
-
-local Obfuscator = require("bias")
-math.randomseed(${seed})
-local UserConfig = Obfuscator.Config:GetConfig("Default")
-UserConfig.Debug = UserConfig.Debug or {}
-UserConfig.Debug.TempFiles = false
-UserConfig.Debug.LuneCompatibility = true
-UserConfig.Steps = UserConfig.Steps or {}
-UserConfig.Steps.Minify = UserConfig.Steps.Minify or {}
-UserConfig.Steps.Minify.Enabled = ${minify}
-${stepOverrides.join("\n")}
-
-local logs = {}
-local unpackFn = table.unpack or unpack
-local function pushLog(level, ...)
-  local parts = {}
-  for i = 1, select("#", ...) do
-    parts[#parts + 1] = tostring(select(i, ...))
-  end
-  if type(_G.__biasPushLog) == "function" then
-    _G.__biasPushLog(level, unpackFn(parts))
-  end
-  logs[#logs + 1] = { level = level, message = table.concat(parts, " ") }
-end
-
-local ok, outputOrError = xpcall(function()
-  return Obfuscator.Obfuscate(${toLuaLongString(options.source)}, UserConfig)
-end, debug.traceback)
-
-return { ok = ok, output = ok and outputOrError or "", error = ok and "" or outputOrError, logs = logs }
-`
-}
-
 interface LuaScriptOptions {
   source: string
   filename: string
@@ -185,42 +116,6 @@ function normalizeLogs(logs: unknown): BiasLog[] {
       message: String(candidate.message ?? ""),
     }
   })
-}
-
-export async function runBias(options: BiasOptions): Promise<BiasResult> {
-  const logs: BiasLog[] = []
-  let lua: Awaited<ReturnType<InstanceType<LuaFactoryConstructor>["createEngine"]>> | null = null
-
-  try {
-    // Force a local Vite-managed Wasm URL so dev/preview behave the same and
-    // we don't depend on wasmoon's default CDN URL resolution in workers.
-    const LuaFactory = await getLuaFactoryConstructor()
-    lua = await new LuaFactory(resolveWasmUri(glueWasmUrl)).createEngine({ openStandardLibs: true })
-
-    const result = (await lua.doString(buildRunLua(options))) as {
-      ok?: unknown
-      output?: unknown
-      error?: unknown
-      logs?: unknown
-    }
-    if (result.ok === false) {
-      return {
-        ok: false,
-        error: String(result.error ?? "Bias failed"),
-        logs: normalizeLogs(result.logs),
-      }
-    }
-
-    return { ok: true, output: String(result.output ?? ""), logs: normalizeLogs(result.logs) }
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : String(error),
-      logs,
-    }
-  } finally {
-    lua?.global.close()
-  }
 }
 
 export async function runLuaScript(

@@ -15,13 +15,13 @@ local function DummyIf(): table
                 condition = {
                     type = "BinaryExpression",
                     operator = "==",
-                    left = { type = "NumericLiteral", value = RandomValue, raw = tostring(RandomValue) },
-                    right = { type = "NumericLiteral", value = RandomValue + 1, raw = tostring(RandomValue + 1) }
+                    left = { type = "Identifier", name = "Globals", isLocal = true },
+                    right = { type = "BooleanLiteral", value = true, raw = "true" }
                 },
                 body = {
                     {
                         type = "LocalStatement",
-                        variables = { { type = "Identifier", name = "dummy_" .. RandomValue, isLocal = true } },
+                        variables = { { type = "Identifier", name = "pad" .. RandomValue, isLocal = true } },
                         init = { { type = "NumericLiteral", value = RandomValue, raw = tostring(RandomValue) } }
                     }
                 }

@@ -493,40 +493,56 @@ end
 
 local DummyTemplates = {
 	function()
-		local VarA = GenerateName("CffD")
-		local VarB = GenerateName("CffD")
 		return {
-			MakeLocalDecl({ VarA }, { MakeNumberLiteral(math_random(0, 255)) }),
-			MakeAssign(VarB, MakeBinary("+", MakeIdentifier(VarA), MakeNumberLiteral(math_random(1, 100)))),
-		}
-	end,
-	function()
-		local VarA = GenerateName("CffM")
-		local A, B = math_random(1, 100), math_random(1, 100)
-		return {
-			MakeLocalDecl({ VarA }, { MakeBinary("+", MakeNumberLiteral(A), MakeNumberLiteral(B)) }),
-			MakeAssign(VarA, MakeBinary("*", MakeNumberLiteral(A), MakeNumberLiteral(B))),
-		}
-	end,
-	function()
-		local VarA = GenerateName("CffT")
-		return {
-			MakeLocalDecl({ VarA }, { { type = "TableConstructorExpression", fields = {} } }),
-			MakeAssign(VarA, MakeNilLiteral()),
-		}
-	end,
-	function()
-		local VarA = GenerateName("CffN")
-		local Val = math_random(0, 1)
-		return {
-			MakeLocalDecl({ VarA }, { MakeBoolLiteral(Val == 1) }),
 			{
 				type = "IfStatement",
 				clauses = {
 					{
 						type = "IfClause",
-						condition = MakeIdentifier(VarA),
-						body = { MakeAssign(VarA, MakeBoolLiteral(false)) },
+						condition = MakeComparison("==", MakeIdentifier("Globals"), MakeBoolLiteral(true)),
+						body = { MakeAssign("CffState", MakeNumberLiteral(0)) },
+					},
+				},
+			},
+		}
+	end,
+	function()
+		return {
+			{
+				type = "IfStatement",
+				clauses = {
+					{
+						type = "IfClause",
+						condition = MakeComparison("==", MakeIdentifier("CffState"), MakeIdentifier("CffKey")),
+						body = { MakeAssign("CffState", MakeNumberLiteral(0)) },
+					},
+				},
+			},
+		}
+	end,
+	function()
+		return {
+			{
+				type = "IfStatement",
+				clauses = {
+					{
+						type = "IfClause",
+						condition = MakeComparison("==", MakeIdentifier("Registers"), MakeBoolLiteral(true)),
+						body = { MakeAssign("CffState", MakeNumberLiteral(0)) },
+					},
+				},
+			},
+		}
+	end,
+	function()
+		return {
+			{
+				type = "IfStatement",
+				clauses = {
+					{
+						type = "IfClause",
+						condition = MakeComparison("==", MakeIdentifier("CffKey"), MakeBoolLiteral(true)),
+						body = { MakeAssign("CffState", MakeNumberLiteral(0)) },
 					},
 				},
 			},
@@ -652,16 +668,7 @@ local function BuildStateMachine(Blocks: {table}, Declarations: {table}): {table
 		for _ = 1, JunkCount do
 			local JunkClause = {
 				type = "IfClause",
-				condition = MakeComparison("==",
-					MakeXorExpression(
-						MakeBinary("*",
-							MakeIdentifier("CffState"),
-							MakeNumberLiteral(math_random(2, 997))
-						),
-						MakeNumberLiteral(math_random(1, 2147483646))
-					),
-					MakeNumberLiteral(math_random(1, 2147483646))
-				),
+				condition = MakeComparison("==", MakeIdentifier("CffState"), MakeIdentifier("CffKey")),
 				body = {},
 			}
 			table_insert(Clauses, math_random(1, #Clauses), JunkClause)

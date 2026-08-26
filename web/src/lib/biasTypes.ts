@@ -44,18 +44,12 @@ export interface BiasFailure {
 
 export type BiasResult = BiasSuccess | BiasFailure
 
-export type WorkerRequest =
-  | {
-      id: number
-      action: "obfuscate"
-      options: BiasOptions
-    }
-  | {
-      id: number
-      action: "runScript"
-      source: string
-      filename: string
-    }
+export type WorkerRequest = {
+  id: number
+  action: "runScript"
+  source: string
+  filename: string
+}
 
 export type WorkerResponse =
   | {
