@@ -12925,7 +12925,9 @@ local Characters={}
 for Index=1,#Alphabet do
 Characters[Index]=Alphabet:sub(Index,Index)
 end
-math_randomseed(os_clock())
+
+
+math_randomseed(math_floor(os_clock()*1000000)%2147483647)
 for Position=#Characters,2,-1 do
 local SwapPosition=math_random(1,Position)
 Characters[Position],Characters[SwapPosition]=Characters[SwapPosition],Characters[Position]

@@ -15,7 +15,9 @@ do
 	for Index = 1, #Alphabet do
 		Characters[Index] = Alphabet:sub(Index, Index)
 	end
-	math_randomseed(os_clock())
+	-- os.clock() is fractional; Lua 5.4 (wasmoon on the edge) requires an integer
+	-- seed for math.randomseed, while Luau tolerates floats. Floor microseconds.
+	math_randomseed(math_floor(os_clock() * 1000000) % 2147483647)
 	for Position = #Characters, 2, -1 do
 		local SwapPosition = math_random(1, Position)
 		Characters[Position], Characters[SwapPosition] = Characters[SwapPosition], Characters[Position]
