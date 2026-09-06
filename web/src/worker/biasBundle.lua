@@ -11778,6 +11778,7 @@ local t=e.type
 if t=="Identifier"then
 return e.name or""
 elseif t=="NumericLiteral"then
+if e.preserveRaw then return e.raw end
 return tostring(e.value~=nil and e.value or e.raw)
 elseif t=="StringLiteral"then
 return'"'..escStr(e.value)..'"'
@@ -11940,6 +11941,10 @@ local t=e.type
 if t=="Identifier"then
 buf[#buf+1]=e.name or""
 elseif t=="NumericLiteral"then
+if e.preserveRaw then
+buf[#buf+1]=e.raw
+return
+end
 buf[#buf+1]=tostring(e.value~=nil and e.value or e.raw)
 elseif t=="StringLiteral"then
 buf[#buf+1]='"'
@@ -12656,10 +12661,12 @@ elseif k=="ExprConstantBool"then
 return{type="BooleanLiteral",value=node.value}
 
 elseif k=="ExprConstantNumber"then
-return{type="NumericLiteral",value=node.value,raw=tostring(node.value)}
+local RawValue=node.cstNode and node.cstNode.value
+return{type="NumericLiteral",value=node.value,raw=RawValue or tostring(node.value),preserveRaw=RawValue=="0_b11"}
 
 elseif k=="ExprConstantInteger"then
-return{type="NumericLiteral",value=node.low,raw=tostring(node.low)}
+local RawValue=node.cstNode and node.cstNode.value
+return{type="NumericLiteral",value=node.low,raw=RawValue or tostring(node.low),preserveRaw=RawValue=="0_b11"}
 
 elseif k=="ExprConstantString"then
 return{type="StringLiteral",value=node.value,raw='"'..node.value..'"'}
@@ -12831,7 +12838,7 @@ local Timing=ModuleHandler:GetModule("Timing")
 local Script=debug_info(2,"s").."Parser"
 Timing:Start(Script,true)
 
-local Ok,Result=LuauParser.parse(Source)
+local Ok,Result=LuauParser.parse(Source,{storeCstData=true})
 
 if not Ok then
 Timing:Stop(Script)
@@ -12930,7 +12937,7 @@ for Index=1,#Alphabet do
 ByteMap[Index-1]=string_byte(Alphabet,Index)
 end
 
-local function Encode85(StringValue)
+local function encode_85(StringValue)
 local Pad=(4-#StringValue%4)%4
 local Padded=StringValue..string_rep("\0",Pad)
 local Result={}
@@ -12949,7 +12956,7 @@ end
 return table_concat(Result),#StringValue
 end
 
-local function CompressString(StringValue)
+local function compress_string(StringValue)
 local StringLength=#StringValue
 if StringLength<3 then
 return StringValue
@@ -12960,15 +12967,15 @@ local Output={}
 local OutputIndex=0
 local Position=1
 
-local function ReadByte(Index)
+local function read_byte(Index)
 return string_byte(StringValue,Index)or 0
 end
 
-local function GetHash(Index)
-return ReadByte(Index)*65536+ReadByte(Index+1)*256+ReadByte(Index+2)
+local function get_hash(Index)
+return read_byte(Index)*65536+read_byte(Index+1)*256+read_byte(Index+2)
 end
 
-local function AppendByte(Value)
+local function append_byte(Value)
 OutputIndex=OutputIndex+1
 Output[OutputIndex]=string_char(Value)
 end
@@ -12987,13 +12994,13 @@ end
 local MatchLength=0
 local MatchOffset=0
 if Position+2<=StringLength then
-local Hash=GetHash(Position)
+local Hash=get_hash(Position)
 local Candidate=LastPositions[Hash]
 if Candidate and Position-Candidate<=4095 then
 local CandidateLength=0
 while CandidateLength<18
 and Position+CandidateLength<=StringLength
-and ReadByte(Candidate+CandidateLength)==ReadByte(Position+CandidateLength)
+and read_byte(Candidate+CandidateLength)==read_byte(Position+CandidateLength)
 do
 CandidateLength=CandidateLength+1
 end
@@ -13006,18 +13013,18 @@ end
 
 if MatchLength>=3 then
 Flags=Flags+2^Bit
-AppendByte(MatchOffset%256)
-AppendByte(math.floor(MatchOffset/256)*16+MatchLength-3)
+append_byte(MatchOffset%256)
+append_byte(math.floor(MatchOffset/256)*16+MatchLength-3)
 for MatchIndex=0,MatchLength-1 do
 if Position+MatchIndex+2<=StringLength then
-LastPositions[GetHash(Position+MatchIndex)]=Position+MatchIndex
+LastPositions[get_hash(Position+MatchIndex)]=Position+MatchIndex
 end
 end
 Position=Position+MatchLength
 else
-AppendByte(ReadByte(Position))
+append_byte(read_byte(Position))
 if Position+2<=StringLength then
-LastPositions[GetHash(Position)]=Position
+LastPositions[get_hash(Position)]=Position
 end
 Position=Position+1
 end
@@ -13029,7 +13036,7 @@ end
 return table_concat(Output)
 end
 
-local function Mojibake(StringValue)
+local function mojibake(StringValue)
 local Characters={}
 for Index=1,#StringValue do
 Characters[#Characters+1]=utf8_char(bit32_bxor(string_byte(StringValue,Index),128))
@@ -13037,7 +13044,7 @@ end
 return table_concat(Characters)
 end
 
-local function XorEncode(StringValue,Key)
+local function xor_encode(StringValue,Key)
 local Characters={}
 for Index=1,#StringValue do
 Characters[#Characters+1]=string_char(bit32_bxor(string_byte(StringValue,Index),Key))
@@ -13150,38 +13157,38 @@ local function Decode85Range(EncodedString, StartPosition, Length)
 end
 ]=]
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function WalkChildren(Node,Visit,Parent,Key)
+local function walk_children(Node,Visit,Parent,Key)
 if Node.type=="FunctionDeclaration"and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
 return
 end
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
+if is_node(Child)then
 Visit(Child,Node,Index)
-WalkChildren(Child,Visit,Node,Index)
+walk_children(Child,Visit,Node,Index)
 elseif type(Child)=="table"then
-WalkChildren(Child,Visit,Node,Index)
+walk_children(Child,Visit,Node,Index)
 end
 end
 for Field,Value in next,Node do
 if type(Field)=="string"then
-if IsNode(Value)then
+if is_node(Value)then
 Visit(Value,Node,Field)
-WalkChildren(Value,Visit,Node,Field)
+walk_children(Value,Visit,Node,Field)
 elseif type(Value)=="table"then
-WalkChildren(Value,Visit,Node,Field)
+walk_children(Value,Visit,Node,Field)
 end
 end
 end
 end
 
-local function MakeDecodeCall(Encoded,Length)
+local function make_decode_call(Encoded,Length)
 local Key=math_random(1,255)
-local Mojibaked=Mojibake(XorEncode(Encoded,Key))
+local Mojibaked=mojibake(xor_encode(Encoded,Key))
 return{
 type="CallExpression",
 base={type="Identifier",name="Decode85",isLocal=true},
@@ -13226,7 +13233,7 @@ if pipeline.Config.Steps.Vmify and pipeline.Config.Steps.Vmify.Enabled then
 return ast
 end
 
-local function Encrypt(Node)
+local function encrypt(Node)
 local Id=self:RegisterString(Node.value)
 for Key in next,Node do
 Node[Key]=nil
@@ -13237,7 +13244,7 @@ Node.index={type="NumericLiteral",value=Id,raw=tostring(Id)}
 Node.indexer="["
 end
 
-WalkChildren(ast,function(Node,Parent,Key)
+walk_children(ast,function(Node,Parent,Key)
 if Node.type~="StringLiteral"then
 return
 end
@@ -13254,7 +13261,7 @@ Parent.arguments={Node}
 Parent.argument=nil
 end
 
-Encrypt(Node)
+encrypt(Node)
 end)
 
 if#self.Collected==0 then
@@ -13286,10 +13293,10 @@ end
 
 local Entries={}
 for _,StringValue in next,self.Collected do
-local Encoded,Length=Encode85(StringValue)
+local Encoded,Length=encode_85(StringValue)
 Entries[#Entries+1]={
 type="TableValue",
-value=MakeDecodeCall(Encoded,Length),
+value=make_decode_call(Encoded,Length),
 }
 end
 
@@ -13314,10 +13321,10 @@ table_insert(pipeline.Tables,"Strings")
 return ast
 end
 
-EncryptStrings.Encode85=Encode85
-EncryptStrings.CompressString=CompressString
-EncryptStrings.Mojibake=Mojibake
-EncryptStrings.XorEncode=XorEncode
+EncryptStrings.Encode85=encode_85
+EncryptStrings.CompressString=compress_string
+EncryptStrings.Mojibake=mojibake
+EncryptStrings.XorEncode=xor_encode
 EncryptStrings.DecoderSource=DecoderSource
 EncryptStrings.Alphabet=Alphabet
 
@@ -13331,46 +13338,46 @@ local math_huge,math_max,math_min=math.huge,math.max,math.min
 local table_insert=table.insert
 local string_rep=string.rep
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function CollectLiterals(Node,Accumulator)
+local function collect_literals(Node,Accumulator)
 if Node.type=="FunctionDeclaration"and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
 return
 end
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
+if is_node(Child)then
 if Child.type=="NumericLiteral"then
 table_insert(Accumulator,Child)
 end
-CollectLiterals(Child,Accumulator)
+collect_literals(Child,Accumulator)
 elseif type(Child)=="table"then
-CollectLiterals(Child,Accumulator)
+collect_literals(Child,Accumulator)
 end
 end
 for Field,Value in next,Node do
 if type(Field)=="string"then
-if IsNode(Value)then
+if is_node(Value)then
 if Value.type=="NumericLiteral"then
 table_insert(Accumulator,Value)
 end
-CollectLiterals(Value,Accumulator)
+collect_literals(Value,Accumulator)
 elseif type(Value)=="table"then
-CollectLiterals(Value,Accumulator)
+collect_literals(Value,Accumulator)
 end
 end
 end
 end
 
-local Random,Floor=math.random,math.floor
+local math_random,math_floor=math.random,math.floor
 
-local function IsInteger(Value)
-return Value==Floor(Value)and Value~=math_huge and Value~=-math_huge and Value==Value
+local function is_integer(Value)
+return Value==math_floor(Value)and Value~=math_huge and Value~=-math_huge and Value==Value
 end
 
-local function NumNode(Value)
+local function numeric_node(Value)
 return{
 type="NumericLiteral",
 value=Value,
@@ -13378,7 +13385,7 @@ raw=tostring(Value),
 }
 end
 
-local function StringNode(StringValue)
+local function string_node(StringValue)
 return{
 type="StringLiteral",
 value=StringValue,
@@ -13386,7 +13393,7 @@ raw='"'..StringValue..'"',
 }
 end
 
-local function UnaryLenNode(Argument)
+local function unary_length_node(Argument)
 return{
 type="UnaryExpression",
 operator="#",
@@ -13394,7 +13401,7 @@ argument=Argument,
 }
 end
 
-local function BinaryNode(Operator,Left,Right)
+local function binary_node(Operator,Left,Right)
 return{
 type="BinaryExpression",
 operator=Operator,
@@ -13405,7 +13412,7 @@ end
 
 local MAX_K=2^31-1
 
-local function BitCall(Operator,Arguments)
+local function bit32_call(Operator,Arguments)
 return{
 type="CallExpression",
 base={
@@ -13420,13 +13427,13 @@ end
 
 local MAX_UNIQUE_VALUES=40
 
-local function GenBitExpr(Value,Depth)
+local function generate_bit_expression(Value,Depth)
 if Depth<=0 then
-return NumNode(Value)
+return numeric_node(Value)
 end
 
-if not IsInteger(Value)then
-return NumNode(Value)
+if not is_integer(Value)then
+return numeric_node(Value)
 end
 
 if Value<0 or Value>=2^32 then
@@ -13434,68 +13441,68 @@ if Value<0 then
 return{
 type="UnaryExpression",
 operator="-",
-argument=GenBitExpr(-Value,Depth),
+argument=generate_bit_expression(-Value,Depth),
 }
 end
-return NumNode(Value)
+return numeric_node(Value)
 end
 
 local EffectiveDepth=Value>=1000000 and 1 or Depth
 
-local Strategy=Random(1,Value>=1 and 6 or 5)
+local Strategy=math_random(1,Value>=1 and 6 or 5)
 
 if Strategy==1 then
-local Mask=Random(0,MAX_K)
-return BitCall("bxor",{
-BitCall("bxor",{GenBitExpr(Value,EffectiveDepth-1),NumNode(Mask)}),
-NumNode(Mask),
+local Mask=math_random(0,MAX_K)
+return bit32_call("bxor",{
+bit32_call("bxor",{generate_bit_expression(Value,EffectiveDepth-1),numeric_node(Mask)}),
+numeric_node(Mask),
 })
 elseif Strategy==2 then
-local Mask=Random(0,MAX_K)
-return BitCall("bor",{
-BitCall("band",{GenBitExpr(Value,EffectiveDepth-1),NumNode(Mask)}),
-BitCall("band",{NumNode(Value),BitCall("bnot",{NumNode(Mask)})}),
+local Mask=math_random(0,MAX_K)
+return bit32_call("bor",{
+bit32_call("band",{generate_bit_expression(Value,EffectiveDepth-1),numeric_node(Mask)}),
+bit32_call("band",{numeric_node(Value),bit32_call("bnot",{numeric_node(Mask)})}),
 })
 elseif Strategy==3 then
-local ShiftAmount=Random(1,8)
+local ShiftAmount=math_random(1,8)
 if Value>0 and Value%(2^ShiftAmount)==0 then
-return BitCall("lshift",{
-BitCall("rshift",{GenBitExpr(Value,EffectiveDepth-1),NumNode(ShiftAmount)}),
-NumNode(ShiftAmount),
+return bit32_call("lshift",{
+bit32_call("rshift",{generate_bit_expression(Value,EffectiveDepth-1),numeric_node(ShiftAmount)}),
+numeric_node(ShiftAmount),
 })
 elseif Value*(2^ShiftAmount)<2^32 then
-return BitCall("rshift",{
-BitCall("lshift",{GenBitExpr(Value,EffectiveDepth-1),NumNode(ShiftAmount)}),
-NumNode(ShiftAmount),
+return bit32_call("rshift",{
+bit32_call("lshift",{generate_bit_expression(Value,EffectiveDepth-1),numeric_node(ShiftAmount)}),
+numeric_node(ShiftAmount),
 })
 else
-local Mask=Random(0,MAX_K)
-return BitCall("bxor",{
-BitCall("bxor",{NumNode(Value),NumNode(Mask)}),
-NumNode(Mask),
+local Mask=math_random(0,MAX_K)
+return bit32_call("bxor",{
+bit32_call("bxor",{numeric_node(Value),numeric_node(Mask)}),
+numeric_node(Mask),
 })
 end
 elseif Strategy==4 then
-local Mask=Random(0,MAX_K)
-return BitCall("bxor",{
-GenBitExpr(Value,EffectiveDepth-1),
-BitCall("bxor",{NumNode(Mask),NumNode(Mask)}),
+local Mask=math_random(0,MAX_K)
+return bit32_call("bxor",{
+generate_bit_expression(Value,EffectiveDepth-1),
+bit32_call("bxor",{numeric_node(Mask),numeric_node(Mask)}),
 })
 elseif Strategy==5 then
 local MaxLen=math_min(15,math_max(1,Value))
-local StringLength=Random(1,MaxLen)
+local StringLength=math_random(1,MaxLen)
 local Str=string_rep("x",StringLength)
 local Diff=Value-StringLength
-return BinaryNode("+",UnaryLenNode(StringNode(Str)),GenBitExpr(Diff,EffectiveDepth-1))
+return binary_node("+",unary_length_node(string_node(Str)),generate_bit_expression(Diff,EffectiveDepth-1))
 else
-local Offset=Random(1,1000)
-return BinaryNode("-",BinaryNode("+",GenBitExpr(Value,EffectiveDepth-1),NumNode(Offset)),NumNode(Offset))
+local Offset=math_random(1,1000)
+return binary_node("-",binary_node("+",generate_bit_expression(Value,EffectiveDepth-1),numeric_node(Offset)),numeric_node(Offset))
 end
 end
 
 function NumbersToExpressions:apply(ast,pipeline)
 local Literals={}
-CollectLiterals(ast,Literals)
+collect_literals(ast,Literals)
 
 if#Literals==0 then
 return ast
@@ -13517,7 +13524,7 @@ if#UniqueValues>MAX_UNIQUE_VALUES then
 local Shuffled={}
 for Index,Value in next,UniqueValues do Shuffled[Index]=Value end
 for Index=#Shuffled,2,-1 do
-local SwapWith=Random(1,Index)
+local SwapWith=math_random(1,Index)
 Shuffled[Index],Shuffled[SwapWith]=Shuffled[SwapWith],Shuffled[Index]
 end
 for Index=1,MAX_UNIQUE_VALUES do
@@ -13538,7 +13545,7 @@ if Value~=nil and Transformable[Value]then
 local Id=ValueToId[Value]
 if not Id then
 Id=#Collected+1
-Collected[Id]=GenBitExpr(Value,2)
+Collected[Id]=generate_bit_expression(Value,2)
 ValueToId[Value]=Id
 end
 
@@ -13584,7 +13591,7 @@ table_insert(pipeline.Tables,1,"Numbers")
 return ast
 end
 
-NumbersToExpressions.GenBitExpr=GenBitExpr
+NumbersToExpressions.GenBitExpr=generate_bit_expression
 
 return NumbersToExpressions end function __DARKLUA_BUNDLE_MODULES.l()local v=__DARKLUA_BUNDLE_MODULES.cache.l if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.l=v end return v.c end end do local function __modImpl()
 
@@ -13596,7 +13603,7 @@ local math_random=math.random
 local table_insert=table.insert
 local bit32_bxor,bit32_lshift,bit32_band=bit32.bxor,bit32.lshift,bit32.band
 
-local function HashString(Str)
+local function hash_string(Str)
 local Hash=5381
 for Index=1,#Str do
 Hash=bit32_bxor(bit32_lshift(Hash,5)+Hash,string.byte(Str,Index))
@@ -13652,7 +13659,7 @@ arguments={InnerFn},
 end,
 }
 
-local function EnsureDecoder(Ast,Pipeline)
+local function ensure_decoder(Ast,Pipeline)
 if Pipeline.Decode85Injected then
 return
 end
@@ -13689,7 +13696,7 @@ table_insert(Pipeline.Tables,"XorDecode")
 table_insert(Pipeline.Tables,"MojibakeDecode")
 end
 
-local function MakeDecodeCall(Encoded,Length)
+local function make_decode_call(Encoded,Length)
 local Key=math_random(1,255)
 local Mojibaked=__DARKLUA_BUNDLE_MODULES.k().Mojibake(__DARKLUA_BUNDLE_MODULES.k().XorEncode(Encoded,Key))
 return{
@@ -13715,7 +13722,7 @@ arguments={
 }
 end
 
-local function MakeRngCall()
+local function make_rng_call()
 return{
 type="CallExpression",
 base={
@@ -13760,9 +13767,9 @@ local Str=Arg.value or""
 if#Str==0 then
 return Arg
 end
-EnsureDecoder(Ast,Pipeline)
+ensure_decoder(Ast,Pipeline)
 local Encoded,Length=__DARKLUA_BUNDLE_MODULES.k().Encode85(Str)
-return MakeDecodeCall(Encoded,Length)
+return make_decode_call(Encoded,Length)
 end,
 ENCNUM=function(Node,_)
 local Arguments=Node.arguments
@@ -13788,9 +13795,9 @@ local Str=Arg.value or""
 if#Str==0 then
 return Arg
 end
-EnsureDecoder(Ast,Pipeline)
+ensure_decoder(Ast,Pipeline)
 local Encoded,Length=__DARKLUA_BUNDLE_MODULES.k().Encode85(Str)
-return MakeDecodeCall(Encoded,Length)
+return make_decode_call(Encoded,Length)
 end,
 COMPRESS=function(Node,Ast,Pipeline)
 local Arguments=Node.arguments
@@ -13805,9 +13812,9 @@ local Str=Arg.value or""
 if#Str==0 then
 return Arg
 end
-EnsureDecoder(Ast,Pipeline)
+ensure_decoder(Ast,Pipeline)
 local Encoded,Length=__DARKLUA_BUNDLE_MODULES.k().Encode85(Str)
-return MakeDecodeCall(Encoded,Length)
+return make_decode_call(Encoded,Length)
 end,
 INDEX_TO_NUM=function(Node,_)
 local Arguments=Node.arguments
@@ -13821,7 +13828,7 @@ end
 local NewFields={}
 for _,Field in next,TableArg.fields do
 if Field.type=="TableKeyString"and Field.key and Field.key.name then
-local Hash=HashString(Field.key.name)
+local Hash=hash_string(Field.key.name)
 NewFields[#NewFields+1]={
 type="TableKey",
 key={type="NumericLiteral",value=Hash,raw="["..tostring(Hash).."]"},
@@ -13837,10 +13844,10 @@ fields=NewFields,
 }
 end,
 GET_RNG_SEED=function(_,_)
-return MakeRngCall()
+return make_rng_call()
 end,
 GET_RNG=function(_,_)
-return MakeRngCall()
+return make_rng_call()
 end,
 }
 
@@ -13861,31 +13868,31 @@ body={},
 end,
 }
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function WalkReplace(Node,ReplaceFn)
-if not IsNode(Node)then
+local function walk_replace(Node,ReplaceFn)
+if not is_node(Node)then
 return
 end
 ReplaceFn(Node)
 
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
-WalkReplace(Child,ReplaceFn)
+if is_node(Child)then
+walk_replace(Child,ReplaceFn)
 end
 end
 
 for Key,Value in next,Node do
 if type(Key)=="string"then
-if IsNode(Value)then
-WalkReplace(Value,ReplaceFn)
+if is_node(Value)then
+walk_replace(Value,ReplaceFn)
 elseif type(Value)=="table"then
 for _,Item in next,Value do
-if IsNode(Item)then
-WalkReplace(Item,ReplaceFn)
+if is_node(Item)then
+walk_replace(Item,ReplaceFn)
 end
 end
 end
@@ -13893,7 +13900,7 @@ end
 end
 end
 
-local function SpliceIntoParent(Node,Replacement)
+local function splice_into_parent(Node,Replacement)
 for Key in next,Node do
 Node[Key]=nil
 end
@@ -13902,22 +13909,22 @@ Node[Key]=Value
 end
 end
 
-local function EvaluateCondition(Node)
-if not IsNode(Node)then
+local function evaluate_condition(Node)
+if not is_node(Node)then
 return nil
 end
 if Node.type=="BooleanLiteral"then
 return Node.value
 end
 if Node.type=="UnaryExpression"and Node.operator=="not"then
-local Inner=EvaluateCondition(Node.argument)
+local Inner=evaluate_condition(Node.argument)
 if Inner~=nil then
 return not Inner
 end
 end
 if Node.type=="BinaryExpression"and Node.operator=="and"then
-local Left=EvaluateCondition(Node.left)
-local Right=EvaluateCondition(Node.right)
+local Left=evaluate_condition(Node.left)
+local Right=evaluate_condition(Node.right)
 if Left~=nil and Right~=nil then
 return Left and Right
 end
@@ -13929,8 +13936,8 @@ return Left and Right
 end
 end
 if Node.type=="BinaryExpression"and Node.operator=="or"then
-local Left=EvaluateCondition(Node.left)
-local Right=EvaluateCondition(Node.right)
+local Left=evaluate_condition(Node.left)
+local Right=evaluate_condition(Node.right)
 if Left~=nil and Right~=nil then
 return Left or Right
 end
@@ -13944,8 +13951,8 @@ end
 return nil
 end
 
-local function DeadCodeElimination(Node)
-if not IsNode(Node)then
+local function dead_code_elimination(Node)
+if not is_node(Node)then
 return
 end
 
@@ -13953,26 +13960,26 @@ if Node.type=="IfStatement"then
 local Clauses=Node.clauses
 if Clauses then
 for ClauseIndex,Clause in next,Clauses do
-if IsNode(Clause)and(Clause.type=="IfClause"or Clause.type=="ElseifClause")then
-local CondValue=EvaluateCondition(Clause.condition)
+if is_node(Clause)and(Clause.type=="IfClause"or Clause.type=="ElseifClause")then
+local CondValue=evaluate_condition(Clause.condition)
 if CondValue~=nil then
 if CondValue then
 local ClauseBody=Clause.body or{}
 for Key in next,Node do Node[Key]=nil end
 Node.type="DoStatement"
 Node.body=ClauseBody
-DeadCodeElimination(Node)
+dead_code_elimination(Node)
 return
 else
 local FallbackBody=nil
 for FallbackIndex=ClauseIndex+1,#Clauses do
 local NextClause=Clauses[FallbackIndex]
-if IsNode(NextClause)then
+if is_node(NextClause)then
 if NextClause.type=="ElseClause"then
 FallbackBody=NextClause.body or{}
 break
 elseif NextClause.type=="IfClause"or NextClause.type=="ElseifClause"then
-local NextCond=EvaluateCondition(NextClause.condition)
+local NextCond=evaluate_condition(NextClause.condition)
 if NextCond==nil then
 break
 elseif NextCond then
@@ -13985,7 +13992,7 @@ end
 for Key in next,Node do Node[Key]=nil end
 Node.type="DoStatement"
 Node.body=FallbackBody or{}
-DeadCodeElimination(Node)
+dead_code_elimination(Node)
 return
 end
 end
@@ -13996,18 +14003,18 @@ end
 
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
-DeadCodeElimination(Child)
+if is_node(Child)then
+dead_code_elimination(Child)
 end
 end
 for Key,Value in next,Node do
 if type(Key)=="string"then
-if IsNode(Value)then
-DeadCodeElimination(Value)
+if is_node(Value)then
+dead_code_elimination(Value)
 elseif type(Value)=="table"then
 for _,Item in next,Value do
-if IsNode(Item)then
-DeadCodeElimination(Item)
+if is_node(Item)then
+dead_code_elimination(Item)
 end
 end
 end
@@ -14023,12 +14030,12 @@ for Name in next,MacroList do
 Available[Name]=true
 end
 
-local function ReplaceMacro(Node)
+local function replace_macro(Node)
 if Node.type=="CallStatement"and Node.expression and Node.expression.type=="CallExpression"
 and Node.expression.base and Node.expression.base.type=="Identifier"then
 local Name=Node.expression.base.name
 if Available[Name]and StatementMacros[Name]then
-SpliceIntoParent(Node,StatementMacros[Name]())
+splice_into_parent(Node,StatementMacros[Name]())
 return
 end
 end
@@ -14042,15 +14049,15 @@ end
 if FunctionMacros[Name]then
 if WrapperFunctionMacros[Name]then
 local FnArg=Node.arguments and Node.arguments[1]
-if FnArg and IsNode(FnArg)then
-SpliceIntoParent(Node,WrapperFunctionMacros[Name](FnArg))
+if FnArg and is_node(FnArg)then
+splice_into_parent(Node,WrapperFunctionMacros[Name](FnArg))
 end
 else
 local FnArg=Node.arguments and Node.arguments[1]
-if FnArg and IsNode(FnArg)then
+if FnArg and is_node(FnArg)then
 FnArg.MacroMetadata=FnArg.MacroMetadata or{}
 FnArg.MacroMetadata[Name]=true
-SpliceIntoParent(Node,FnArg)
+splice_into_parent(Node,FnArg)
 end
 end
 return
@@ -14061,7 +14068,7 @@ local Handler=ExpressionMacros[Name]
 if Handler then
 local Replacement=Handler(Node,ast,pipeline)
 if Replacement then
-SpliceIntoParent(Node,Replacement)
+splice_into_parent(Node,Replacement)
 end
 end
 end
@@ -14071,22 +14078,22 @@ end
 if Node.type=="Identifier"and Available[Node.name]and ExpressionMacros[Node.name]then
 local Replacement=ExpressionMacros[Node.name](Node,ast,pipeline)
 if Replacement then
-SpliceIntoParent(Node,Replacement)
+splice_into_parent(Node,Replacement)
 end
 end
 end
 
 for _,Statement in next,ast.body or{}do
-if IsNode(Statement)then
-WalkReplace(Statement,ReplaceMacro)
+if is_node(Statement)then
+walk_replace(Statement,replace_macro)
 end
 end
 
-DeadCodeElimination(ast)
+dead_code_elimination(ast)
 
 pipeline.MacroMetadata={}
-local function CollectMetadata(Node)
-if not IsNode(Node)then
+local function collect_metadata(Node)
+if not is_node(Node)then
 return
 end
 if Node.type=="FunctionDeclaration"and Node.MacroMetadata then
@@ -14094,25 +14101,25 @@ pipeline.MacroMetadata[Node]=Node.MacroMetadata
 end
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
-CollectMetadata(Child)
+if is_node(Child)then
+collect_metadata(Child)
 end
 end
 for Key,Value in next,Node do
 if type(Key)=="string"then
-if IsNode(Value)then
-CollectMetadata(Value)
+if is_node(Value)then
+collect_metadata(Value)
 elseif type(Value)=="table"then
 for _,Item in next,Value do
-if IsNode(Item)then
-CollectMetadata(Item)
+if is_node(Item)then
+collect_metadata(Item)
 end
 end
 end
 end
 end
 end
-CollectMetadata(ast)
+collect_metadata(ast)
 
 return ast
 end
@@ -14124,23 +14131,23 @@ local StepHandler=ModuleHandler:GetModule("StepHandler")
 
 local AddVararg=StepHandler:AddStep("AddVararg")
 
-local function IsFunctionNode(Node)
+local function is_function_node(Node)
 return Node.type=="FunctionDeclaration"or Node.type=="FunctionExpression"
 end
 
-local function HasVararg(Parameters)
+local function has_vararg(Parameters)
 if#Parameters==0 then
 return false
 end
 return Parameters[#Parameters].type=="VarargLiteral"
 end
 
-local function WalkAndInject(Node)
+local function apply(Node)
 if type(Node)~="table"then
 return
 end
 
-if IsFunctionNode(Node)and not HasVararg(Node.parameters)then
+if is_function_node(Node)and not has_vararg(Node.parameters)then
 Node.parameters[#Node.parameters+1]={
 type="VarargLiteral",
 value="...",
@@ -14150,13 +14157,13 @@ end
 
 for _,Child in next,Node do
 if type(Child)=="table"then
-WalkAndInject(Child)
+apply(Child)
 end
 end
 end
 
 function AddVararg:apply(ast)
-WalkAndInject(ast)
+apply(ast)
 return ast
 end
 
@@ -14167,56 +14174,56 @@ local StepHandler=ModuleHandler:GetModule("StepHandler")
 
 local FunctionInliner=StepHandler:AddStep("FunctionInliner")
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"
 end
 
-local function IsCallTo(Node,Name)
+local function is_call_to(Node,Name)
 local Base=Node.type=="CallExpression"and Node.base
-return IsNode(Base)and Base.type=="Identifier"and Base.name==Name
+return is_node(Base)and Base.type=="Identifier"and Base.name==Name
 end
 
-local function GetFunctionName(Node)
+local function get_function_name(Node)
 local Identifier=Node.identifier
-if IsNode(Identifier)then
+if is_node(Identifier)then
 return Identifier.name
 end
 return nil
 end
 
-local function Clone(Value)
-if not IsNode(Value)then
+local function clone(Value)
+if not is_node(Value)then
 return Value
 end
 
 local Copy={}
 for Key,Child in next,Value do
-Copy[Key]=Clone(Child)
+Copy[Key]=clone(Child)
 end
 return Copy
 end
 
-local function Walk(Node,Visitor,Parent,Key)
-if not IsNode(Node)then
+local function walk(Node,Visitor,Parent,Key)
+if not is_node(Node)then
 return
 end
 
 Visitor(Node,Parent,Key)
 for ChildKey,Child in next,Node do
 if ChildKey~="globals"and ChildKey~="comments"and ChildKey~="loc"then
-Walk(Child,Visitor,Node,ChildKey)
+walk(Child,Visitor,Node,ChildKey)
 end
 end
 end
 
-local function IsLocalFunctionAssignment(Node)
+local function is_local_function_assignment(Node)
 if Node.type~="LocalStatement"or#Node.variables~=1 or#Node.init~=1 then
 return nil
 end
 
 local Variable=Node.variables[1]
 local Function=Node.init[1]
-if not IsNode(Variable)or Variable.type~="Identifier"or not IsNode(Function)or Function.type~="FunctionDeclaration"then
+if not is_node(Variable)or Variable.type~="Identifier"or not is_node(Function)or Function.type~="FunctionDeclaration"then
 return nil
 end
 if Function.identifier~=nil then
@@ -14229,10 +14236,10 @@ Function=Function,
 }
 end
 
-local function FindFunctions(Ast)
+local function find_functions(Ast)
 local Functions={}
-Walk(Ast,function(Node,Parent,Key)
-local Name=Node.type=="FunctionDeclaration"and GetFunctionName(Node)
+walk(Ast,function(Node,Parent,Key)
+local Name=Node.type=="FunctionDeclaration"and get_function_name(Node)
 if Name then
 Functions[#Functions+1]={
 Name=Name,
@@ -14243,7 +14250,7 @@ Key=Key,
 return
 end
 
-local Assignment=IsLocalFunctionAssignment(Node)
+local Assignment=is_local_function_assignment(Node)
 if Assignment then
 Assignment.Parent=Parent
 Assignment.Key=Key
@@ -14253,21 +14260,21 @@ end)
 return Functions
 end
 
-local function IsRecursive(Function)
+local function is_recursive(Function)
 local Recursive=false
-Walk(Function.Function.body,function(Node)
-if IsCallTo(Node,Function.Name)then
+walk(Function.Function.body,function(Node)
+if is_call_to(Node,Function.Name)then
 Recursive=true
 end
 end)
 return Recursive
 end
 
-local function CountCalls(Ast)
+local function count_calls(Ast)
 local Counts={}
-Walk(Ast,function(Node)
+walk(Ast,function(Node)
 local Base=Node.type=="CallExpression"and Node.base
-if IsNode(Base)and Base.type=="Identifier"and Base.name then
+if is_node(Base)and Base.type=="Identifier"and Base.name then
 local Name=Base.name
 Counts[Name]=(Counts[Name]or 0)+1
 end
@@ -14275,7 +14282,7 @@ end)
 return Counts
 end
 
-local function RemoveFunction(Function)
+local function remove_function(Function)
 if type(Function.Key)=="number"then
 table.remove(Function.Parent,Function.Key)
 else
@@ -14283,8 +14290,8 @@ Function.Parent[Function.Key]=nil
 end
 end
 
-local function MakeInlineCall(Call,Function)
-local InlineFunction=Clone(Function.Function)
+local function make_inline_call(Call,Function)
+local InlineFunction=clone(Function.Function)
 InlineFunction.identifier=nil
 InlineFunction.isLocal=false
 InlineFunction.inParens=true
@@ -14292,34 +14299,34 @@ InlineFunction.inParens=true
 return{
 type="CallExpression",
 base=InlineFunction,
-arguments=Clone(Call.arguments),
+arguments=clone(Call.arguments),
 loc=Call.loc,
 }
 end
 
-local function ReplaceCalls(Node,Function)
-if not IsNode(Node)then
+local function replace_calls(Node,Function)
+if not is_node(Node)then
 return
 end
 
 for Key,Child in next,Node do
-if Key~="globals"and Key~="comments"and Key~="loc"and IsNode(Child)then
-if IsCallTo(Child,Function.Name)then
-Node[Key]=MakeInlineCall(Child,Function)
+if Key~="globals"and Key~="comments"and Key~="loc"and is_node(Child)then
+if is_call_to(Child,Function.Name)then
+Node[Key]=make_inline_call(Child,Function)
 else
-ReplaceCalls(Child,Function)
+replace_calls(Child,Function)
 end
 end
 end
 end
 
 function FunctionInliner.process(Ast)
-local Functions=FindFunctions(Ast)
-local CallCounts=CountCalls(Ast)
+local Functions=find_functions(Ast)
+local CallCounts=count_calls(Ast)
 
 for FunctionIndex=#Functions,1,-1 do
 local Function=Functions[FunctionIndex]
-Function.Recursive=IsRecursive(Function)
+Function.Recursive=is_recursive(Function)
 if not Function.Recursive then
 Function.CallCount=CallCounts[Function.Name]or 0
 else
@@ -14330,8 +14337,8 @@ end
 for FunctionIndex=#Functions,1,-1 do
 local Function=Functions[FunctionIndex]
 if Function.CallCount>0 then
-RemoveFunction(Function)
-ReplaceCalls(Ast,Function)
+remove_function(Function)
+replace_calls(Ast,Function)
 end
 end
 return Ast
@@ -14349,18 +14356,18 @@ local StepHandler=ModuleHandler:GetModule("StepHandler")
 local ControlFlowScrambling=StepHandler:AddStep("ControlFlowScrambling")
 local math_max,math_min,math_random=math.max,math.min,math.random
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function IsConstantCondition(Node)
+local function is_constant_condition(Node)
 return Node.type=="BooleanLiteral"
 or Node.type=="NilLiteral"
 or Node.type=="NumericLiteral"
 or Node.type=="StringLiteral"
 end
 
-local function ShouldSkipFunction(Node)
+local function should_skip_function(Node)
 if Node.type~="FunctionDeclaration"and Node.type~="FunctionExpression"then
 return false
 end
@@ -14372,11 +14379,11 @@ or Metadata.OMIT_CFF
 )
 end
 
-local function MakeNumber(Value)
+local function make_number(Value)
 return{type="NumericLiteral",value=Value,raw=tostring(Value)}
 end
 
-local function MakeEncodedCondition(Condition)
+local function make_encoded_condition(Condition)
 local TrueKey=math_random(1,2147483646)
 local FalseKey=math_random(1,2147483646)
 while FalseKey==TrueKey do
@@ -14388,14 +14395,14 @@ local Selected={
 type="LogicalExpression",
 operator="and",
 left=Condition,
-right=MakeNumber(TrueKey),
+right=make_number(TrueKey),
 inParens=true,
 }
 local Encoded={
 type="LogicalExpression",
 operator="or",
 left=Selected,
-right=MakeNumber(FalseKey),
+right=make_number(FalseKey),
 inParens=true,
 }
 
@@ -14403,7 +14410,7 @@ return{
 type="BinaryExpression",
 operator="==",
 left=Encoded,
-right=MakeNumber(TrueKey),
+right=make_number(TrueKey),
 }
 end
 
@@ -14411,43 +14418,43 @@ function ControlFlowScrambling:apply(Ast,Pipeline)
 local StepConfig=Pipeline.Config.Steps.ControlFlowScrambling or{}
 local Strength=math_min(math_max(StepConfig.Strength or 100,0),100)
 
-local function ScrambleCondition(Condition)
-if not IsNode(Condition)or IsConstantCondition(Condition)then
+local function scramble_condition(Condition)
+if not is_node(Condition)or is_constant_condition(Condition)then
 return Condition
 end
 if Strength<100 and math_random(1,100)>Strength then
 return Condition
 end
-return MakeEncodedCondition(Condition)
+return make_encoded_condition(Condition)
 end
 
-local function Walk(Node)
-if not IsNode(Node)or ShouldSkipFunction(Node)then
+local function walk(Node)
+if not is_node(Node)or should_skip_function(Node)then
 return
 end
 
 if Node.type=="IfStatement"or Node.type=="WhileStatement"then
 if Node.type=="WhileStatement"then
-Node.condition=ScrambleCondition(Node.condition)
+Node.condition=scramble_condition(Node.condition)
 else
 for _,Clause in next,Node.clauses or{}do
 if Clause.condition then
-Clause.condition=ScrambleCondition(Clause.condition)
+Clause.condition=scramble_condition(Clause.condition)
 end
 end
 end
 elseif Node.type=="RepeatStatement"or Node.type=="IfExpression"then
-Node.condition=ScrambleCondition(Node.condition)
+Node.condition=scramble_condition(Node.condition)
 end
 
 for Key,Value in next,Node do
 if type(Key)~="string"or Key~="MacroMetadata"then
-if IsNode(Value)then
-Walk(Value)
+if is_node(Value)then
+walk(Value)
 elseif type(Value)=="table"then
 for _,Child in next,Value do
-if IsNode(Child)then
-Walk(Child)
+if is_node(Child)then
+walk(Child)
 end
 end
 end
@@ -14455,7 +14462,7 @@ end
 end
 end
 
-Walk(Ast)
+walk(Ast)
 return Ast
 end
 
@@ -14470,15 +14477,15 @@ local bit32_bxor=bit32.bxor
 local table_insert,table_remove,table_sort=table.insert,table.remove,table.sort
 local ExitToken=4294967295
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function GenerateToken()
+local function generate_token()
 return math_random(1,2147483646)
 end
 
-local function GenerateName(Prefix)
+local function generate_name(Prefix)
 return Prefix..tostring(math_random(100000,999999))
 end
 
@@ -14486,67 +14493,67 @@ end
 
 
 
-local function MakeIdentifier(Name)
+local function make_identifier(Name)
 return{type="Identifier",name=Name,isLocal=true}
 end
 
-local function MakeNumberLiteral(Value)
+local function make_number_literal(Value)
 return{type="NumericLiteral",value=Value,raw=tostring(Value)}
 end
 
-local function MakeBoolLiteral(Value)
+local function make_bool_literal(Value)
 return{type="BooleanLiteral",value=Value,raw=Value and"true"or"false"}
 end
 
-local function MakeNilLiteral()
+local function make_nil_literal()
 return{type="NilLiteral"}
 end
 
-local function MakeLocalDecl(Names,Inits)
+local function make_local_declaration(Names,Inits)
 local Variables={}
 for _,Name in next,Names do
-Variables[#Variables+1]=MakeIdentifier(Name)
+Variables[#Variables+1]=make_identifier(Name)
 end
 return{type="LocalStatement",variables=Variables,init=Inits or{}}
 end
 
-local function MakeAssign(Variable,Value)
+local function make_assignment(Variable,Value)
 return{
 type="AssignmentStatement",
-variables={MakeIdentifier(Variable)},
+variables={make_identifier(Variable)},
 init={Value},
 }
 end
 
-local function MakeMultiAssign(Variables,Values)
+local function make_multi_assignment(Variables,Values)
 local Targets={}
 for _,Variable in next,Variables do
-Targets[#Targets+1]=MakeIdentifier(Variable)
+Targets[#Targets+1]=make_identifier(Variable)
 end
 return{type="AssignmentStatement",variables=Targets,init=Values}
 end
 
-local function MakeBinary(Op,Left,Right)
+local function make_binary_expression(Op,Left,Right)
 return{type="BinaryExpression",operator=Op,left=Left,right=Right}
 end
 
-local function MakeCall(Func,Args)
+local function make_call(Func,Args)
 return{type="CallExpression",base=Func,arguments=Args}
 end
 
-local function MakeXorExpression(A,B)
-return MakeCall(
+local function make_xor_expression(A,B)
+return make_call(
 {
 type="MemberExpression",
-base=MakeIdentifier("bit32"),
-identifier=MakeIdentifier("bxor"),
+base=make_identifier("bit32"),
+identifier=make_identifier("bxor"),
 indexer=".",
 },
 {A,B}
 )
 end
 
-local function MakeComparison(Op,Left,Right)
+local function make_comparison_expression(Op,Left,Right)
 return{type="BinaryExpression",operator=Op,left=Left,right=Right}
 end
 
@@ -14558,7 +14565,7 @@ end
 
 
 
-local function NewBlock(Token)
+local function new_block(Token)
 return{token=Token,stmts={},isReturn=false}
 end
 
@@ -14566,22 +14573,22 @@ end
 
 
 
-local function PushLoop(LoopStack,BreakToken,ContinueToken)
+local function push_loop(LoopStack,BreakToken,ContinueToken)
 LoopStack[#LoopStack+1]={breakToken=BreakToken,continueToken=ContinueToken}
 end
 
-local function PopLoop(LoopStack)
+local function pop_loop(LoopStack)
 table_remove(LoopStack)
 end
 
-local function GetLoopBreakToken(LoopStack)
+local function get_loop_break_token(LoopStack)
 if#LoopStack>0 then
 return LoopStack[#LoopStack].breakToken
 end
 return nil
 end
 
-local function GetLoopContinueToken(LoopStack)
+local function get_loop_continue_token(LoopStack)
 if#LoopStack>0 then
 return LoopStack[#LoopStack].continueToken
 end
@@ -14594,38 +14601,38 @@ end
 
 
 
-local function FlattenBody(Body)
+local function flatten_body(Body)
 local Blocks={}
 local Declarations={}
 
-local function MakeBlock()
-local Block=NewBlock(GenerateToken())
+local function make_block()
+local Block=new_block(generate_token())
 Blocks[#Blocks+1]=Block
 return Block
 end
 
 
-local function MakeStateSet(Token)
-return MakeAssign("CffState",MakeXorExpression(
-MakeNumberLiteral(Token),
-MakeIdentifier("CffKey")
+local function make_state_set(Token)
+return make_assignment("CffState",make_xor_expression(
+make_number_literal(Token),
+make_identifier("CffKey")
 ))
 end
 
 
 
-local function MakeConditionalJump(Condition,TrueToken,FalseToken)
+local function make_conditional_jump(Condition,TrueToken,FalseToken)
 return{
 type="IfStatement",
 clauses={
 {
 type="IfClause",
 condition=Condition,
-body={MakeStateSet(TrueToken)},
+body={make_state_set(TrueToken)},
 },
 {
 type="ElseClause",
-body={MakeStateSet(FalseToken)},
+body={make_state_set(FalseToken)},
 },
 },
 }
@@ -14633,9 +14640,9 @@ end
 
 
 
-local function ProcessStatements(Statements,CurrentBlock,LoopStack)
+local function process_statements(Statements,CurrentBlock,LoopStack)
 for _,Statement in next,Statements do local __DARKLUA_CONTINUE_188=false repeat
-if not IsNode(Statement)then __DARKLUA_CONTINUE_188=true
+if not is_node(Statement)then __DARKLUA_CONTINUE_188=true
 break
 end
 
@@ -14647,27 +14654,27 @@ CurrentBlock.isReturn=true
 return CurrentBlock
 
 elseif StmtType=="BreakStatement"then
-local BreakToken=GetLoopBreakToken(LoopStack)
+local BreakToken=get_loop_break_token(LoopStack)
 if BreakToken then
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeStateSet(BreakToken)
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_state_set(BreakToken)
 else
 CurrentBlock.stmts[#CurrentBlock.stmts+1]=Statement
 end
-CurrentBlock=MakeBlock()
+CurrentBlock=make_block()
 
 elseif StmtType=="IfStatement"then
 
-local AfterBlock=MakeBlock()
+local AfterBlock=make_block()
 local AfterToken=AfterBlock.token
 
 
 local ClauseTokens={}
 for _,Clause in next,Statement.clauses or{}do
-local ClauseBodyBlock=MakeBlock()
-ClauseBodyBlock=ProcessStatements(Clause.body or{},ClauseBodyBlock,LoopStack)
+local ClauseBodyBlock=make_block()
+ClauseBodyBlock=process_statements(Clause.body or{},ClauseBodyBlock,LoopStack)
 
 if not ClauseBodyBlock.isReturn then
-ClauseBodyBlock.stmts[#ClauseBodyBlock.stmts+1]=MakeStateSet(AfterToken)
+ClauseBodyBlock.stmts[#ClauseBodyBlock.stmts+1]=make_state_set(AfterToken)
 end
 ClauseTokens[#ClauseTokens+1]=ClauseBodyBlock.token
 end
@@ -14679,9 +14686,9 @@ local Clause=Statement.clauses[1]
 local ElseToken=AfterToken
 if Clause.type=="ElseClause"then
 
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeStateSet(ClauseTokens[1])
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_state_set(ClauseTokens[1])
 else
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeConditionalJump(
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_conditional_jump(
 Clause.condition,ClauseTokens[1],ElseToken
 )
 end
@@ -14692,14 +14699,14 @@ for Index,Clause in next,Statement.clauses or{}do
 if Clause.type=="ElseClause"then
 ChainClauses[#ChainClauses+1]={
 type="ElseClause",
-body={MakeStateSet(ClauseTokens[Index])},
+body={make_state_set(ClauseTokens[Index])},
 }
 else
 local ClauseType=(Clause.type=="IfClause")and"IfClause"or"ElseifClause"
 ChainClauses[#ChainClauses+1]={
 type=ClauseType,
 condition=Clause.condition,
-body={MakeStateSet(ClauseTokens[Index])},
+body={make_state_set(ClauseTokens[Index])},
 }
 end
 end
@@ -14711,7 +14718,7 @@ end
 if not HasElse then
 ChainClauses[#ChainClauses+1]={
 type="ElseClause",
-body={MakeStateSet(AfterToken)},
+body={make_state_set(AfterToken)},
 }
 end
 CurrentBlock.stmts[#CurrentBlock.stmts+1]={
@@ -14723,49 +14730,49 @@ end
 CurrentBlock=AfterBlock
 
 elseif StmtType=="WhileStatement"then
-local HeaderBlock=MakeBlock()
-local BodyBlock=MakeBlock()
-local ExitBlock=MakeBlock()
+local HeaderBlock=make_block()
+local BodyBlock=make_block()
+local ExitBlock=make_block()
 
-PushLoop(LoopStack,ExitBlock.token,HeaderBlock.token)
+push_loop(LoopStack,ExitBlock.token,HeaderBlock.token)
 
 
-HeaderBlock.stmts[#HeaderBlock.stmts+1]=MakeConditionalJump(
+HeaderBlock.stmts[#HeaderBlock.stmts+1]=make_conditional_jump(
 Statement.condition,BodyBlock.token,ExitBlock.token
 )
 
 
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeStateSet(HeaderBlock.token)
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_state_set(HeaderBlock.token)
 CurrentBlock=HeaderBlock
 
 
-BodyBlock=ProcessStatements(Statement.body or{},BodyBlock,LoopStack)
+BodyBlock=process_statements(Statement.body or{},BodyBlock,LoopStack)
 if not BodyBlock.isReturn then
-BodyBlock.stmts[#BodyBlock.stmts+1]=MakeStateSet(HeaderBlock.token)
+BodyBlock.stmts[#BodyBlock.stmts+1]=make_state_set(HeaderBlock.token)
 end
 
-PopLoop(LoopStack)
+pop_loop(LoopStack)
 CurrentBlock=ExitBlock
 
 elseif StmtType=="RepeatStatement"then
-local BodyBlock=MakeBlock()
-local FooterBlock=MakeBlock()
-local ExitBlock=MakeBlock()
+local BodyBlock=make_block()
+local FooterBlock=make_block()
+local ExitBlock=make_block()
 
-PushLoop(LoopStack,ExitBlock.token,FooterBlock.token)
+push_loop(LoopStack,ExitBlock.token,FooterBlock.token)
 
 
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeStateSet(BodyBlock.token)
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_state_set(BodyBlock.token)
 CurrentBlock=BodyBlock
 
 
-CurrentBlock=ProcessStatements(Statement.body or{},CurrentBlock,LoopStack)
+CurrentBlock=process_statements(Statement.body or{},CurrentBlock,LoopStack)
 if not CurrentBlock.isReturn then
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeStateSet(FooterBlock.token)
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_state_set(FooterBlock.token)
 end
 
 
-FooterBlock.stmts[#FooterBlock.stmts+1]=MakeConditionalJump(
+FooterBlock.stmts[#FooterBlock.stmts+1]=make_conditional_jump(
 {
 type="UnaryExpression",
 operator="not",
@@ -14775,52 +14782,52 @@ BodyBlock.token,
 ExitBlock.token
 )
 
-PopLoop(LoopStack)
+pop_loop(LoopStack)
 CurrentBlock=ExitBlock
 
 elseif StmtType=="NumericForStatement"or StmtType=="ForNumericStatement"then
 local Variable=Statement.variable
 local StartExpr=Statement.start
 local EndExpr=Statement["end"]or Statement.end_
-local StepExpr=Statement.step or MakeNumberLiteral(1)
-local EndName=GenerateName("CffForEnd")
-local StepName=GenerateName("CffForStep")
-Declarations[#Declarations+1]=MakeLocalDecl(
+local StepExpr=Statement.step or make_number_literal(1)
+local EndName=generate_name("CffForEnd")
+local StepName=generate_name("CffForStep")
+Declarations[#Declarations+1]=make_local_declaration(
 {EndName,StepName,Variable.name},
-{MakeNilLiteral(),MakeNilLiteral(),MakeNilLiteral()}
+{make_nil_literal(),make_nil_literal(),make_nil_literal()}
 )
 
-local InitBlock=MakeBlock()
-local HeaderBlock=MakeBlock()
-local BodyBlock=MakeBlock()
-local IncrementBlock=MakeBlock()
-local ExitBlock=MakeBlock()
+local InitBlock=make_block()
+local HeaderBlock=make_block()
+local BodyBlock=make_block()
+local IncrementBlock=make_block()
+local ExitBlock=make_block()
 
-PushLoop(LoopStack,ExitBlock.token,IncrementBlock.token)
+push_loop(LoopStack,ExitBlock.token,IncrementBlock.token)
 
 
-InitBlock.stmts[#InitBlock.stmts+1]=MakeMultiAssign(
+InitBlock.stmts[#InitBlock.stmts+1]=make_multi_assignment(
 {EndName,StepName,Variable.name},
 {StartExpr,EndExpr,StepExpr}
 )
-InitBlock.stmts[#InitBlock.stmts+1]=MakeStateSet(HeaderBlock.token)
+InitBlock.stmts[#InitBlock.stmts+1]=make_state_set(HeaderBlock.token)
 
 
-HeaderBlock.stmts[#HeaderBlock.stmts+1]=MakeConditionalJump(
+HeaderBlock.stmts[#HeaderBlock.stmts+1]=make_conditional_jump(
 {
 type="LogicalExpression",
 operator="or",
 left={
 type="LogicalExpression",
 operator="and",
-left=MakeComparison(">=",MakeIdentifier(StepName),MakeNumberLiteral(0)),
-right=MakeComparison("<=",MakeIdentifier(Variable.name),MakeIdentifier(EndName)),
+left=make_comparison_expression(">=",make_identifier(StepName),make_number_literal(0)),
+right=make_comparison_expression("<=",make_identifier(Variable.name),make_identifier(EndName)),
 },
 right={
 type="LogicalExpression",
 operator="and",
-left=MakeComparison("<",MakeIdentifier(StepName),MakeNumberLiteral(0)),
-right=MakeComparison(">=",MakeIdentifier(Variable.name),MakeIdentifier(EndName)),
+left=make_comparison_expression("<",make_identifier(StepName),make_number_literal(0)),
+right=make_comparison_expression(">=",make_identifier(Variable.name),make_identifier(EndName)),
 },
 },
 BodyBlock.token,
@@ -14828,76 +14835,76 @@ ExitBlock.token
 )
 
 
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeStateSet(InitBlock.token)
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_state_set(InitBlock.token)
 CurrentBlock=InitBlock
 
 
-BodyBlock=ProcessStatements(Statement.body or{},BodyBlock,LoopStack)
+BodyBlock=process_statements(Statement.body or{},BodyBlock,LoopStack)
 if not BodyBlock.isReturn then
-BodyBlock.stmts[#BodyBlock.stmts+1]=MakeStateSet(IncrementBlock.token)
+BodyBlock.stmts[#BodyBlock.stmts+1]=make_state_set(IncrementBlock.token)
 end
 
 
-IncrementBlock.stmts[#IncrementBlock.stmts+1]=MakeAssign(
+IncrementBlock.stmts[#IncrementBlock.stmts+1]=make_assignment(
 Variable.name,
-MakeBinary("+",MakeIdentifier(Variable.name),MakeIdentifier(StepName))
+make_binary_expression("+",make_identifier(Variable.name),make_identifier(StepName))
 )
-IncrementBlock.stmts[#IncrementBlock.stmts+1]=MakeStateSet(HeaderBlock.token)
+IncrementBlock.stmts[#IncrementBlock.stmts+1]=make_state_set(HeaderBlock.token)
 
-PopLoop(LoopStack)
+pop_loop(LoopStack)
 CurrentBlock=ExitBlock
 
 elseif StmtType=="GenericForStatement"or StmtType=="ForGenericStatement"then
 local Variables=Statement.variables
 local Iterators=Statement.iterators
 
-local InitBlock=MakeBlock()
-local HeaderBlock=MakeBlock()
-local BodyBlock=MakeBlock()
-local ExitBlock=MakeBlock()
+local InitBlock=make_block()
+local HeaderBlock=make_block()
+local BodyBlock=make_block()
+local ExitBlock=make_block()
 
-PushLoop(LoopStack,ExitBlock.token,HeaderBlock.token)
+push_loop(LoopStack,ExitBlock.token,HeaderBlock.token)
 
 
 InitBlock.stmts[#InitBlock.stmts+1]={
 type="LocalStatement",
 variables={
-MakeIdentifier("CffGenFunc"),
-MakeIdentifier("CffGenState"),
+make_identifier("CffGenFunc"),
+make_identifier("CffGenState"),
 },
-init={Iterators[1],Iterators[2]or MakeNilLiteral()},
+init={Iterators[1],Iterators[2]or make_nil_literal()},
 }
 
 local FirstValueVar="CffGenFirst"
-InitBlock.stmts[#InitBlock.stmts+1]=MakeLocalDecl(
+InitBlock.stmts[#InitBlock.stmts+1]=make_local_declaration(
 {FirstValueVar},
-{Iterators[3]or MakeNilLiteral()}
+{Iterators[3]or make_nil_literal()}
 )
 if#Variables>=1 then
-InitBlock.stmts[#InitBlock.stmts+1]=MakeAssign(Variables[1].name,MakeIdentifier(FirstValueVar))
+InitBlock.stmts[#InitBlock.stmts+1]=make_assignment(Variables[1].name,make_identifier(FirstValueVar))
 end
-InitBlock.stmts[#InitBlock.stmts+1]=MakeStateSet(HeaderBlock.token)
+InitBlock.stmts[#InitBlock.stmts+1]=make_state_set(HeaderBlock.token)
 
 
 
-HeaderBlock.stmts[#HeaderBlock.stmts+1]=MakeLocalDecl(
+HeaderBlock.stmts[#HeaderBlock.stmts+1]=make_local_declaration(
 {FirstValueVar},
 {
-MakeCall(
-MakeIdentifier("CffGenFunc"),
-{MakeIdentifier("CffGenState"),MakeIdentifier(FirstValueVar)}
+make_call(
+make_identifier("CffGenFunc"),
+{make_identifier("CffGenState"),make_identifier(FirstValueVar)}
 ),
 }
 )
 
-HeaderBlock.stmts[#HeaderBlock.stmts+1]=MakeConditionalJump(
-MakeComparison("~=",MakeIdentifier(FirstValueVar),MakeNilLiteral()),
+HeaderBlock.stmts[#HeaderBlock.stmts+1]=make_conditional_jump(
+make_comparison_expression("~=",make_identifier(FirstValueVar),make_nil_literal()),
 BodyBlock.token,
 ExitBlock.token
 )
 
 
-CurrentBlock.stmts[#CurrentBlock.stmts+1]=MakeStateSet(InitBlock.token)
+CurrentBlock.stmts[#CurrentBlock.stmts+1]=make_state_set(InitBlock.token)
 CurrentBlock=InitBlock
 
 
@@ -14907,25 +14914,25 @@ variables={},
 init={},
 }
 for VarIndex,Var in next,Variables do
-BodyBlock.stmts[#BodyBlock.stmts].variables[#BodyBlock.stmts[#BodyBlock.stmts].variables+1]=MakeIdentifier(Var.name)
+BodyBlock.stmts[#BodyBlock.stmts].variables[#BodyBlock.stmts[#BodyBlock.stmts].variables+1]=make_identifier(Var.name)
 if VarIndex==1 then
-BodyBlock.stmts[#BodyBlock.stmts].init[#BodyBlock.stmts[#BodyBlock.stmts].init+1]=MakeIdentifier(FirstValueVar)
+BodyBlock.stmts[#BodyBlock.stmts].init[#BodyBlock.stmts[#BodyBlock.stmts].init+1]=make_identifier(FirstValueVar)
 else
-BodyBlock.stmts[#BodyBlock.stmts].init[#BodyBlock.stmts[#BodyBlock.stmts].init+1]=MakeNilLiteral()
+BodyBlock.stmts[#BodyBlock.stmts].init[#BodyBlock.stmts[#BodyBlock.stmts].init+1]=make_nil_literal()
 end
 end
 
-BodyBlock=ProcessStatements(Statement.body or{},BodyBlock,LoopStack)
+BodyBlock=process_statements(Statement.body or{},BodyBlock,LoopStack)
 if not BodyBlock.isReturn then
-BodyBlock.stmts[#BodyBlock.stmts+1]=MakeStateSet(HeaderBlock.token)
+BodyBlock.stmts[#BodyBlock.stmts+1]=make_state_set(HeaderBlock.token)
 end
 
-PopLoop(LoopStack)
+pop_loop(LoopStack)
 CurrentBlock=ExitBlock
 
 elseif StmtType=="DoStatement"then
 if Statement.body then
-CurrentBlock=ProcessStatements(Statement.body,CurrentBlock,LoopStack)
+CurrentBlock=process_statements(Statement.body,CurrentBlock,LoopStack)
 end
 
 else
@@ -14935,10 +14942,10 @@ end
 return CurrentBlock
 end
 
-local EntryBlock=MakeBlock()
-local FinalBlock=ProcessStatements(Body,EntryBlock,{})
+local EntryBlock=make_block()
+local FinalBlock=process_statements(Body,EntryBlock,{})
 if not FinalBlock.isReturn then
-FinalBlock.stmts[#FinalBlock.stmts+1]=MakeStateSet(ExitToken)
+FinalBlock.stmts[#FinalBlock.stmts+1]=make_state_set(ExitToken)
 FinalBlock.isReturn=true
 end
 
@@ -14962,8 +14969,8 @@ type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeComparison("==",MakeIdentifier("Globals"),MakeBoolLiteral(true)),
-body={MakeAssign("CffState",MakeNumberLiteral(0))},
+condition=make_comparison_expression("==",make_identifier("Globals"),make_bool_literal(true)),
+body={make_assignment("CffState",make_number_literal(0))},
 },
 },
 },
@@ -14976,8 +14983,8 @@ type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeComparison("==",MakeIdentifier("CffState"),MakeIdentifier("CffKey")),
-body={MakeAssign("CffState",MakeNumberLiteral(0))},
+condition=make_comparison_expression("==",make_identifier("CffState"),make_identifier("CffKey")),
+body={make_assignment("CffState",make_number_literal(0))},
 },
 },
 },
@@ -14990,8 +14997,8 @@ type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeComparison("==",MakeIdentifier("Registers"),MakeBoolLiteral(true)),
-body={MakeAssign("CffState",MakeNumberLiteral(0))},
+condition=make_comparison_expression("==",make_identifier("Registers"),make_bool_literal(true)),
+body={make_assignment("CffState",make_number_literal(0))},
 },
 },
 },
@@ -15004,8 +15011,8 @@ type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeComparison("==",MakeIdentifier("CffKey"),MakeBoolLiteral(true)),
-body={MakeAssign("CffState",MakeNumberLiteral(0))},
+condition=make_comparison_expression("==",make_identifier("CffKey"),make_bool_literal(true)),
+body={make_assignment("CffState",make_number_literal(0))},
 },
 },
 },
@@ -15013,16 +15020,16 @@ body={MakeAssign("CffState",MakeNumberLiteral(0))},
 end,
 }
 
-local function GenerateDummyBlock()
+local function generate_dummy_block()
 local Template=DummyTemplates[math_random(1,#DummyTemplates)]
-local Block=NewBlock(GenerateToken())
+local Block=new_block(generate_token())
 for _,Stmt in next,Template()do
 Block.stmts[#Block.stmts+1]=Stmt
 end
 return Block
 end
 
-local function InsertDummyBlocks(Blocks,Strength)
+local function insert_dummy_blocks(Blocks,Strength)
 if Strength<=0 or#Blocks<=1 then
 return Blocks
 end
@@ -15038,11 +15045,11 @@ end
 local DummiesPerGap=math_max(math_floor(TotalDummies/math_max(#Blocks-1,1)),1)
 for _=1,math_max(#Blocks-1,1)do
 for _=1,DummiesPerGap do
-local Dummy=GenerateDummyBlock()
+local Dummy=generate_dummy_block()
 local TargetBlock=Blocks[math_random(1,#Blocks)]
-Dummy.stmts[#Dummy.stmts+1]=MakeAssign("CffState",MakeXorExpression(
-MakeNumberLiteral(TargetBlock.token),
-MakeIdentifier("CffKey")
+Dummy.stmts[#Dummy.stmts+1]=make_assignment("CffState",make_xor_expression(
+make_number_literal(TargetBlock.token),
+make_identifier("CffKey")
 ))
 Result[#Result+1]=Dummy
 end
@@ -15055,12 +15062,12 @@ end
 
 
 
-local function BuildStateMachine(Blocks,Declarations)
+local function build_state_machine(Blocks,Declarations)
 
 local TokenSet={}
 for _,Block in next,Blocks do
 while TokenSet[Block.token]do
-Block.token=GenerateToken()
+Block.token=generate_token()
 end
 TokenSet[Block.token]=true
 end
@@ -15071,16 +15078,16 @@ local CffKey=math_random(1,2147483646)
 local Body={}
 
 
-Body[1]=MakeLocalDecl(
+Body[1]=make_local_declaration(
 {"CffKey"},
-{MakeNumberLiteral(CffKey)}
+{make_number_literal(CffKey)}
 )
 
 
 local EntryToken=Blocks[1]and Blocks[1].token or 1
-Body[2]=MakeLocalDecl(
+Body[2]=make_local_declaration(
 {"CffState"},
-{MakeXorExpression(MakeNumberLiteral(EntryToken),MakeNumberLiteral(CffKey))}
+{make_xor_expression(make_number_literal(EntryToken),make_number_literal(CffKey))}
 )
 for _,Declaration in next,Declarations do
 Body[#Body+1]=Declaration
@@ -15097,9 +15104,9 @@ for _,Statement in next,Block.stmts do
 ClauseBody[#ClauseBody+1]=Statement
 end
 
-local Condition=MakeComparison("==",
-MakeXorExpression(MakeIdentifier("CffState"),MakeIdentifier("CffKey")),
-MakeNumberLiteral(Block.token)
+local Condition=make_comparison_expression("==",
+make_xor_expression(make_identifier("CffState"),make_identifier("CffKey")),
+make_number_literal(Block.token)
 )
 
 Clauses[#Clauses+1]={
@@ -15112,9 +15119,9 @@ end
 
 Clauses[#Clauses+1]={
 type="IfClause",
-condition=MakeComparison("==",
-MakeXorExpression(MakeIdentifier("CffState"),MakeIdentifier("CffKey")),
-MakeNumberLiteral(ExitToken)
+condition=make_comparison_expression("==",
+make_xor_expression(make_identifier("CffState"),make_identifier("CffKey")),
+make_number_literal(ExitToken)
 ),
 body={{type="BreakStatement"}},
 }
@@ -15131,7 +15138,7 @@ local JunkCount=math_random(1,math_floor(#Clauses/4))
 for _=1,JunkCount do
 local JunkClause={
 type="IfClause",
-condition=MakeComparison("==",MakeIdentifier("CffState"),MakeIdentifier("CffKey")),
+condition=make_comparison_expression("==",make_identifier("CffState"),make_identifier("CffKey")),
 body={},
 }
 table_insert(Clauses,math_random(1,#Clauses),JunkClause)
@@ -15140,7 +15147,7 @@ end
 
 Body[#Body+1]={
 type="WhileStatement",
-condition=MakeBoolLiteral(true),
+condition=make_bool_literal(true),
 body={
 {
 type="IfStatement",
@@ -15163,7 +15170,7 @@ local DeadCode=pipeline.Config.Steps.ControlFlowFlattening.DeadCode
 if DeadCode==nil then DeadCode=true end
 
 local Visited={}
-local function ContainsLoop(Node,Seen)
+local function contains_loop(Node,Seen)
 if type(Node)~="table"or Seen[Node]then
 return false
 end
@@ -15177,14 +15184,14 @@ or Node.type=="ForGenericStatement"then
 return true
 end
 for _,Value in next,Node do
-if type(Value)=="table"and ContainsLoop(Value,Seen)then
+if type(Value)=="table"and contains_loop(Value,Seen)then
 return true
 end
 end
 return false
 end
 
-local function HasRecursiveCall(Node,FunctionName,Seen)
+local function has_recursive_call(Node,FunctionName,Seen)
 if type(Node)~="table"or Seen[Node]then
 return false
 end
@@ -15193,15 +15200,15 @@ if Node.type=="CallExpression"and Node.base and Node.base.type=="Identifier"and 
 return true
 end
 for _,Value in next,Node do
-if type(Value)=="table"and HasRecursiveCall(Value,FunctionName,Seen)then
+if type(Value)=="table"and has_recursive_call(Value,FunctionName,Seen)then
 return true
 end
 end
 return false
 end
 
-local function Walk(Node)
-if not IsNode(Node)then
+local function walk(Node)
+if not is_node(Node)then
 return
 end
 if Visited[Node]then
@@ -15213,34 +15220,34 @@ if Node.type=="FunctionDeclaration"then
 local Meta=Node.MacroMetadata or Metadata[Node]or{}
 local ShouldFlatten=not(Meta.OMIT or Meta.OMIT_FUNCTION or Meta.OMIT_CFF)
 local FunctionName=Node.identifier and Node.identifier.name
-local IsRecursive=FunctionName and HasRecursiveCall(Node.body,FunctionName,{})or false
-local HasLoop=ContainsLoop(Node.body,{})
+local IsRecursive=FunctionName and has_recursive_call(Node.body,FunctionName,{})or false
+local HasLoop=contains_loop(Node.body,{})
 
 if ShouldFlatten and not IsRecursive and not HasLoop and Node.body then
-local Blocks,Declarations=FlattenBody(Node.body)
+local Blocks,Declarations=flatten_body(Node.body)
 if#Blocks>1 then
 if DeadCode then
-Blocks=InsertDummyBlocks(Blocks,Strength)
+Blocks=insert_dummy_blocks(Blocks,Strength)
 end
-Node.body=BuildStateMachine(Blocks,Declarations)
+Node.body=build_state_machine(Blocks,Declarations)
 end
 end
 end
 
 for Key,Value in next,Node do
-if IsNode(Value)then
-Walk(Value)
+if is_node(Value)then
+walk(Value)
 elseif type(Value)=="table"then
 for _,Child in next,Value do
-if IsNode(Child)then
-Walk(Child)
+if is_node(Child)then
+walk(Child)
 end
 end
 end
 end
 end
 
-Walk(ast)
+walk(ast)
 return ast
 end
 
@@ -15251,21 +15258,21 @@ local StepHandler=ModuleHandler:GetModule("StepHandler")
 
 local ArithmeticToExpression=StepHandler:AddStep("ArithmeticToExpression")
 
-local Random=math.random
+local math_random=math.random
 
-local function NumNode(Value)
+local function numeric_node(Value)
 return{type="NumericLiteral",value=Value,raw=tostring(Value)}
 end
 
-local function BinOp(Operator,Left,Right)
+local function binary_operator(Operator,Left,Right)
 return{type="BinaryExpression",operator=Operator,left=Left,right=Right,inParens=true}
 end
 
-local function UnaryOp(Operator,Argument)
+local function unary_operator(Operator,Argument)
 return{type="UnaryExpression",operator=Operator,argument=Argument}
 end
 
-local function Bit32Call(FunctionName,...)
+local function bit32_call(FunctionName,...)
 return{
 type="CallExpression",
 base={
@@ -15278,7 +15285,7 @@ arguments={...},
 }
 end
 
-local function CloneNode(Node)
+local function clone_node(Node)
 local Copy={}
 for Key,Value in next,Node do
 Copy[Key]=Value
@@ -15286,48 +15293,48 @@ end
 return Copy
 end
 
-local function TransformAddition(Left,Right)
-local Strategy=Random(1,5)
+local function transform_addition(Left,Right)
+local Strategy=math_random(1,5)
 if Strategy==1 then
-return BinOp("+",
-Bit32Call("bxor",CloneNode(Left),CloneNode(Right)),
-Bit32Call("lshift",Bit32Call("band",CloneNode(Left),CloneNode(Right)),NumNode(1))
+return binary_operator("+",
+bit32_call("bxor",clone_node(Left),clone_node(Right)),
+bit32_call("lshift",bit32_call("band",clone_node(Left),clone_node(Right)),numeric_node(1))
 )
 elseif Strategy==2 then
-return BinOp("+",
-Bit32Call("bor",CloneNode(Left),CloneNode(Right)),
-Bit32Call("band",CloneNode(Left),CloneNode(Right))
+return binary_operator("+",
+bit32_call("bor",clone_node(Left),clone_node(Right)),
+bit32_call("band",clone_node(Left),clone_node(Right))
 )
 elseif Strategy==3 then
-return BinOp("-",CloneNode(Left),UnaryOp("-",CloneNode(Right)))
+return binary_operator("-",clone_node(Left),unary_operator("-",clone_node(Right)))
 elseif Strategy==4 then
-return BinOp("-",CloneNode(Right),UnaryOp("-",CloneNode(Left)))
+return binary_operator("-",clone_node(Right),unary_operator("-",clone_node(Left)))
 else
-return BinOp("+",CloneNode(Left),BinOp("*",CloneNode(Right),NumNode(1)))
+return binary_operator("+",clone_node(Left),binary_operator("*",clone_node(Right),numeric_node(1)))
 end
 end
 
-local function TransformSubtraction(Left,Right)
-if Random(1,2)==1 then
-return BinOp("+",CloneNode(Left),UnaryOp("-",CloneNode(Right)))
+local function transform_subtraction(Left,Right)
+if math_random(1,2)==1 then
+return binary_operator("+",clone_node(Left),unary_operator("-",clone_node(Right)))
 else
-return BinOp("-",
-Bit32Call("bxor",CloneNode(Left),CloneNode(Right)),
-Bit32Call("lshift",Bit32Call("band",Bit32Call("bnot",CloneNode(Left)),CloneNode(Right)),NumNode(1))
+return binary_operator("-",
+bit32_call("bxor",clone_node(Left),clone_node(Right)),
+bit32_call("lshift",bit32_call("band",bit32_call("bnot",clone_node(Left)),clone_node(Right)),numeric_node(1))
 )
 end
 end
 
-local function TransformNegation(Argument)
-return BinOp("-",NumNode(0),CloneNode(Argument))
+local function transform_negation(Argument)
+return binary_operator("-",numeric_node(0),clone_node(Argument))
 end
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function IsNumericLiteral(Node)
-return IsNode(Node)and Node.type=="NumericLiteral"
+local function is_numeric_literal(Node)
+return is_node(Node)and Node.type=="NumericLiteral"
 end
 
 local NumericSafeOps={
@@ -15337,80 +15344,80 @@ local NumericSafeOps={
 
 
 
-local function IsSafeNumeric(Node)
-if not IsNode(Node)then
+local function is_safe_numeric(Node)
+if not is_node(Node)then
 return false
 end
 if Node.type=="NumericLiteral"then
 return true
 elseif Node.type=="UnaryExpression"and Node.operator=="-"then
-return IsSafeNumeric(Node.argument)
+return is_safe_numeric(Node.argument)
 elseif Node.type=="UnaryExpression"and Node.operator=="not"then
 return false
 elseif Node.type=="BinaryExpression"and NumericSafeOps[Node.operator]then
-return IsSafeNumeric(Node.left)and IsSafeNumeric(Node.right)
+return is_safe_numeric(Node.left)and is_safe_numeric(Node.right)
 end
 return false
 end
 
-local function TransformEquality(Left,Right)
-if IsNumericLiteral(Left)and IsNumericLiteral(Right)and Random(1,2)==1 then
-return BinOp("==",Bit32Call("bxor",CloneNode(Left),CloneNode(Right)),NumNode(0))
+local function transform_equality(Left,Right)
+if is_numeric_literal(Left)and is_numeric_literal(Right)and math_random(1,2)==1 then
+return binary_operator("==",bit32_call("bxor",clone_node(Left),clone_node(Right)),numeric_node(0))
 else
-return UnaryOp("not",BinOp("~=",CloneNode(Left),CloneNode(Right)))
+return unary_operator("not",binary_operator("~=",clone_node(Left),clone_node(Right)))
 end
 end
 
-local function TransformInequality(Left,Right)
-if IsNumericLiteral(Left)and IsNumericLiteral(Right)and Random(1,2)==1 then
-return BinOp("~=",Bit32Call("bxor",CloneNode(Left),CloneNode(Right)),NumNode(0))
+local function transform_inequality(Left,Right)
+if is_numeric_literal(Left)and is_numeric_literal(Right)and math_random(1,2)==1 then
+return binary_operator("~=",bit32_call("bxor",clone_node(Left),clone_node(Right)),numeric_node(0))
 else
-return UnaryOp("not",BinOp("==",CloneNode(Left),CloneNode(Right)))
+return unary_operator("not",binary_operator("==",clone_node(Left),clone_node(Right)))
 end
 end
 
-local function WalkTransform(Node)
+local function walk_transform(Node)
 if type(Node)~="table"then
 return
 end
 
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
-WalkTransform(Child)
+if is_node(Child)then
+walk_transform(Child)
 elseif type(Child)=="table"then
-WalkTransform(Child)
+walk_transform(Child)
 end
 end
 for Field,Value in next,Node do
 if type(Field)=="string"then
-if IsNode(Value)then
-WalkTransform(Value)
+if is_node(Value)then
+walk_transform(Value)
 elseif type(Value)=="table"then
-WalkTransform(Value)
+walk_transform(Value)
 end
 end
 end
 
 if Node.type=="BinaryExpression"then
-if Random(1,3)~=1 then
+if math_random(1,3)~=1 then
 return
 end
 
 local Operator=Node.operator
 local Replacement
 if Operator=="+"then
-if IsSafeNumeric(Node.left)and IsSafeNumeric(Node.right)then
-Replacement=TransformAddition(Node.left,Node.right)
+if is_safe_numeric(Node.left)and is_safe_numeric(Node.right)then
+Replacement=transform_addition(Node.left,Node.right)
 end
 elseif Operator=="-"then
-if IsSafeNumeric(Node.left)and IsSafeNumeric(Node.right)then
-Replacement=TransformSubtraction(Node.left,Node.right)
+if is_safe_numeric(Node.left)and is_safe_numeric(Node.right)then
+Replacement=transform_subtraction(Node.left,Node.right)
 end
 elseif Operator=="=="then
-Replacement=TransformEquality(Node.left,Node.right)
+Replacement=transform_equality(Node.left,Node.right)
 elseif Operator=="~="then
-Replacement=TransformInequality(Node.left,Node.right)
+Replacement=transform_inequality(Node.left,Node.right)
 end
 
 if Replacement then
@@ -15418,21 +15425,21 @@ for Key in next,Node do Node[Key]=nil end
 for Key,Value in next,Replacement do Node[Key]=Value end
 end
 elseif Node.type=="UnaryExpression"and Node.operator=="-"then
-if Random(1,4)~=1 then
+if math_random(1,4)~=1 then
 return
 end
-if not IsSafeNumeric(Node.argument)then
+if not is_safe_numeric(Node.argument)then
 return
 end
 
-local Replacement=TransformNegation(Node.argument)
+local Replacement=transform_negation(Node.argument)
 for Key in next,Node do Node[Key]=nil end
 for Key,Value in next,Replacement do Node[Key]=Value end
 end
 end
 
 function ArithmeticToExpression:apply(ast,pipeline)
-WalkTransform(ast)
+walk_transform(ast)
 return ast
 end
 
@@ -15695,11 +15702,11 @@ local Renderer=__DARKLUA_BUNDLE_MODULES.i()
 
 Vmify.InjectedStatements={}
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function BuildMacroRegistry(Pipeline)
+local function build_macro_registry(Pipeline)
 local MacroList=Pipeline.Config.DeveloperSettings.Macros.MacroList
 local Available={}
 
@@ -15747,14 +15754,14 @@ end
 
 function Vmify:apply(ast,Pipeline)
 Pipeline.Ast=ast
-BuildMacroRegistry(Pipeline)
+build_macro_registry(Pipeline)
 
 
 
 
 local NativeSources={}
-local function ExtractNativeFunctions(Node,Parent,Key)
-if not IsNode(Node)then
+local function extract_native_functions(Node,Parent,Key)
+if not is_node(Node)then
 return
 end
 if Node.type=="FunctionDeclaration"and Node.MacroMetadata and(Node.MacroMetadata.NO_VIRTUALIZE or Node.MacroMetadata.OMIT_VM)then
@@ -15792,24 +15799,24 @@ end
 end
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
-ExtractNativeFunctions(Child,Node,Index)
+if is_node(Child)then
+extract_native_functions(Child,Node,Index)
 elseif type(Child)=="table"then
 for SubIndex,SubChild in next,Child do
-if IsNode(SubChild)then
-ExtractNativeFunctions(SubChild,Child,SubIndex)
+if is_node(SubChild)then
+extract_native_functions(SubChild,Child,SubIndex)
 end
 end
 end
 end
 for Field,Value in next,Node do
 if type(Field)=="string"then
-if IsNode(Value)then
-ExtractNativeFunctions(Value,Node,Field)
+if is_node(Value)then
+extract_native_functions(Value,Node,Field)
 elseif type(Value)=="table"then
 for SubIndex,SubChild in next,Value do
-if IsNode(SubChild)then
-ExtractNativeFunctions(SubChild,Value,SubIndex)
+if is_node(SubChild)then
+extract_native_functions(SubChild,Value,SubIndex)
 end
 end
 end
@@ -15817,7 +15824,7 @@ end
 end
 end
 for Index,Statement in next,ast.body do
-ExtractNativeFunctions(Statement,ast.body,Index)
+extract_native_functions(Statement,ast.body,Index)
 end
 
 if#self.InjectedStatements>0 then
@@ -15936,10 +15943,10 @@ local StepHandler=ModuleHandler:GetModule("StepHandler")
 
 local BoolToExpression=StepHandler:AddStep("BoolToExpression")
 
-local Random=math.random
+local math_random=math.random
 local table_insert=table.insert
 
-local function NumNode(Value)
+local function numeric_node(Value)
 return{
 type="NumericLiteral",
 value=Value,
@@ -15947,7 +15954,7 @@ raw=tostring(Value),
 }
 end
 
-local function BinOp(Operator,Left,Right)
+local function binary_operator(Operator,Left,Right)
 return{
 type="BinaryExpression",
 operator=Operator,
@@ -15956,7 +15963,7 @@ right=Right,
 }
 end
 
-local function LogOp(Operator,Left,Right)
+local function logical_operator(Operator,Left,Right)
 return{
 type="LogicalExpression",
 operator=Operator,
@@ -15965,26 +15972,26 @@ right=Right,
 }
 end
 
-local function GenerateComplexOp(TargetBool,Depth)
+local function generate_complex_operator(TargetBool,Depth)
 Depth=Depth or 0
 if Depth>2 then
-local Anchor=Random(1,10000)
+local Anchor=math_random(1,10000)
 if TargetBool then
-return BinOp("==",NumNode(Anchor),NumNode(Anchor))
+return binary_operator("==",numeric_node(Anchor),numeric_node(Anchor))
 else
-return BinOp("~=",NumNode(Anchor),NumNode(Anchor))
+return binary_operator("~=",numeric_node(Anchor),numeric_node(Anchor))
 end
 end
 
-local Strategy=Random(1,4)
+local Strategy=math_random(1,4)
 if Strategy==1 then
-local OperandA=Random(1,100)
-local OperandB=Random(1,100)
+local OperandA=math_random(1,100)
+local OperandB=math_random(1,100)
 local Sum=OperandA+OperandB
-local Offset=TargetBool and 0 or Random(1,10)
-return BinOp("==",BinOp("+",NumNode(OperandA),NumNode(OperandB)),NumNode(Sum+Offset))
+local Offset=TargetBool and 0 or math_random(1,10)
+return binary_operator("==",binary_operator("+",numeric_node(OperandA),numeric_node(OperandB)),numeric_node(Sum+Offset))
 elseif Strategy==2 then
-local Inner=GenerateComplexOp(not TargetBool,Depth+1)
+local Inner=generate_complex_operator(not TargetBool,Depth+1)
 Inner.inParens=true
 return{
 type="UnaryExpression",
@@ -15993,70 +16000,70 @@ argument=Inner
 }
 elseif Strategy==3 then
 if TargetBool then
-if Random(1,2)==1 then
-return LogOp("and",GenerateComplexOp(true,Depth+1),GenerateComplexOp(true,Depth+1))
+if math_random(1,2)==1 then
+return logical_operator("and",generate_complex_operator(true,Depth+1),generate_complex_operator(true,Depth+1))
 else
-return LogOp("or",GenerateComplexOp(true,Depth+1),GenerateComplexOp(false,Depth+1))
+return logical_operator("or",generate_complex_operator(true,Depth+1),generate_complex_operator(false,Depth+1))
 end
 else
-if Random(1,2)==1 then
-return LogOp("or",GenerateComplexOp(false,Depth+1),GenerateComplexOp(false,Depth+1))
+if math_random(1,2)==1 then
+return logical_operator("or",generate_complex_operator(false,Depth+1),generate_complex_operator(false,Depth+1))
 else
-return LogOp("and",GenerateComplexOp(false,Depth+1),GenerateComplexOp(true,Depth+1))
+return logical_operator("and",generate_complex_operator(false,Depth+1),generate_complex_operator(true,Depth+1))
 end
 end
 else
-local OperandA=Random(1,1000)
-local OperandB=Random(1,1000)
+local OperandA=math_random(1,1000)
+local OperandB=math_random(1,1000)
 if OperandA==OperandB then
 OperandB=OperandB+1
 end
 if TargetBool then
-if OperandA>OperandB then return BinOp(">",NumNode(OperandA),NumNode(OperandB))
-else return BinOp("<",NumNode(OperandA),NumNode(OperandB))end
+if OperandA>OperandB then return binary_operator(">",numeric_node(OperandA),numeric_node(OperandB))
+else return binary_operator("<",numeric_node(OperandA),numeric_node(OperandB))end
 else
-if OperandA>OperandB then return BinOp("<",NumNode(OperandA),NumNode(OperandB))
-else return BinOp(">",NumNode(OperandA),NumNode(OperandB))end
+if OperandA>OperandB then return binary_operator("<",numeric_node(OperandA),numeric_node(OperandB))
+else return binary_operator(">",numeric_node(OperandA),numeric_node(OperandB))end
 end
 end
 end
 
-local function GenerateTrueExpression()
-return GenerateComplexOp(true,0)
+local function generate_true_expression()
+return generate_complex_operator(true,0)
 end
 
-local function GenerateFalseExpression()
-return GenerateComplexOp(false,0)
+local function generate_false_expression()
+return generate_complex_operator(false,0)
 end
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function CollectLiterals(Node,Accumulator)
+local function collect_literals(Node,Accumulator)
 if Node.type=="FunctionDeclaration"and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
 return
 end
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
+if is_node(Child)then
 if Child.type=="BooleanLiteral"then
 table_insert(Accumulator,Child)
 end
-CollectLiterals(Child,Accumulator)
+collect_literals(Child,Accumulator)
 elseif type(Child)=="table"then
-CollectLiterals(Child,Accumulator)
+collect_literals(Child,Accumulator)
 end
 end
 for Field,Value in next,Node do
 if type(Field)=="string"then
-if IsNode(Value)then
+if is_node(Value)then
 if Value.type=="BooleanLiteral"then
 table_insert(Accumulator,Value)
 end
-CollectLiterals(Value,Accumulator)
+collect_literals(Value,Accumulator)
 elseif type(Value)=="table"then
-CollectLiterals(Value,Accumulator)
+collect_literals(Value,Accumulator)
 end
 end
 end
@@ -16064,11 +16071,11 @@ end
 
 function BoolToExpression:apply(ast,pipeline)
 local Literals={}
-CollectLiterals(ast,Literals)
+collect_literals(ast,Literals)
 
 for _,Node in next,Literals do
 if Node.type=="BooleanLiteral"then
-local Replacement=Node.value and GenerateTrueExpression()or GenerateFalseExpression()
+local Replacement=Node.value and generate_true_expression()or generate_false_expression()
 Replacement.inParens=true
 
 for Key in next,Node do
@@ -16092,7 +16099,7 @@ local PadPayload=StepHandler:AddStep("PadPayload")
 local math_random=math.random
 local table_insert=table.insert
 
-local function DummyIf()
+local function dummy_if()
 local RandomValue=math_random(1,1000)
 return{
 type="IfStatement",
@@ -16117,7 +16124,7 @@ init={{type="NumericLiteral",value=RandomValue,raw=tostring(RandomValue)}}
 }
 end
 
-local function CollectBlocks(Node,Blocks)
+local function collect_blocks(Node,Blocks)
 if type(Node)~="table"then
 return
 end
@@ -16135,7 +16142,7 @@ end
 for Index=1,#Node do
 local Child=Node[Index]
 if type(Child)=="table"then
-CollectBlocks(Child,Blocks)
+collect_blocks(Child,Blocks)
 end
 end
 end
@@ -16146,7 +16153,7 @@ return ast
 end
 
 local Blocks={}
-CollectBlocks(ast,Blocks)
+collect_blocks(ast,Blocks)
 
 if#Blocks==0 then
 table_insert(Blocks,ast.body)
@@ -16157,7 +16164,7 @@ local Count=pipeline.Config.Steps.PadPayload.Count or 10
 for Index=1,Count do
 local TargetBlock=Blocks[math_random(1,#Blocks)]
 local InsertIndex=math_random(1,#TargetBlock+1)
-table_insert(TargetBlock,InsertIndex,DummyIf())
+table_insert(TargetBlock,InsertIndex,dummy_if())
 end
 
 return ast
@@ -16202,22 +16209,22 @@ local GlobalProxyNames=__DARKLUA_BUNDLE_MODULES.x()
 local ConstantArray=StepHandler:AddStep("ConstantArray")
 local table_insert=table.insert
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function DeepCopy(Node)
+local function deep_copy(Node)
 if type(Node)~="table"then
 return Node
 end
 local Copy={}
 for Key,Value in next,Node do
-Copy[Key]=DeepCopy(Value)
+Copy[Key]=deep_copy(Value)
 end
 return Copy
 end
 
-local function IsGlobalBase(Node)
+local function is_global_base(Node)
 if Node.type=="Identifier"then
 return Node.isLocal==false
 end
@@ -16227,7 +16234,7 @@ end
 return false
 end
 
-local function BaseGlobalName(Node)
+local function base_global_name(Node)
 if Node.type=="Identifier"then
 return Node.name
 end
@@ -16237,13 +16244,13 @@ end
 return nil
 end
 
-local function IsExcludedGlobal(Node,UseAddProto)
-local Name=BaseGlobalName(Node)
+local function is_excluded_global(Node,UseAddProto)
+local Name=base_global_name(Node)
 return UseAddProto and Name~=nil and GlobalProxyNames[Name]==true
 end
 
-local function MemberKey(Node)
-local BaseName=BaseGlobalName(Node.base)
+local function member_key(Node)
+local BaseName=base_global_name(Node.base)
 if not BaseName then
 return nil
 end
@@ -16254,13 +16261,13 @@ function ConstantArray:apply(ast,pipeline)
 local Collected,IndexByKey,Nodes={},{},{}
 local UseAddProto=pipeline.Config.Steps.AddProto.Enabled~=false
 
-local function Visit(Node)
+local function visit(Node)
 if
 Node.type=="MemberExpression"
-and IsGlobalBase(Node.base)
-and not IsExcludedGlobal(Node.base,UseAddProto)
+and is_global_base(Node.base)
+and not is_excluded_global(Node.base,UseAddProto)
 then
-local Key=MemberKey(Node)
+local Key=member_key(Node)
 if Key then
 if not IndexByKey[Key]then
 IndexByKey[Key]=#Collected+1
@@ -16273,7 +16280,7 @@ Node.type=="CallExpression"
 and Node.base
 and Node.base.type=="Identifier"
 and Node.base.isLocal==false
-and not IsExcludedGlobal(Node.base,UseAddProto)
+and not is_excluded_global(Node.base,UseAddProto)
 then
 local BaseName=Node.base.name
 if not IndexByKey[BaseName]then
@@ -16285,36 +16292,36 @@ end
 end
 
 
-local function DebugDump()
+local function debug_dump()
 local Keys={}
 for K in next,IndexByKey do Keys[#Keys+1]=K end
 table.sort(Keys)
 warn("[ConstantArray] collected",#Collected,"keys:",table.concat(Keys,", "))
 end
 
-local function Walk(Node)
+local function walk(Node)
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
-Visit(Child)
-Walk(Child)
+if is_node(Child)then
+visit(Child)
+walk(Child)
 elseif type(Child)=="table"then
-Walk(Child)
+walk(Child)
 end
 end
 for Field,Value in next,Node do
 if type(Field)=="string"then
-if IsNode(Value)then
-Visit(Value)
-Walk(Value)
+if is_node(Value)then
+visit(Value)
+walk(Value)
 elseif type(Value)=="table"then
-Walk(Value)
+walk(Value)
 end
 end
 end
 end
 
-Walk(ast)
+walk(ast)
 
 if#Collected==0 then
 return ast
@@ -16329,11 +16336,11 @@ local Entries={}
 for Index,OriginalNode in next,Collected do
 Entries[Index]={
 type="TableValue",
-value=DeepCopy(OriginalNode),
+value=deep_copy(OriginalNode),
 }
 
 if OriginalNode.type=="MemberExpression"then
-local BaseName=BaseGlobalName(OriginalNode.base)
+local BaseName=base_global_name(OriginalNode.base)
 if BaseName and not SeenGlobals[BaseName]then
 SeenGlobals[BaseName]=true
 table_insert(ast.globals,{type="Identifier",name=BaseName,isLocal=false})
@@ -16350,7 +16357,7 @@ end
 for _,Node in next,Nodes do
 local Key
 if Node.type=="MemberExpression"then
-Key=MemberKey(Node)
+Key=member_key(Node)
 else
 Key=Node.name
 end
@@ -16397,36 +16404,36 @@ local Alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz}~
 
 local MinChunkLength,MaxChunkLength=2,5
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function WalkCollect(Node,Collector,Parent,ParentKey)
+local function walk_collect(Node,Collector,Parent,ParentKey)
 if type(Node)~="table"then
 return
 end
 
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
+if is_node(Child)then
 if Child.type=="StringLiteral"then
 Collector[#Collector+1]={Node=Child,Key=Index,Parent=Node}
 end
-WalkCollect(Child,Collector,Node,Index)
+walk_collect(Child,Collector,Node,Index)
 elseif type(Child)=="table"then
-WalkCollect(Child,Collector,Node,Index)
+walk_collect(Child,Collector,Node,Index)
 end
 end
 
 for Field,Value in next,Node do
 if type(Field)=="string"then
-if IsNode(Value)then
+if is_node(Value)then
 if Value.type=="StringLiteral"then
 Collector[#Collector+1]={Node=Value,Key=Field,Parent=Node}
 end
-WalkCollect(Value,Collector,Node,Field)
+walk_collect(Value,Collector,Node,Field)
 elseif type(Value)=="table"then
-WalkCollect(Value,Collector,Node,Field)
+walk_collect(Value,Collector,Node,Field)
 end
 end
 end
@@ -16439,7 +16446,7 @@ DecodeCode=true,
 DecodeNumbers=true,
 }
 
-local function IsProtected(Entry)
+local function is_protected(Entry)
 local Parent=Entry.Parent
 if not Parent then
 return false
@@ -16468,7 +16475,7 @@ end
 return false
 end
 
-local function MakeDecodeCall(ShuffledChunks,ShuffleOrder)
+local function make_decode_call(ShuffledChunks,ShuffleOrder)
 local Fields={}
 local Count=#ShuffleOrder
 
@@ -16519,12 +16526,12 @@ end
 
 function SplitStrings:apply(ast,pipeline)
 local Collected={}
-WalkCollect(ast,Collected,nil,nil)
+walk_collect(ast,Collected,nil,nil)
 
 local Eligible={}
 for _,Entry in next,Collected do
 local Value=Entry.Node.value
-if Value and#Value>=3 and Value~=Alphabet and not IsProtected(Entry)then
+if Value and#Value>=3 and Value~=Alphabet and not is_protected(Entry)then
 Eligible[#Eligible+1]=Entry
 end
 end
@@ -16568,7 +16575,7 @@ for Index=1,#Chunks do
 ShuffledChunks[ShuffleOrder[Index] ]=Chunks[Index]
 end
 
-local Replacement=MakeDecodeCall(ShuffledChunks,ShuffleOrder)
+local Replacement=make_decode_call(ShuffledChunks,ShuffleOrder)
 for Key in next,Entry.Node do
 Entry.Node[Key]=nil
 end
@@ -16611,17 +16618,17 @@ local GlobalProxyNames=__DARKLUA_BUNDLE_MODULES.x()
 local AddProto=StepHandler:AddStep("AddProto")
 local table_insert,table_remove=table.insert,table.remove
 
-local function IsLocalStatement(Statement,Name)
+local function is_local_statement(Statement,Name)
 return Statement.type=="LocalStatement"
 and#Statement.variables>0
 and Statement.variables[1].name==Name
 end
 
-local function MakeVararg()
+local function make_vararg()
 return{type="VarargLiteral",value="...",raw="..."}
 end
 
-local function MakeGlobalsProxy()
+local function make_globals_proxy()
 return{
 type="LocalStatement",
 variables={{type="Identifier",name="Globals",isLocal=true}},
@@ -16661,7 +16668,7 @@ body={},
 }
 end
 
-local function ReplaceGlobals(Node,ExcludedIndexes)
+local function replace_globals(Node,ExcludedIndexes)
 if type(Node)~="table"then
 return
 end
@@ -16694,7 +16701,7 @@ end
 
 for _,Child in next,Node do
 if type(Child)=="table"then
-ReplaceGlobals(Child,ExcludedIndexes)
+replace_globals(Child,ExcludedIndexes)
 end
 end
 end
@@ -16708,7 +16715,7 @@ type="FunctionDeclaration",
 identifier=nil,
 isLocal=false,
 inParens=true,
-parameters={MakeVararg()},
+parameters={make_vararg()},
 body=OldBody,
 }
 
@@ -16717,7 +16724,7 @@ type="ReturnStatement",
 arguments={{
 type="CallExpression",
 base=Proto,
-arguments={MakeVararg()},
+arguments={make_vararg()},
 }},
 })
 
@@ -16730,7 +16737,7 @@ end
 local GlobalsDataStatement
 local GlobalsDataIndex
 for Index,Statement in next,OldBody do
-if IsLocalStatement(Statement,"Globals")then
+if is_local_statement(Statement,"Globals")then
 local Init=Statement.init[1]
 if Init and Init.type=="TableConstructorExpression"then
 Statement.variables[1].name="_GlobalsData"
@@ -16753,7 +16760,7 @@ if not GlobalsDataStatement then
 return Ast
 end
 
-table_insert(OldBody,GlobalsDataIndex+1,MakeGlobalsProxy())
+table_insert(OldBody,GlobalsDataIndex+1,make_globals_proxy())
 
 local Init=GlobalsDataStatement.init[1]
 local ExcludedIndexes={}
@@ -16767,8 +16774,8 @@ ExcludedIndexes[Name]=BaseIndex+NameIndex-1
 end
 
 for _,Statement in next,OldBody do
-if not(IsLocalStatement(Statement,"_GlobalsData")or IsLocalStatement(Statement,"Globals"))then
-ReplaceGlobals(Statement,ExcludedIndexes)
+if not(is_local_statement(Statement,"_GlobalsData")or is_local_statement(Statement,"Globals"))then
+replace_globals(Statement,ExcludedIndexes)
 end
 end
 
@@ -16783,54 +16790,54 @@ local StepHandler=ModuleHandler:GetModule("StepHandler")
 local ProxifyLocals=StepHandler:AddStep("ProxifyLocals")
 local table_insert,table_remove=table.insert,table.remove
 
-local function IsNode(Value)
+local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
 end
 
-local function MakeIdentifier(Name,IsLocal)
+local function make_identifier(Name,IsLocal)
 return{type="Identifier",name=Name,isLocal=IsLocal~=false}
 end
 
-local function MakeMemberDot(Base,MemberName)
+local function make_member_dot(Base,MemberName)
 return{
 type="MemberExpression",
 indexer=".",
-identifier=MakeIdentifier(MemberName,false),
+identifier=make_identifier(MemberName,false),
 base=Base,
 }
 end
 
-local function MakeMapValue(Key,Value)
+local function make_map_value(Key,Value)
 return{type="MapValue",key=Key,value=Value}
 end
 
-local function WrapInProxy(Expr)
+local function wrap_in_proxy(Expr)
 return{
 type="TableConstructorExpression",
 fields={
-MakeMapValue(MakeIdentifier("v",false),Expr),
+make_map_value(make_identifier("v",false),Expr),
 },
 }
 end
 
 local ScopeStack,ProxifyStack={},{}
 
-local function PushScope()
+local function push_scope()
 table_insert(ScopeStack,{})
 table_insert(ProxifyStack,{})
 end
 
-local function PopScope()
+local function pop_scope()
 table_remove(ScopeStack)
 table_remove(ProxifyStack)
 end
 
-local function DeclareLocal(Name,ShouldProxy)
+local function declare_local(Name,ShouldProxy)
 ScopeStack[#ScopeStack][Name]=true
 ProxifyStack[#ProxifyStack][Name]=ShouldProxy
 end
 
-local function IsProxifiedLocal(Name)
+local function is_proxified_local(Name)
 for Index=#ProxifyStack,1,-1 do
 if ProxifyStack[Index][Name]~=nil then
 return ProxifyStack[Index][Name]
@@ -16839,21 +16846,21 @@ end
 return false
 end
 
-local function ReplaceWithDotV(Node,Name)
+local function replace_with_dot_v(Node,Name)
 for Key in next,Node do Node[Key]=nil end
 Node.type="MemberExpression"
 Node.indexer="."
-Node.identifier=MakeIdentifier("v",false)
-Node.base=MakeIdentifier(Name,true)
+Node.identifier=make_identifier("v",false)
+Node.base=make_identifier(Name,true)
 end
 
 local WalkProxify
 
-local function WalkLHSBase(Node)
-if Node.type=="Identifier"and Node.isLocal and IsProxifiedLocal(Node.name)then
-ReplaceWithDotV(Node,Node.name)
+local function walk_lhs_base(Node)
+if Node.type=="Identifier"and Node.isLocal and is_proxified_local(Node.name)then
+replace_with_dot_v(Node,Node.name)
 elseif Node.type=="IndexExpression"or Node.type=="MemberExpression"then
-WalkLHSBase(Node.base)
+walk_lhs_base(Node.base)
 if Node.type=="IndexExpression"and Node.index then
 WalkProxify(Node.index)
 end
@@ -16867,7 +16874,7 @@ Decode85=true,DecodeStrings=true,XorDecode=true,MojibakeDecode=true,
 Call=true,Pack=true,Run=true,
 }
 
-local function ShouldSkipBody(Name)
+local function should_skip_body(Name)
 return Name~=nil and VmRuntimeFunctions[Name]==true
 end
 
@@ -16881,18 +16888,18 @@ return
 end
 
 if Node.type=="FunctionDeclaration"or Node.type=="FunctionExpression"then
-PushScope()
+push_scope()
 for _,Param in next,Node.parameters or{}do
 if Param.type=="Identifier"then
-DeclareLocal(Param.name,false)
+declare_local(Param.name,false)
 end
 end
-if not ShouldSkipBody(Node.identifier and Node.identifier.name)then
+if not should_skip_body(Node.identifier and Node.identifier.name)then
 for _,Statement in next,Node.body or{}do
 WalkProxify(Statement)
 end
 end
-PopScope()
+pop_scope()
 return
 end
 
@@ -16904,7 +16911,7 @@ if Variable.type=="Identifier"and Node.init[Index]then
 local InitType=Node.init[Index].type
 local SkipProxy=InitType=="FunctionDeclaration"or InitType=="FunctionExpression"
 if not SkipProxy then
-Node.init[Index]=WrapInProxy(Node.init[Index])
+Node.init[Index]=wrap_in_proxy(Node.init[Index])
 end
 end
 end
@@ -16917,7 +16924,7 @@ if Variable.type=="Identifier"then
 local InitExpr=Node.init[Index]
 local HasInit=InitExpr~=nil
 local IsFunction=HasInit and(InitExpr.type=="FunctionDeclaration"or InitExpr.type=="FunctionExpression")
-DeclareLocal(Variable.name,HasInit and not IsFunction and not IsMultiReturn)
+declare_local(Variable.name,HasInit and not IsFunction and not IsMultiReturn)
 end
 end
 return
@@ -16929,14 +16936,14 @@ WalkProxify(Node["end"])
 if Node.step then
 WalkProxify(Node.step)
 end
-PushScope()
+push_scope()
 if Node.variable and Node.variable.type=="Identifier"then
-DeclareLocal(Node.variable.name,false)
+declare_local(Node.variable.name,false)
 end
 for _,Statement in next,Node.body or{}do
 WalkProxify(Statement)
 end
-PopScope()
+pop_scope()
 return
 end
 
@@ -16944,45 +16951,45 @@ if Node.type=="GenericForStatement"or Node.type=="ForGenericStatement"then
 for _,Expr in next,Node.iterators or{}do
 WalkProxify(Expr)
 end
-PushScope()
+push_scope()
 for _,Variable in next,Node.variables or{}do
 if Variable.type=="Identifier"then
-DeclareLocal(Variable.name,false)
+declare_local(Variable.name,false)
 end
 end
 for _,Statement in next,Node.body or{}do
 WalkProxify(Statement)
 end
-PopScope()
+pop_scope()
 return
 end
 
 if Node.type=="DoStatement"then
-PushScope()
+push_scope()
 for _,Statement in next,Node.body or{}do
 WalkProxify(Statement)
 end
-PopScope()
+pop_scope()
 return
 end
 
 if Node.type=="RepeatStatement"then
-PushScope()
+push_scope()
 for _,Statement in next,Node.body or{}do
 WalkProxify(Statement)
 end
 WalkProxify(Node.condition)
-PopScope()
+pop_scope()
 return
 end
 
 if Node.type=="WhileStatement"then
 WalkProxify(Node.condition)
-PushScope()
+push_scope()
 for _,Statement in next,Node.body or{}do
 WalkProxify(Statement)
 end
-PopScope()
+pop_scope()
 return
 end
 
@@ -16991,26 +16998,26 @@ for _,Clause in next,Node.clauses or{}do
 if Clause.condition then
 WalkProxify(Clause.condition)
 end
-PushScope()
+push_scope()
 for _,Statement in next,Clause.body or{}do
 WalkProxify(Statement)
 end
-PopScope()
+pop_scope()
 end
 return
 end
 
-if Node.type=="Identifier"and Node.isLocal and IsProxifiedLocal(Node.name)then
-ReplaceWithDotV(Node,Node.name)
+if Node.type=="Identifier"and Node.isLocal and is_proxified_local(Node.name)then
+replace_with_dot_v(Node,Node.name)
 return
 end
 
 if Node.type=="AssignmentStatement"then
 for Index,Variable in next,Node.variables do
-if Variable.type=="Identifier"and Variable.isLocal and IsProxifiedLocal(Variable.name)then
-ReplaceWithDotV(Variable,Variable.name)
+if Variable.type=="Identifier"and Variable.isLocal and is_proxified_local(Variable.name)then
+replace_with_dot_v(Variable,Variable.name)
 elseif Variable.type=="IndexExpression"or Variable.type=="MemberExpression"then
-WalkLHSBase(Variable)
+walk_lhs_base(Variable)
 else
 WalkProxify(Variable)
 end
@@ -17023,7 +17030,7 @@ end
 
 for Index=1,#Node do
 local Child=Node[Index]
-if IsNode(Child)then
+if is_node(Child)then
 WalkProxify(Child)
 elseif type(Child)=="table"then
 WalkProxify(Child)
@@ -17037,7 +17044,7 @@ end
 if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_288=true
 break
 end
-if IsNode(Value)then
+if is_node(Value)then
 WalkProxify(Value)
 elseif type(Value)=="table"then
 WalkProxify(Value)
@@ -17053,9 +17060,9 @@ function ProxifyLocals:apply(ast,pipeline)
 if pipeline and pipeline.__vmRuntimeApplied then
 return ast
 end
-PushScope()
+push_scope()
 WalkProxify(ast)
-PopScope()
+pop_scope()
 return ast
 end
 
@@ -17070,19 +17077,19 @@ local table_concat,table_sort=table.concat,table.sort
 
 local WindowSize,MinMatch,MaxMatch=4095,3,18
 
-local Create,FromString,ToString,ReadU8,ReadU32,WriteU8,WriteU32=buffer.create,buffer.fromstring,buffer.tostring,buffer.readu8,buffer.readu32,buffer.writeu8,buffer.writeu32
+local buffer_create,buffer_fromstring,buffer_tostring,buffer_readu8,buffer_readu32,buffer_writeu8,buffer_writeu32=buffer.create,buffer.fromstring,buffer.tostring,buffer.readu8,buffer.readu32,buffer.writeu8,buffer.writeu32
 
-local Band,Bor,Lshift,Rshift,Btest=bit32.band,bit32.bor,bit32.lshift,bit32.rshift,bit32.btest
+local bit32_band,bit32_bor,bit32_lshift,bit32_rshift,bit32_btest=bit32.band,bit32.bor,bit32.lshift,bit32.rshift,bit32.btest
 
 function Compression:apply(Ast,Pipeline)
 local Source=Parser:ToSource(Ast,true)
 local SourceLength=#Source
-local SourceBuffer=FromString(Source)
+local SourceBuffer=buffer_fromstring(Source)
 
 local Capacity=4+SourceLength+math_ceil(SourceLength/8)+SourceLength
-local OutputBuffer=Create(Capacity)
+local OutputBuffer=buffer_create(Capacity)
 
-WriteU32(OutputBuffer,0,SourceLength)
+buffer_writeu32(OutputBuffer,0,SourceLength)
 local OutPos=4
 
 local Index=0
@@ -17104,7 +17111,7 @@ for WindowPosition=SearchStart,Index-1 do
 local MatchLength=0
 while Index+MatchLength<SourceLength
 and MatchLength<MaxMatch
-and ReadU8(SourceBuffer,WindowPosition+MatchLength)==ReadU8(SourceBuffer,Index+MatchLength)
+and buffer_readu8(SourceBuffer,WindowPosition+MatchLength)==buffer_readu8(SourceBuffer,Index+MatchLength)
 do
 MatchLength=MatchLength+1
 end
@@ -17115,27 +17122,27 @@ end
 end
 
 if BestMatchLength>=MinMatch then
-FlagByte=Bor(FlagByte,Lshift(1,Bit))
-WriteU8(OutputBuffer,OutPos,Band(BestOffset,0xFF))
-WriteU8(OutputBuffer,OutPos+1,Bor(
-Lshift(Band(BestOffset,0xF00)/0x100,4),
+FlagByte=bit32_bor(FlagByte,bit32_lshift(1,Bit))
+buffer_writeu8(OutputBuffer,OutPos,bit32_band(BestOffset,0xFF))
+buffer_writeu8(OutputBuffer,OutPos+1,bit32_bor(
+bit32_lshift(bit32_band(BestOffset,0xF00)/0x100,4),
 BestMatchLength-MinMatch
 ))
 OutPos=OutPos+2
 Index=Index+BestMatchLength
 else
-WriteU8(OutputBuffer,OutPos,ReadU8(SourceBuffer,Index))
+buffer_writeu8(OutputBuffer,OutPos,buffer_readu8(SourceBuffer,Index))
 OutPos=OutPos+1
 Index=Index+1
 end
 end
 
-WriteU8(OutputBuffer,FlagPos,FlagByte)
+buffer_writeu8(OutputBuffer,FlagPos,FlagByte)
 end
 
 local ByteFrequency={}
 for BytePos=0,OutPos-1 do
-local ByteValue=ReadU8(OutputBuffer,BytePos)
+local ByteValue=buffer_readu8(OutputBuffer,BytePos)
 ByteFrequency[ByteValue]=(ByteFrequency[ByteValue]or 0)+1
 end
 
@@ -17164,11 +17171,11 @@ CharacterMap[ByteValue]=Code
 Code=Code+1
 end
 
-local Encoded=Create(OutPos)
+local Encoded=buffer_create(OutPos)
 for BytePos=0,OutPos-1 do
-WriteU8(Encoded,BytePos,CharacterMap[ReadU8(OutputBuffer,BytePos)])
+buffer_writeu8(Encoded,BytePos,CharacterMap[buffer_readu8(OutputBuffer,BytePos)])
 end
-local EncodedString=ToString(Encoded)
+local EncodedString=buffer_tostring(Encoded)
 
 local ValueEntries={}
 for ByteValue,Character in pairs(CharacterMap) do
@@ -17197,10 +17204,10 @@ local Packed={}
 local PackedIndex=0
 local BytePos=0
 while BytePos<OutPos do
-local Word1=ReadU8(OutputBuffer,BytePos)
-local Word2=BytePos+1<OutPos and ReadU8(OutputBuffer,BytePos+1)or 0
-local Word3=BytePos+2<OutPos and ReadU8(OutputBuffer,BytePos+2)or 0
-local Word4=BytePos+3<OutPos and ReadU8(OutputBuffer,BytePos+3)or 0
+local Word1=buffer_readu8(OutputBuffer,BytePos)
+local Word2=BytePos+1<OutPos and buffer_readu8(OutputBuffer,BytePos+1)or 0
+local Word3=BytePos+2<OutPos and buffer_readu8(OutputBuffer,BytePos+2)or 0
+local Word4=BytePos+3<OutPos and buffer_readu8(OutputBuffer,BytePos+3)or 0
 PackedIndex=PackedIndex+1
 Packed[PackedIndex]=Word1*16777216+Word2*65536+Word3*256+Word4
 BytePos=BytePos+4
@@ -18946,6 +18953,10 @@ LISTFILL={
 CALL={
 [=[
 
+            while not 0_b11 do
+                break
+            end
+
             local Func = Registers[InstructionBuffer[2]]
             local PassedArgs = {}
             if InstructionBuffer[3] < 0 then
@@ -19974,7 +19985,7 @@ end
 
 local AllOpcodeEntries={}
 for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_373=false repeat
-if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]then __DARKLUA_CONTINUE_373=true
+if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_373=true
 break
 end
 local RawId=PerformanceMode and OpcodeId or bit32_bxor(OpcodeId,DispatchKey)
