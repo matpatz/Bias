@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { Ban, Check, Copy, KeyRound, Loader2, Plus } from "lucide-react"
+import { Ban, Check, Copy, KeyRound, Loader2, Plus, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/lib/auth"
-import { createApiKey, listApiKeys, revokeApiKey, type ApiKeyRow } from "@/lib/apiKeys"
+import { createApiKey, listApiKeys, rerollApiKey, revokeApiKey, type ApiKeyRow } from "@/lib/apiKeys"
 import type { DashboardData } from "@/lib/dashboardData"
 
 function formatDate(value: string | null): string {
@@ -32,6 +32,8 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
   const [newKey, setNewKey] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [revokeTarget, setRevokeTarget] = useState<{ id: string; name: string } | null>(null)
+  const [rerollingId, setRerollingId] = useState<string | null>(null)
+  const [rerollTarget, setRerollTarget] = useState<{ id: string; name: string } | null>(null)
 
   const load = useCallback(async () => {
     if (!userId) {
@@ -84,6 +86,22 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
       toast.error(`Failed to revoke API key: ${message}`)
     } finally {
       setRevokingId(null)
+    }
+  }
+
+  async function handleReroll(id: string, name: string) {
+    setRerollingId(id)
+    try {
+      const secret = await rerollApiKey(id)
+      setNewKey(secret)
+      setRerollTarget(null)
+      await load()
+      toast.success(`API key "${name}" rerolled — old secret is now invalid`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      toast.error(`Failed to reroll API key: ${message}`)
+    } finally {
+      setRerollingId(null)
     }
   }
 
@@ -168,16 +186,32 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
                   </td>
                   <td className="px-4 py-2 text-right">
                     {!row.revoked ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-white/50 hover:text-red-300"
-                        onClick={() => setRevokeTarget({ id: row.id, name: row.name })}
-                        disabled={revokingId === row.id}
-                      >
-                        {revokingId === row.id ? <Loader2 className="size-3.5 animate-spin" /> : <Ban className="size-3.5" />}
-                        Revoke
-                      </Button>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-white/50 hover:text-white"
+                          onClick={() => setRerollTarget({ id: row.id, name: row.name })}
+                          disabled={rerollingId === row.id || revokingId === row.id}
+                        >
+                          {rerollingId === row.id ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="size-3.5" />
+                          )}
+                          Reroll
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-white/50 hover:text-red-300"
+                          onClick={() => setRevokeTarget({ id: row.id, name: row.name })}
+                          disabled={revokingId === row.id || rerollingId === row.id}
+                        >
+                          {revokingId === row.id ? <Loader2 className="size-3.5 animate-spin" /> : <Ban className="size-3.5" />}
+                          Revoke
+                        </Button>
+                      </div>
                     ) : null}
                   </td>
                 </tr>
@@ -221,6 +255,39 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
             <Button onClick={() => void handleCreate()} disabled={creating}>
               {creating ? <Loader2 className="size-4 animate-spin" /> : <Plus />}
               Create
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(rerollTarget)} onOpenChange={(open) => !open && setRerollTarget(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Reroll API key?</DialogTitle>
+            <DialogDescription>
+              This immediately invalidates the current secret for{" "}
+              <span className="font-mono text-white/80">{rerollTarget?.name}</span> and replaces it with a new one.
+              Anything using the old key will stop working until updated.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRerollTarget(null)} disabled={rerollingId === rerollTarget?.id}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (rerollTarget) {
+                  void handleReroll(rerollTarget.id, rerollTarget.name)
+                }
+              }}
+              disabled={rerollingId === rerollTarget?.id}
+            >
+              {rerollingId === rerollTarget?.id ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RotateCcw className="size-4" />
+              )}
+              Reroll
             </Button>
           </DialogFooter>
         </DialogContent>

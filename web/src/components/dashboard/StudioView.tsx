@@ -43,8 +43,13 @@ const WORKER_TIMEOUT_MS = 90_000
 const RUN_TIMEOUT_MS = 10_000
 const NO_HIGHLIGHT_LIMIT = 200_000
 
+// The edge function enforces this server-side; mirror it on the client so we
+// never download/parse an unbounded shared-link payload.
+const SERVER_MAX_SCRIPT_CHARS = 200_000
+// Raw JSON overhead (wrapper fields + JSON escaping) on top of the script cap.
+const SHARED_PAYLOAD_MAX_CHARS = 300_000
+
 const PASTEFY_API_URL = "https://pastefy.app/api/v2"
-const PASTEFY_API_KEY = import.meta.env.VITE_PASTEFY_API_KEY as string | undefined
 
 type ActiveJob = "idle" | "obfuscate" | "run-input" | "run-output"
 
@@ -91,18 +96,45 @@ function decodeBase64Url(input: string): string {
   return new TextDecoder().decode(bytes)
 }
 
-function fallbackHash(input: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
+// Fetches a URL but aborts (cancels the stream) once the decoded body exceeds
+// maxChars, so a malicious paste can never make us buffer a multi-megabyte
+// payload before we get a chance to validate it.
+async function fetchTextLimited(url: string, maxChars: number): Promise<string> {
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error(`Pastefy returned ${response.status}`)
   }
-  return `fnv1a32:${(hash >>> 0).toString(16).padStart(8, "0")}`
+  if (!response.body) {
+    const text = await response.text()
+    if (text.length > maxChars) {
+      throw new Error("Shared paste payload is too large.")
+    }
+    return text
+  }
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let result = ""
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) {
+      break
+    }
+    result += decoder.decode(value, { stream: true })
+    if (result.length > maxChars) {
+      await reader.cancel()
+      throw new Error("Shared paste payload is too large.")
+    }
+  }
+  result += decoder.decode()
+  if (result.length > maxChars) {
+    throw new Error("Shared paste payload is too large.")
+  }
+  return result
 }
 
 async function sha256Hex(input: string): Promise<string> {
   if (!crypto.subtle) {
-    return fallbackHash(input)
+    throw new Error("Web Cryptography API (crypto.subtle) is not available in this environment.")
   }
   const bytes = new TextEncoder().encode(input)
   const digest = await crypto.subtle.digest("SHA-256", bytes)
@@ -412,7 +444,6 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(PASTEFY_API_KEY ? { Authorization: `Bearer ${PASTEFY_API_KEY}` } : {}),
         },
         body: JSON.stringify({
           title: "Bias obfuscation share",
@@ -503,11 +534,14 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         try {
           if (pasteId) {
             // Pastefy's public raw_url (/paste/{id}/raw is not served by the API).
-            const response = await fetch(`https://pastefy.app/${encodeURIComponent(pasteId)}/raw`)
-            if (!response.ok) {
-              throw new Error(`Pastefy returned ${response.status}`)
-            }
-            payload = JSON.parse(await response.text()) as SharePayload
+            // Cap the body while streaming so a malicious paste can't make us
+            // download/parse a multi-megabyte payload.
+            payload = JSON.parse(
+              await fetchTextLimited(
+                `https://pastefy.app/${encodeURIComponent(pasteId)}/raw`,
+                SHARED_PAYLOAD_MAX_CHARS,
+              ),
+            ) as SharePayload
           } else {
             payload = JSON.parse(decodeBase64Url(encoded!)) as SharePayload
           }
@@ -522,7 +556,10 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
           typeof payload.seed !== "number" ||
           typeof payload.minify !== "boolean" ||
           typeof payload.stepOverrides !== "object" ||
-          (typeof payload.outputHash !== "string" && payload.outputHash !== null)
+          (typeof payload.outputHash !== "string" && payload.outputHash !== null) ||
+          // The server hard-caps scripts at SERVER_MAX_SCRIPT_CHARS; reject
+          // anything bigger client-side so we never hand it to the API.
+          payload.source.length > SERVER_MAX_SCRIPT_CHARS
         ) {
           setLogs([{ level: "error", message: "Invalid shared link payload." }])
           toast.error("Invalid shared link")

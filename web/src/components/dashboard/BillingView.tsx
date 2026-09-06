@@ -12,6 +12,9 @@ import { formatCents, PLANS, type PlanName } from "@/lib/plans"
 import { buyTopup, listTopups, type TopupRow } from "@/lib/topups"
 import { cn } from "@/lib/utils"
 
+/** Hard ceiling on top-up token balance, enforced server-side in buy_topup. */
+const MAX_TOKEN_BALANCE = 2000
+
 function ProgressBar({ used, total }: { used: number; total: number }) {
   const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0
   return (
@@ -56,6 +59,8 @@ export default function BillingView({
   const totalPriceCents = tokens * planInfo.tokenPriceCents
   const used = data.monthCount
   const quota = data.monthlyQuota
+  const remainingTokens = Math.max(0, MAX_TOKEN_BALANCE - data.extraObfuscations)
+  const maxBuyable = Math.min(100, remainingTokens)
 
   async function confirmPurchase() {
     if (tokens < 1) {
@@ -135,11 +140,11 @@ export default function BillingView({
               id="topup-tokens"
               type="number"
               min={1}
-              max={100}
+              max={maxBuyable}
               value={tokens}
               onChange={(event) => {
                 const value = Number(event.target.value)
-                setTokens(Math.min(100, Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1)))
+                setTokens(Math.min(maxBuyable, Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1)))
               }}
               className="w-28"
             />
@@ -151,10 +156,15 @@ export default function BillingView({
               <span className="text-xs text-muted-foreground">({formatCents(planInfo.tokenPriceCents)} / token)</span>
             </p>
           </div>
-          <Button onClick={() => setConfirming(true)} disabled={tokens < 1} className="ml-auto">
+          <Button onClick={() => setConfirming(true)} disabled={tokens < 1 || maxBuyable === 0} className="ml-auto">
             Buy {tokens} token{tokens === 1 ? "" : "s"}
           </Button>
         </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {maxBuyable === 0
+            ? `You've reached the ${MAX_TOKEN_BALANCE.toLocaleString()} token cap.`
+            : `You can add up to ${maxBuyable} more token${maxBuyable === 1 ? "" : "s"} (${MAX_TOKEN_BALANCE.toLocaleString()} max balance).`}
+        </p>
 
         {topups.length > 0 ? (
           <div className="mt-6">

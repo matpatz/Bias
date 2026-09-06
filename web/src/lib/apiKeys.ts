@@ -67,3 +67,27 @@ export async function revokeApiKey(id: string): Promise<void> {
     throw error
   }
 }
+
+/**
+ * Rerolls (rotates) an existing API key's secret. The new secret is hashed
+ * client-side and stored via the ownership-checked `reroll_api_key` RPC; the
+ * old secret is immediately invalidated and can never be recovered. Returns
+ * the raw new secret exactly once — show it, don't log it.
+ */
+export async function rerollApiKey(id: string): Promise<string> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured")
+  }
+  const secret = `bias_${randomHex(32)}`
+  const keyHash = await sha256Hex(secret)
+  const keyPrefix = `bias_${secret.slice(5, 13)}`
+  const { error } = await supabase.rpc("reroll_api_key", {
+    key_id: id,
+    new_key_hash: keyHash,
+    new_key_prefix: keyPrefix,
+  })
+  if (error) {
+    throw error
+  }
+  return secret
+}

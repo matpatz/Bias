@@ -7,19 +7,19 @@ local table_concat, table_sort = table.concat, table.sort
 
 local WindowSize, MinMatch, MaxMatch = 4095, 3, 18
 
-local Create, FromString, ToString, ReadU8, ReadU32, WriteU8, WriteU32 = buffer.create, buffer.fromstring, buffer.tostring, buffer.readu8, buffer.readu32, buffer.writeu8, buffer.writeu32
+local buffer_create, buffer_fromstring, buffer_tostring, buffer_readu8, buffer_readu32, buffer_writeu8, buffer_writeu32 = buffer.create, buffer.fromstring, buffer.tostring, buffer.readu8, buffer.readu32, buffer.writeu8, buffer.writeu32
 
-local Band, Bor, Lshift, Rshift, Btest = bit32.band, bit32.bor, bit32.lshift, bit32.rshift, bit32.btest
+local bit32_band, bit32_bor, bit32_lshift, bit32_rshift, bit32_btest = bit32.band, bit32.bor, bit32.lshift, bit32.rshift, bit32.btest
 
 function Compression:apply(Ast: table, Pipeline: table): table
 	local Source = Parser:ToSource(Ast, true)
 	local SourceLength = #Source
-	local SourceBuffer = FromString(Source)
+	local SourceBuffer = buffer_fromstring(Source)
 
 	local Capacity = 4 + SourceLength + math_ceil(SourceLength / 8) + SourceLength
-	local OutputBuffer = Create(Capacity)
+	local OutputBuffer = buffer_create(Capacity)
 
-	WriteU32(OutputBuffer, 0, SourceLength)
+	buffer_writeu32(OutputBuffer, 0, SourceLength)
 	local OutPos = 4
 
 	local Index = 0
@@ -41,7 +41,7 @@ function Compression:apply(Ast: table, Pipeline: table): table
 				local MatchLength = 0
 				while Index + MatchLength < SourceLength
 					and MatchLength < MaxMatch
-					and ReadU8(SourceBuffer, WindowPosition + MatchLength) == ReadU8(SourceBuffer, Index + MatchLength)
+					and buffer_readu8(SourceBuffer, WindowPosition + MatchLength) == buffer_readu8(SourceBuffer, Index + MatchLength)
 				do
 					MatchLength += 1
 				end
@@ -52,27 +52,27 @@ function Compression:apply(Ast: table, Pipeline: table): table
 			end
 
 			if BestMatchLength >= MinMatch then
-				FlagByte = Bor(FlagByte, Lshift(1, Bit))
-				WriteU8(OutputBuffer, OutPos, Band(BestOffset, 0xFF))
-				WriteU8(OutputBuffer, OutPos + 1, Bor(
-					Lshift(Band(BestOffset, 0xF00) / 0x100, 4),
+				FlagByte = bit32_bor(FlagByte, bit32_lshift(1, Bit))
+				buffer_writeu8(OutputBuffer, OutPos, bit32_band(BestOffset, 0xFF))
+				buffer_writeu8(OutputBuffer, OutPos + 1, bit32_bor(
+					bit32_lshift(bit32_band(BestOffset, 0xF00) / 0x100, 4),
 					BestMatchLength - MinMatch
 				))
 				OutPos += 2
 				Index += BestMatchLength
 			else
-				WriteU8(OutputBuffer, OutPos, ReadU8(SourceBuffer, Index))
+				buffer_writeu8(OutputBuffer, OutPos, buffer_readu8(SourceBuffer, Index))
 				OutPos += 1
 				Index += 1
 			end
 		end
 
-		WriteU8(OutputBuffer, FlagPos, FlagByte)
+		buffer_writeu8(OutputBuffer, FlagPos, FlagByte)
 	end
 
 	local ByteFrequency = {}
 	for BytePos = 0, OutPos - 1 do
-		local ByteValue = ReadU8(OutputBuffer, BytePos)
+		local ByteValue = buffer_readu8(OutputBuffer, BytePos)
 		ByteFrequency[ByteValue] = (ByteFrequency[ByteValue] or 0) + 1
 	end
 
@@ -101,11 +101,11 @@ function Compression:apply(Ast: table, Pipeline: table): table
 			Code += 1
 		end
 
-		local Encoded = Create(OutPos)
+		local Encoded = buffer_create(OutPos)
 		for BytePos = 0, OutPos - 1 do
-			WriteU8(Encoded, BytePos, CharacterMap[ReadU8(OutputBuffer, BytePos)])
+			buffer_writeu8(Encoded, BytePos, CharacterMap[buffer_readu8(OutputBuffer, BytePos)])
 		end
-		local EncodedString = ToString(Encoded)
+		local EncodedString = buffer_tostring(Encoded)
 
 		local ValueEntries = {}
 		for ByteValue, Character in CharacterMap do
@@ -134,10 +134,10 @@ local OriginalLength=readu32(SourceBuffer,0)
 		local PackedIndex = 0
 		local BytePos = 0
 		while BytePos < OutPos do
-			local Word1 = ReadU8(OutputBuffer, BytePos)
-			local Word2 = BytePos + 1 < OutPos and ReadU8(OutputBuffer, BytePos + 1) or 0
-			local Word3 = BytePos + 2 < OutPos and ReadU8(OutputBuffer, BytePos + 2) or 0
-			local Word4 = BytePos + 3 < OutPos and ReadU8(OutputBuffer, BytePos + 3) or 0
+			local Word1 = buffer_readu8(OutputBuffer, BytePos)
+			local Word2 = BytePos + 1 < OutPos and buffer_readu8(OutputBuffer, BytePos + 1) or 0
+			local Word3 = BytePos + 2 < OutPos and buffer_readu8(OutputBuffer, BytePos + 2) or 0
+			local Word4 = BytePos + 3 < OutPos and buffer_readu8(OutputBuffer, BytePos + 3) or 0
 			PackedIndex += 1
 			Packed[PackedIndex] = Word1 * 16777216 + Word2 * 65536 + Word3 * 256 + Word4
 			BytePos += 4

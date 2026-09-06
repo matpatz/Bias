@@ -5,7 +5,7 @@ local PadPayload = StepHandler:AddStep("PadPayload")
 local math_random = math.random
 local table_insert = table.insert
 
-local function DummyIf(): table
+local function dummy_if(): table
     local RandomValue = math_random(1, 1000)
     return {
         type = "IfStatement",
@@ -30,7 +30,7 @@ local function DummyIf(): table
     }
 end
 
-local function CollectBlocks(Node: any, Blocks: {table})
+local function collect_blocks(Node: any, Blocks: {table})
     if type(Node) ~= "table" then
     	return
     end
@@ -48,7 +48,7 @@ local function CollectBlocks(Node: any, Blocks: {table})
     for Index = 1, #Node do
         local Child = Node[Index]
         if type(Child) == "table" then
-            CollectBlocks(Child, Blocks)
+            collect_blocks(Child, Blocks)
         end
     end
 end
@@ -59,7 +59,7 @@ function PadPayload:apply(ast: table, pipeline: table): table
     end
 
     local Blocks = {}
-    CollectBlocks(ast, Blocks)
+    collect_blocks(ast, Blocks)
     
     if #Blocks == 0 then
         table_insert(Blocks, ast.body)
@@ -70,7 +70,7 @@ function PadPayload:apply(ast: table, pipeline: table): table
     for Index = 1, Count do
         local TargetBlock = Blocks[math_random(1, #Blocks)]
         local InsertIndex = math_random(1, #TargetBlock + 1)
-        table_insert(TargetBlock, InsertIndex, DummyIf())
+        table_insert(TargetBlock, InsertIndex, dummy_if())
     end
 
     return ast

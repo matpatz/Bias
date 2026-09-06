@@ -5,17 +5,17 @@ local GlobalProxyNames = require("../Modules/GlobalProxyNames")
 local AddProto = StepHandler:AddStep("AddProto")
 local table_insert, table_remove = table.insert, table.remove
 
-local function IsLocalStatement(Statement: table, Name: string): boolean
+local function is_local_statement(Statement: table, Name: string): boolean
     return Statement.type == "LocalStatement"
         and #Statement.variables > 0
         and Statement.variables[1].name == Name
 end
 
-local function MakeVararg(): table
+local function make_vararg(): table
     return { type = "VarargLiteral", value = "...", raw = "..." }
 end
 
-local function MakeGlobalsProxy(): table
+local function make_globals_proxy(): table
     return {
         type = "LocalStatement",
         variables = {{ type = "Identifier", name = "Globals", isLocal = true }},
@@ -55,7 +55,7 @@ local function MakeGlobalsProxy(): table
     }
 end
 
-local function ReplaceGlobals(Node: any, ExcludedIndexes: table)
+local function replace_globals(Node: any, ExcludedIndexes: table)
     if type(Node) ~= "table" then
         return
     end
@@ -88,7 +88,7 @@ local function ReplaceGlobals(Node: any, ExcludedIndexes: table)
 
     for _, Child in next, Node do
         if type(Child) == "table" then
-            ReplaceGlobals(Child, ExcludedIndexes)
+            replace_globals(Child, ExcludedIndexes)
         end
     end
 end
@@ -102,7 +102,7 @@ function AddProto:apply(Ast: table, Pipeline: table): table
         identifier = nil,
         isLocal = false,
         inParens = true,
-        parameters = { MakeVararg() },
+        parameters = { make_vararg() },
         body = OldBody,
     }
 
@@ -111,7 +111,7 @@ function AddProto:apply(Ast: table, Pipeline: table): table
         arguments = {{
             type = "CallExpression",
             base = Proto,
-            arguments = { MakeVararg() },
+            arguments = { make_vararg() },
         }},
     })
 
@@ -124,7 +124,7 @@ function AddProto:apply(Ast: table, Pipeline: table): table
     local GlobalsDataStatement
     local GlobalsDataIndex
     for Index, Statement in next, OldBody do
-        if IsLocalStatement(Statement, "Globals") then
+        if is_local_statement(Statement, "Globals") then
             local Init = Statement.init[1]
             if Init and Init.type == "TableConstructorExpression" then
                 Statement.variables[1].name = "_GlobalsData"
@@ -147,7 +147,7 @@ function AddProto:apply(Ast: table, Pipeline: table): table
         return Ast
     end
 
-    table_insert(OldBody, GlobalsDataIndex + 1, MakeGlobalsProxy())
+    table_insert(OldBody, GlobalsDataIndex + 1, make_globals_proxy())
 
     local Init = GlobalsDataStatement.init[1]
     local ExcludedIndexes = {}
@@ -161,8 +161,8 @@ function AddProto:apply(Ast: table, Pipeline: table): table
     end
 
     for _, Statement in next, OldBody do
-        if not (IsLocalStatement(Statement, "_GlobalsData") or IsLocalStatement(Statement, "Globals")) then
-            ReplaceGlobals(Statement, ExcludedIndexes)
+        if not (is_local_statement(Statement, "_GlobalsData") or is_local_statement(Statement, "Globals")) then
+            replace_globals(Statement, ExcludedIndexes)
         end
     end
 

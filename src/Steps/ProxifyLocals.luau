@@ -4,54 +4,54 @@ local StepHandler = ModuleHandler:GetModule("StepHandler")
 local ProxifyLocals = StepHandler:AddStep("ProxifyLocals")
 local table_insert, table_remove = table.insert, table.remove
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
 end
 
-local function MakeIdentifier(Name: string, IsLocal: boolean): table
+local function make_identifier(Name: string, IsLocal: boolean): table
 	return { type = "Identifier", name = Name, isLocal = IsLocal ~= false }
 end
 
-local function MakeMemberDot(Base: table, MemberName: string): table
+local function make_member_dot(Base: table, MemberName: string): table
 	return {
 		type = "MemberExpression",
 		indexer = ".",
-		identifier = MakeIdentifier(MemberName, false),
+		identifier = make_identifier(MemberName, false),
 		base = Base,
 	}
 end
 
-local function MakeMapValue(Key: table, Value: table): table
+local function make_map_value(Key: table, Value: table): table
 	return { type = "MapValue", key = Key, value = Value }
 end
 
-local function WrapInProxy(Expr: table): table
+local function wrap_in_proxy(Expr: table): table
 	return {
 		type = "TableConstructorExpression",
 		fields = {
-			MakeMapValue(MakeIdentifier("v", false), Expr),
+			make_map_value(make_identifier("v", false), Expr),
 		},
 	}
 end
 
 local ScopeStack, ProxifyStack = {}, {}
 
-local function PushScope()
+local function push_scope()
 	table_insert(ScopeStack, {})
 	table_insert(ProxifyStack, {})
 end
 
-local function PopScope()
+local function pop_scope()
 	table_remove(ScopeStack)
 	table_remove(ProxifyStack)
 end
 
-local function DeclareLocal(Name: string, ShouldProxy: boolean)
+local function declare_local(Name: string, ShouldProxy: boolean)
 	ScopeStack[#ScopeStack][Name] = true
 	ProxifyStack[#ProxifyStack][Name] = ShouldProxy
 end
 
-local function IsProxifiedLocal(Name: string): boolean
+local function is_proxified_local(Name: string): boolean
 	for Index = #ProxifyStack, 1, -1 do
 		if ProxifyStack[Index][Name] ~= nil then
 			return ProxifyStack[Index][Name]
@@ -60,21 +60,21 @@ local function IsProxifiedLocal(Name: string): boolean
 	return false
 end
 
-local function ReplaceWithDotV(Node: table, Name: string)
+local function replace_with_dot_v(Node: table, Name: string)
 	for Key in next, Node do Node[Key] = nil end
 	Node.type = "MemberExpression"
 	Node.indexer = "."
-	Node.identifier = MakeIdentifier("v", false)
-	Node.base = MakeIdentifier(Name, true)
+	Node.identifier = make_identifier("v", false)
+	Node.base = make_identifier(Name, true)
 end
 
 local WalkProxify
 
-local function WalkLHSBase(Node: table)
-	if Node.type == "Identifier" and Node.isLocal and IsProxifiedLocal(Node.name) then
-		ReplaceWithDotV(Node, Node.name)
+local function walk_lhs_base(Node: table)
+	if Node.type == "Identifier" and Node.isLocal and is_proxified_local(Node.name) then
+		replace_with_dot_v(Node, Node.name)
 	elseif Node.type == "IndexExpression" or Node.type == "MemberExpression" then
-		WalkLHSBase(Node.base)
+		walk_lhs_base(Node.base)
 		if Node.type == "IndexExpression" and Node.index then
 			WalkProxify(Node.index)
 		end
@@ -88,7 +88,7 @@ local VmRuntimeFunctions = {
 	Call = true, Pack = true, Run = true,
 }
 
-local function ShouldSkipBody(Name: string?): boolean
+local function should_skip_body(Name: string?): boolean
 	return Name ~= nil and VmRuntimeFunctions[Name] == true
 end
 
@@ -102,18 +102,18 @@ WalkProxify = function(Node: table)
 	end
 
 	if Node.type == "FunctionDeclaration" or Node.type == "FunctionExpression" then
-		PushScope()
+		push_scope()
 		for _, Param in next, Node.parameters or {} do
 			if Param.type == "Identifier" then
-				DeclareLocal(Param.name, false)
+				declare_local(Param.name, false)
 			end
 		end
-		if not ShouldSkipBody(Node.identifier and Node.identifier.name) then
+		if not should_skip_body(Node.identifier and Node.identifier.name) then
 			for _, Statement in next, Node.body or {} do
 				WalkProxify(Statement)
 			end
 		end
-		PopScope()
+		pop_scope()
 		return
 	end
 
@@ -125,7 +125,7 @@ WalkProxify = function(Node: table)
 					local InitType = Node.init[Index].type
 					local SkipProxy = InitType == "FunctionDeclaration" or InitType == "FunctionExpression"
 					if not SkipProxy then
-						Node.init[Index] = WrapInProxy(Node.init[Index])
+						Node.init[Index] = wrap_in_proxy(Node.init[Index])
 					end
 				end
 			end
@@ -138,7 +138,7 @@ WalkProxify = function(Node: table)
 				local InitExpr = Node.init[Index]
 				local HasInit = InitExpr ~= nil
 				local IsFunction = HasInit and (InitExpr.type == "FunctionDeclaration" or InitExpr.type == "FunctionExpression")
-				DeclareLocal(Variable.name, HasInit and not IsFunction and not IsMultiReturn)
+				declare_local(Variable.name, HasInit and not IsFunction and not IsMultiReturn)
 			end
 		end
 		return
@@ -150,14 +150,14 @@ WalkProxify = function(Node: table)
 		if Node.step then
 			WalkProxify(Node.step)
 		end
-		PushScope()
+		push_scope()
 		if Node.variable and Node.variable.type == "Identifier" then
-			DeclareLocal(Node.variable.name, false)
+			declare_local(Node.variable.name, false)
 		end
 		for _, Statement in next, Node.body or {} do
 			WalkProxify(Statement)
 		end
-		PopScope()
+		pop_scope()
 		return
 	end
 
@@ -165,45 +165,45 @@ WalkProxify = function(Node: table)
 		for _, Expr in next, Node.iterators or {} do
 			WalkProxify(Expr)
 		end
-		PushScope()
+		push_scope()
 		for _, Variable in next, Node.variables or {} do
 			if Variable.type == "Identifier" then
-				DeclareLocal(Variable.name, false)
+				declare_local(Variable.name, false)
 			end
 		end
 		for _, Statement in next, Node.body or {} do
 			WalkProxify(Statement)
 		end
-		PopScope()
+		pop_scope()
 		return
 	end
 
 	if Node.type == "DoStatement" then
-		PushScope()
+		push_scope()
 		for _, Statement in next, Node.body or {} do
 			WalkProxify(Statement)
 		end
-		PopScope()
+		pop_scope()
 		return
 	end
 
 	if Node.type == "RepeatStatement" then
-		PushScope()
+		push_scope()
 		for _, Statement in next, Node.body or {} do
 			WalkProxify(Statement)
 		end
 		WalkProxify(Node.condition)
-		PopScope()
+		pop_scope()
 		return
 	end
 
 	if Node.type == "WhileStatement" then
 		WalkProxify(Node.condition)
-		PushScope()
+		push_scope()
 		for _, Statement in next, Node.body or {} do
 			WalkProxify(Statement)
 		end
-		PopScope()
+		pop_scope()
 		return
 	end
 
@@ -212,26 +212,26 @@ WalkProxify = function(Node: table)
 			if Clause.condition then
 				WalkProxify(Clause.condition)
 			end
-			PushScope()
+			push_scope()
 			for _, Statement in next, Clause.body or {} do
 				WalkProxify(Statement)
 			end
-			PopScope()
+			pop_scope()
 		end
 		return
 	end
 
-	if Node.type == "Identifier" and Node.isLocal and IsProxifiedLocal(Node.name) then
-		ReplaceWithDotV(Node, Node.name)
+	if Node.type == "Identifier" and Node.isLocal and is_proxified_local(Node.name) then
+		replace_with_dot_v(Node, Node.name)
 		return
 	end
 
 	if Node.type == "AssignmentStatement" then
 		for Index, Variable in next, Node.variables do
-			if Variable.type == "Identifier" and Variable.isLocal and IsProxifiedLocal(Variable.name) then
-				ReplaceWithDotV(Variable, Variable.name)
+			if Variable.type == "Identifier" and Variable.isLocal and is_proxified_local(Variable.name) then
+				replace_with_dot_v(Variable, Variable.name)
 			elseif Variable.type == "IndexExpression" or Variable.type == "MemberExpression" then
-				WalkLHSBase(Variable)
+				walk_lhs_base(Variable)
 			else
 				WalkProxify(Variable)
 			end
@@ -244,7 +244,7 @@ WalkProxify = function(Node: table)
 
 	for Index = 1, #Node do
 		local Child = Node[Index]
-		if IsNode(Child) then
+		if is_node(Child) then
 			WalkProxify(Child)
 		elseif type(Child) == "table" then
 			WalkProxify(Child)
@@ -258,7 +258,7 @@ WalkProxify = function(Node: table)
 			if Node.type == "MemberExpression" and Field == "identifier" then
 				continue
 			end
-			if IsNode(Value) then
+			if is_node(Value) then
 				WalkProxify(Value)
 			elseif type(Value) == "table" then
 				WalkProxify(Value)
@@ -274,9 +274,9 @@ function ProxifyLocals:apply(ast: table, pipeline: table): table
 	if pipeline and pipeline.__vmRuntimeApplied then
 		return ast
 	end
-	PushScope()
+	push_scope()
 	WalkProxify(ast)
-	PopScope()
+	pop_scope()
 	return ast
 end
 

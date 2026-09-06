@@ -27,7 +27,7 @@ for Index = 1, #Alphabet do
     ByteMap[Index - 1] = string_byte(Alphabet, Index)
 end
 
-local function Encode85(StringValue: string): (string, number)
+local function encode_85(StringValue: string): (string, number)
     local Pad = (4 - #StringValue % 4) % 4
     local Padded = StringValue .. string_rep("\0", Pad)
     local Result = {}
@@ -46,7 +46,7 @@ local function Encode85(StringValue: string): (string, number)
 	return table_concat(Result), #StringValue
 end
 
-local function CompressString(StringValue: string): string
+local function compress_string(StringValue: string): string
     local StringLength = #StringValue
     if StringLength < 3 then
         return StringValue
@@ -57,15 +57,15 @@ local function CompressString(StringValue: string): string
     local OutputIndex = 0
     local Position = 1
 
-    local function ReadByte(Index: number): number
+    local function read_byte(Index: number): number
         return string_byte(StringValue, Index) or 0
     end
 
-    local function GetHash(Index: number): number
-        return ReadByte(Index) * 65536 + ReadByte(Index + 1) * 256 + ReadByte(Index + 2)
+    local function get_hash(Index: number): number
+        return read_byte(Index) * 65536 + read_byte(Index + 1) * 256 + read_byte(Index + 2)
     end
 
-    local function AppendByte(Value: number)
+    local function append_byte(Value: number)
         OutputIndex += 1
         Output[OutputIndex] = string_char(Value)
     end
@@ -84,13 +84,13 @@ local function CompressString(StringValue: string): string
             local MatchLength = 0
             local MatchOffset = 0
             if Position + 2 <= StringLength then
-                local Hash = GetHash(Position)
+                local Hash = get_hash(Position)
                 local Candidate = LastPositions[Hash]
                 if Candidate and Position - Candidate <= 4095 then
                     local CandidateLength = 0
                     while CandidateLength < 18
                         and Position + CandidateLength <= StringLength
-                        and ReadByte(Candidate + CandidateLength) == ReadByte(Position + CandidateLength)
+                        and read_byte(Candidate + CandidateLength) == read_byte(Position + CandidateLength)
                     do
                         CandidateLength += 1
                     end
@@ -103,18 +103,18 @@ local function CompressString(StringValue: string): string
 
             if MatchLength >= 3 then
                 Flags += 2 ^ Bit
-                AppendByte(MatchOffset % 256)
-                AppendByte(math.floor(MatchOffset / 256) * 16 + MatchLength - 3)
+                append_byte(MatchOffset % 256)
+                append_byte(math.floor(MatchOffset / 256) * 16 + MatchLength - 3)
                 for MatchIndex = 0, MatchLength - 1 do
                     if Position + MatchIndex + 2 <= StringLength then
-                        LastPositions[GetHash(Position + MatchIndex)] = Position + MatchIndex
+                        LastPositions[get_hash(Position + MatchIndex)] = Position + MatchIndex
                     end
                 end
                 Position += MatchLength
             else
-                AppendByte(ReadByte(Position))
+                append_byte(read_byte(Position))
                 if Position + 2 <= StringLength then
-                    LastPositions[GetHash(Position)] = Position
+                    LastPositions[get_hash(Position)] = Position
                 end
                 Position += 1
             end
@@ -126,7 +126,7 @@ local function CompressString(StringValue: string): string
     return table_concat(Output)
 end
 
-local function Mojibake(StringValue: string): string
+local function mojibake(StringValue: string): string
     local Characters = {}
     for Index = 1, #StringValue do
 		Characters[#Characters + 1] = utf8_char(bit32_bxor(string_byte(StringValue, Index), 128))
@@ -134,7 +134,7 @@ local function Mojibake(StringValue: string): string
 	return table_concat(Characters)
 end
 
-local function XorEncode(StringValue: string, Key: number): string
+local function xor_encode(StringValue: string, Key: number): string
     local Characters = {}
     for Index = 1, #StringValue do
 		Characters[#Characters + 1] = string_char(bit32_bxor(string_byte(StringValue, Index), Key))
@@ -247,38 +247,38 @@ local function Decode85Range(EncodedString, StartPosition, Length)
 end
 ]=]
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
     return type(Value) == "table" and type(Value.type) == "string"
 end
 
-local function WalkChildren(Node: table, Visit: (table, table, any) -> (), Parent: table?, Key: any)
+local function walk_children(Node: table, Visit: (table, table, any) -> (), Parent: table?, Key: any)
     if Node.type == "FunctionDeclaration" and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
         return
     end
     for Index = 1, #Node do
         local Child = Node[Index]
-        if IsNode(Child) then
+        if is_node(Child) then
             Visit(Child, Node, Index)
-            WalkChildren(Child, Visit, Node, Index)
+            walk_children(Child, Visit, Node, Index)
         elseif type(Child) == "table" then
-            WalkChildren(Child, Visit, Node, Index)
+            walk_children(Child, Visit, Node, Index)
         end
     end
     for Field, Value in next, Node do
         if type(Field) == "string" then
-            if IsNode(Value) then
+            if is_node(Value) then
                 Visit(Value, Node, Field)
-                WalkChildren(Value, Visit, Node, Field)
+                walk_children(Value, Visit, Node, Field)
             elseif type(Value) == "table" then
-                WalkChildren(Value, Visit, Node, Field)
+                walk_children(Value, Visit, Node, Field)
             end
         end
     end
 end
 
-local function MakeDecodeCall(Encoded: string, Length: number): table
+local function make_decode_call(Encoded: string, Length: number): table
 	local Key = math_random(1, 255)
-    local Mojibaked = Mojibake(XorEncode(Encoded, Key))
+    local Mojibaked = mojibake(xor_encode(Encoded, Key))
     return {
         type = "CallExpression",
         base = { type = "Identifier", name = "Decode85", isLocal = true },
@@ -323,7 +323,7 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
         return ast
     end
 
-    local function Encrypt(Node)
+    local function encrypt(Node)
         local Id = self:RegisterString(Node.value)
         for Key in next, Node do
             Node[Key] = nil
@@ -334,7 +334,7 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
         Node.indexer = "["
     end
 
-    WalkChildren(ast, function(Node, Parent, Key)
+    walk_children(ast, function(Node, Parent, Key)
         if Node.type ~= "StringLiteral" then
             return
         end
@@ -351,7 +351,7 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
             Parent.argument = nil
         end
 
-            Encrypt(Node)
+            encrypt(Node)
         end)
 
     if #self.Collected == 0 then
@@ -383,10 +383,10 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
 
     local Entries = {}
     for _, StringValue in next, self.Collected do
-        local Encoded, Length = Encode85(StringValue)
+        local Encoded, Length = encode_85(StringValue)
         Entries[#Entries + 1] = {
             type = "TableValue",
-            value = MakeDecodeCall(Encoded, Length),
+            value = make_decode_call(Encoded, Length),
         }
     end
 
@@ -411,10 +411,10 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
     return ast
 end
 
-EncryptStrings.Encode85 = Encode85
-EncryptStrings.CompressString = CompressString
-EncryptStrings.Mojibake = Mojibake
-EncryptStrings.XorEncode = XorEncode
+EncryptStrings.Encode85 = encode_85
+EncryptStrings.CompressString = compress_string
+EncryptStrings.Mojibake = mojibake
+EncryptStrings.XorEncode = xor_encode
 EncryptStrings.DecoderSource = DecoderSource
 EncryptStrings.Alphabet = Alphabet
 

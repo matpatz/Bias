@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 
-const docsHref = `${import.meta.env.BASE_URL}docs/index.html`
+const docsHref = "#/dashboard/docs"
 
 const NAV_LINKS = [
   { label: "Features", href: "#features" },
@@ -360,40 +360,63 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div>
-            <h4 className="text-sm font-semibold text-white">Additional Links</h4>
-            <ul className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">
-              <li>
-                <a href="#/" className="transition-colors hover:text-white">
-                  Bias
-                </a>
-              </li>
-              <li>
-                <a href="#features" className="transition-colors hover:text-white">
-                  Features
-                </a>
-              </li>
-              <li>
-                <a href="#pricing" className="transition-colors hover:text-white">
-                  Pricing
-                </a>
-              </li>
-              <li>
-                <a href={docsHref} className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
-                  <BookText className="size-3.5" />
-                  Docs
-                </a>
-              </li>
-              <li>
-                <a href="#/dashboard/overview" className="transition-colors hover:text-white">
-                  Dashboard
-                </a>
-              </li>
-            </ul>
+          <div className="flex gap-12">
+            <div>
+              <h4 className="text-sm font-semibold text-white">Product</h4>
+              <ul className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">
+                <li>
+                  <a href="#/" className="transition-colors hover:text-white">
+                    Bias
+                  </a>
+                </li>
+                <li>
+                  <a href="#features" className="transition-colors hover:text-white">
+                    Features
+                  </a>
+                </li>
+                <li>
+                  <a href="#pricing" className="transition-colors hover:text-white">
+                    Pricing
+                  </a>
+                </li>
+                <li>
+                  <a href={docsHref} className="inline-flex items-center gap-1.5 transition-colors hover:text-white">
+                    <BookText className="size-3.5" />
+                    Docs
+                  </a>
+                </li>
+                <li>
+                  <a href="#/dashboard/overview" className="transition-colors hover:text-white">
+                    Dashboard
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="text-sm font-semibold text-white">Legal</h4>
+              <ul className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">
+                <li>
+                  <a href="#/dashboard/docs?tab=legal" className="transition-colors hover:text-white">
+                    Terms of Service
+                  </a>
+                </li>
+                <li>
+                  <a href="#/dashboard/docs?tab=legal" className="transition-colors hover:text-white">
+                    Privacy Policy
+                  </a>
+                </li>
+                <li>
+                  <a href="#/dashboard/docs?tab=legal" className="transition-colors hover:text-white">
+                    Acceptable Use
+                  </a>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
         <div className="mx-auto mt-10 max-w-6xl border-t border-white/10 pt-6 text-sm text-muted-foreground">
-          © Bias
+          © 2026 Bias. All rights reserved.
         </div>
       </footer>
     </div>

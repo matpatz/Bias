@@ -69,22 +69,26 @@ const CONFIGURABLE_STEPS = [
   "Compression",
 ]
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
-  "Access-Control-Max-Age": "86400",
-}
+const ALLOWED_ORIGINS = [
+  "https://bias.webingwme.workers.dev",
+  "http://localhost:5173",
+  "http://localhost:3000",
+  "http://localhost:4173",
+  "http://127.0.0.1:5173",
+]
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
   })
 }
 
 function text(body: string, status = 200): Response {
-  return new Response(body, { status, headers: { ...corsHeaders, "Content-Type": "text/plain; charset=utf-8" } })
+  return new Response(body, {
+    status,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  })
 }
 
 function decodeB64(b64: string): string {
@@ -101,21 +105,56 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
 }
 
+// In-memory (per-isolate) TTL cache for /auth/v1/user results. There is no
+// rate limiter in front of this function, so without a cache a bot stuffing
+// bearer tokens would force one outbound auth call per request (and even a
+// legit user spamming the API would too). Failed lookups are cached 10s to
+// stop token hammering; successes 30s to cut redundant calls without letting
+// a revoked session linger. Bounded so a flood of unique tokens can't grow
+// memory without limit.
+const AUTH_CACHE_MAX_ENTRIES = 1000
+const AUTH_CACHE_FAIL_TTL_MS = 10_000
+const AUTH_CACHE_OK_TTL_MS = 30_000
+const authCache = new Map<string, { expiresAt: number; userId: string | null }>()
+
+function setAuthCache(key: string, userId: string | null, ttlMs: number): void {
+  if (authCache.size >= AUTH_CACHE_MAX_ENTRIES) {
+    // Map iterates in insertion order — drop the oldest entry.
+    const oldest = authCache.keys().next().value
+    if (oldest !== undefined) authCache.delete(oldest)
+  }
+  authCache.set(key, { expiresAt: Date.now() + ttlMs, userId })
+}
+
 /**
  * Validates a Supabase session access token and returns the user id.
  * Lets the web playground call the API with the logged-in user's session
  * (no API key needed). Returns null when the token is missing/invalid/expired.
+ * Results are cached briefly (keyed on a hash of the token) so repeated
+ * requests don't hammer Supabase Auth.
  */
 async function resolveSessionUserId(token: string): Promise<string | null> {
   if (!ANON_KEY) return null
+  const cacheKey = await sha256Hex(token)
+  const cached = authCache.get(cacheKey)
+  if (cached) {
+    if (cached.expiresAt > Date.now()) return cached.userId
+    authCache.delete(cacheKey)
+  }
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` },
     })
-    if (!res.ok) return null
+    if (!res.ok) {
+      setAuthCache(cacheKey, null, AUTH_CACHE_FAIL_TTL_MS)
+      return null
+    }
     const data = (await res.json()) as { id?: string }
-    return typeof data.id === "string" ? data.id : null
+    const userId = typeof data.id === "string" ? data.id : null
+    setAuthCache(cacheKey, userId, userId ? AUTH_CACHE_OK_TTL_MS : AUTH_CACHE_FAIL_TTL_MS)
+    return userId
   } catch {
+    setAuthCache(cacheKey, null, AUTH_CACHE_FAIL_TTL_MS)
     return null
   }
 }
@@ -142,8 +181,14 @@ async function supabaseFetch(path: string, init: RequestInit): Promise<{ status:
 
 function luaValue(value: boolean | number | string): string {
   if (typeof value === "boolean") return value ? "true" : "false"
-  if (typeof value === "number") return String(value)
-  return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "0"
+  return `"${String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\t/g, "\\t")
+    .replace(/\0/g, "\\0")}"`
 }
 
 function toLongString(source: string): string {
@@ -167,6 +212,7 @@ function buildLua(
     }
     for (const [key, value] of Object.entries(ov)) {
       if (key === "enabled") continue
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue
       if (typeof value === "boolean" || typeof value === "number" || typeof value === "string") {
         overrides.push(`UserConfig.Steps.${name}.${key} = ${luaValue(value)}`)
       }
@@ -263,6 +309,10 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
     userId = sessionUserId
   }
 
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
+    return { error: json({ error: "Invalid session." }, 401) }
+  }
+
   const profileResult = await supabaseFetch(`profiles?select=plan,extra_obfuscations&user_id=eq.${userId}`, { method: "GET" })
   const profile = Array.isArray(profileResult.data) ? (profileResult.data[0] as Record<string, unknown> | undefined) : undefined
   const plan = typeof profile?.plan === "string" ? profile.plan : "free"
@@ -285,25 +335,12 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
 
 function recordUsage(userId: string): void {
   const today = new Date().toISOString().slice(0, 10)
-  void supabaseFetch(`usage?select=id,request_count&user_id=eq.${userId}&usage_date=eq.${today}`, {
-    method: "GET",
+  void supabaseFetch("rpc/record_usage", {
+    method: "POST",
+    body: JSON.stringify({ p_user_id: userId, p_usage_date: today }),
+  }).catch(() => {
+    // usage tracking is best-effort; never fail the request for it
   })
-    .then((existing) => {
-      const row = Array.isArray(existing.data) ? (existing.data[0] as Record<string, unknown> | undefined) : undefined
-      if (row && row.id != null) {
-        return supabaseFetch(`usage?id=eq.${row.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ request_count: Number(row.request_count ?? 0) + 1 }),
-        })
-      }
-      return supabaseFetch("usage", {
-        method: "POST",
-        body: JSON.stringify({ user_id: userId, usage_date: today, request_count: 1 }),
-      })
-    })
-    .catch(() => {
-      // usage tracking is best-effort; never fail the request for it
-    })
 }
 
 function checkLimits(authed: Authed, source: string): { error?: Response } {
@@ -440,25 +477,44 @@ async function handleAccount(authed: Authed): Promise<Response> {
 }
 
 Deno.serve(async (request: Request) => {
+  const origin = request.headers.get("Origin") ?? ""
+  const corsOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0]
+  const corsHeaders: Record<string, string> = {
+    "Access-Control-Allow-Origin": corsOrigin,
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  }
+
   if (request.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders })
   }
-  const url = new URL(request.url)
-  // Supabase serves the function under /functions/v1/bias, but its own runtime
-  // presents the path as /bias/... — strip either prefix.
-  const path = url.pathname.replace(/^\/functions\/v1\/bias/, "").replace(/^\/bias/, "") || "/"
 
-  const auth = await authenticate(request)
-  if ("error" in auth) return auth.error
+  const handle = async (): Promise<Response> => {
+    const url = new URL(request.url)
+    // Supabase serves the function under /functions/v1/bias, but its own runtime
+    // presents the path as /bias/... — strip either prefix.
+    const path = url.pathname.replace(/^\/functions\/v1\/bias/, "").replace(/^\/bias/, "") || "/"
 
-  if (request.method === "GET" && path === "/account") {
-    return handleAccount(auth.authed)
+    const auth = await authenticate(request)
+    if ("error" in auth) return auth.error
+
+    if (request.method === "GET" && path === "/account") {
+      return handleAccount(auth.authed)
+    }
+    if (request.method === "POST" && path === "/v2/obf") {
+      return handleObfuscate(request, auth.authed)
+    }
+    if (request.method === "POST" && path === "/v2/minify") {
+      return handleMinify(request, auth.authed)
+    }
+    return json({ error: "Not found." }, 404)
   }
-  if (request.method === "POST" && path === "/v2/obf") {
-    return handleObfuscate(request, auth.authed)
+
+  const response = await handle()
+  for (const [key, value] of Object.entries(corsHeaders)) {
+    response.headers.set(key, value)
   }
-  if (request.method === "POST" && path === "/v2/minify") {
-    return handleMinify(request, auth.authed)
-  }
-  return json({ error: "Not found." }, 404)
+  return response
 })

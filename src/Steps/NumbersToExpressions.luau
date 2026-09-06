@@ -6,46 +6,46 @@ local math_huge, math_max, math_min = math.huge, math.max, math.min
 local table_insert = table.insert
 local string_rep = string.rep
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
     return type(Value) == "table" and type(Value.type) == "string"
 end
 
-local function CollectLiterals(Node: table, Accumulator: {table})
+local function collect_literals(Node: table, Accumulator: {table})
     if Node.type == "FunctionDeclaration" and Node.MacroMetadata and Node.MacroMetadata.OMIT_CONSTANTS then
         return
     end
     for Index = 1, #Node do
         local Child = Node[Index]
-        if IsNode(Child) then
+        if is_node(Child) then
             if Child.type == "NumericLiteral" then
                 table_insert(Accumulator, Child)
             end
-            CollectLiterals(Child, Accumulator)
+            collect_literals(Child, Accumulator)
         elseif type(Child) == "table" then
-            CollectLiterals(Child, Accumulator)
+            collect_literals(Child, Accumulator)
         end
     end
     for Field, Value in next, Node do
         if type(Field) == "string" then
-            if IsNode(Value) then
+            if is_node(Value) then
                 if Value.type == "NumericLiteral" then
                     table_insert(Accumulator, Value)
                 end
-                CollectLiterals(Value, Accumulator)
+                collect_literals(Value, Accumulator)
             elseif type(Value) == "table" then
-                CollectLiterals(Value, Accumulator)
+                collect_literals(Value, Accumulator)
             end
         end
     end
 end
 
-local Random, Floor = math.random, math.floor
+local math_random, math_floor = math.random, math.floor
 
-local function IsInteger(Value: number): boolean
-    return Value == Floor(Value) and Value ~= math_huge and Value ~= -math_huge and Value == Value
+local function is_integer(Value: number): boolean
+    return Value == math_floor(Value) and Value ~= math_huge and Value ~= -math_huge and Value == Value
 end
 
-local function NumNode(Value: number): table
+local function numeric_node(Value: number): table
     return {
         type = "NumericLiteral",
         value = Value,
@@ -53,7 +53,7 @@ local function NumNode(Value: number): table
     }
 end
 
-local function StringNode(StringValue: string): table
+local function string_node(StringValue: string): table
     return {
         type = "StringLiteral",
         value = StringValue,
@@ -61,7 +61,7 @@ local function StringNode(StringValue: string): table
     }
 end
 
-local function UnaryLenNode(Argument: table): table
+local function unary_length_node(Argument: table): table
     return {
         type = "UnaryExpression",
         operator = "#",
@@ -69,7 +69,7 @@ local function UnaryLenNode(Argument: table): table
     }
 end
 
-local function BinaryNode(Operator: string, Left: table, Right: table): table
+local function binary_node(Operator: string, Left: table, Right: table): table
     return {
         type = "BinaryExpression",
         operator = Operator,
@@ -80,7 +80,7 @@ end
 
 local MAX_K = 2 ^ 31 - 1
 
-local function BitCall(Operator: string, Arguments: {table}): table
+local function bit32_call(Operator: string, Arguments: {table}): table
     return {
         type = "CallExpression",
         base = {
@@ -95,13 +95,13 @@ end
 
 local MAX_UNIQUE_VALUES = 40
 
-local function GenBitExpr(Value: number, Depth: number): table
+local function generate_bit_expression(Value: number, Depth: number): table
 	if Depth <= 0 then
-		return NumNode(Value)
+		return numeric_node(Value)
 	end
 
-	if not IsInteger(Value) then
-		return NumNode(Value)
+	if not is_integer(Value) then
+		return numeric_node(Value)
 	end
 
 	if Value < 0 or Value >= 2 ^ 32 then
@@ -109,68 +109,68 @@ local function GenBitExpr(Value: number, Depth: number): table
 			return {
 				type = "UnaryExpression",
 				operator = "-",
-				argument = GenBitExpr(-Value, Depth),
+				argument = generate_bit_expression(-Value, Depth),
 			}
 		end
-		return NumNode(Value)
+		return numeric_node(Value)
 	end
 
 	local EffectiveDepth = Value >= 1000000 and 1 or Depth
 
-	local Strategy = Random(1, Value >= 1 and 6 or 5)
+	local Strategy = math_random(1, Value >= 1 and 6 or 5)
 
 	if Strategy == 1 then
-		local Mask = Random(0, MAX_K)
-		return BitCall("bxor", {
-			BitCall("bxor", { GenBitExpr(Value, EffectiveDepth - 1), NumNode(Mask) }),
-			NumNode(Mask),
+		local Mask = math_random(0, MAX_K)
+		return bit32_call("bxor", {
+			bit32_call("bxor", { generate_bit_expression(Value, EffectiveDepth - 1), numeric_node(Mask) }),
+			numeric_node(Mask),
 		})
 	elseif Strategy == 2 then
-		local Mask = Random(0, MAX_K)
-		return BitCall("bor", {
-			BitCall("band", { GenBitExpr(Value, EffectiveDepth - 1), NumNode(Mask) }),
-			BitCall("band", { NumNode(Value), BitCall("bnot", { NumNode(Mask) }) }),
+		local Mask = math_random(0, MAX_K)
+		return bit32_call("bor", {
+			bit32_call("band", { generate_bit_expression(Value, EffectiveDepth - 1), numeric_node(Mask) }),
+			bit32_call("band", { numeric_node(Value), bit32_call("bnot", { numeric_node(Mask) }) }),
 		})
 	elseif Strategy == 3 then
-		local ShiftAmount = Random(1, 8)
+		local ShiftAmount = math_random(1, 8)
 		if Value > 0 and Value % (2 ^ ShiftAmount) == 0 then
-			return BitCall("lshift", {
-				BitCall("rshift", { GenBitExpr(Value, EffectiveDepth - 1), NumNode(ShiftAmount) }),
-				NumNode(ShiftAmount),
+			return bit32_call("lshift", {
+				bit32_call("rshift", { generate_bit_expression(Value, EffectiveDepth - 1), numeric_node(ShiftAmount) }),
+				numeric_node(ShiftAmount),
 			})
 		elseif Value * (2 ^ ShiftAmount) < 2 ^ 32 then
-			return BitCall("rshift", {
-				BitCall("lshift", { GenBitExpr(Value, EffectiveDepth - 1), NumNode(ShiftAmount) }),
-				NumNode(ShiftAmount),
+			return bit32_call("rshift", {
+				bit32_call("lshift", { generate_bit_expression(Value, EffectiveDepth - 1), numeric_node(ShiftAmount) }),
+				numeric_node(ShiftAmount),
 			})
 		else
-			local Mask = Random(0, MAX_K)
-			return BitCall("bxor", {
-				BitCall("bxor", { NumNode(Value), NumNode(Mask) }),
-				NumNode(Mask),
+			local Mask = math_random(0, MAX_K)
+			return bit32_call("bxor", {
+				bit32_call("bxor", { numeric_node(Value), numeric_node(Mask) }),
+				numeric_node(Mask),
 			})
 		end
 	elseif Strategy == 4 then
-		local Mask = Random(0, MAX_K)
-		return BitCall("bxor", {
-			GenBitExpr(Value, EffectiveDepth - 1),
-			BitCall("bxor", { NumNode(Mask), NumNode(Mask) }),
+		local Mask = math_random(0, MAX_K)
+		return bit32_call("bxor", {
+			generate_bit_expression(Value, EffectiveDepth - 1),
+			bit32_call("bxor", { numeric_node(Mask), numeric_node(Mask) }),
 		})
 	elseif Strategy == 5 then
 		local MaxLen = math_min(15, math_max(1, Value))
-		local StringLength = Random(1, MaxLen)
+		local StringLength = math_random(1, MaxLen)
 		local Str = string_rep("x", StringLength)
 		local Diff = Value - StringLength
-		return BinaryNode("+", UnaryLenNode(StringNode(Str)), GenBitExpr(Diff, EffectiveDepth - 1))
+		return binary_node("+", unary_length_node(string_node(Str)), generate_bit_expression(Diff, EffectiveDepth - 1))
 	else
-		local Offset = Random(1, 1000)
-		return BinaryNode("-", BinaryNode("+", GenBitExpr(Value, EffectiveDepth - 1), NumNode(Offset)), NumNode(Offset))
+		local Offset = math_random(1, 1000)
+		return binary_node("-", binary_node("+", generate_bit_expression(Value, EffectiveDepth - 1), numeric_node(Offset)), numeric_node(Offset))
 	end
 end
 
 function NumbersToExpressions:apply(ast: table, pipeline: table): table
     local Literals = {}
-    CollectLiterals(ast, Literals)
+    collect_literals(ast, Literals)
 
     if #Literals == 0 then
         return ast
@@ -192,7 +192,7 @@ function NumbersToExpressions:apply(ast: table, pipeline: table): table
         local Shuffled = {}
         for Index, Value in next, UniqueValues do Shuffled[Index] = Value end
         for Index = #Shuffled, 2, -1 do
-            local SwapWith = Random(1, Index)
+            local SwapWith = math_random(1, Index)
             Shuffled[Index], Shuffled[SwapWith] = Shuffled[SwapWith], Shuffled[Index]
         end
         for Index = 1, MAX_UNIQUE_VALUES do
@@ -213,7 +213,7 @@ function NumbersToExpressions:apply(ast: table, pipeline: table): table
                 local Id = ValueToId[Value]
                 if not Id then
                     Id = #Collected + 1
-                    Collected[Id] = GenBitExpr(Value, 2)
+                    Collected[Id] = generate_bit_expression(Value, 2)
                     ValueToId[Value] = Id
                 end
 
@@ -259,6 +259,6 @@ function NumbersToExpressions:apply(ast: table, pipeline: table): table
     return ast
 end
 
-NumbersToExpressions.GenBitExpr = GenBitExpr
+NumbersToExpressions.GenBitExpr = generate_bit_expression
 
 return NumbersToExpressions

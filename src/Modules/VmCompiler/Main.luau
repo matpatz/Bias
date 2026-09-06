@@ -65,7 +65,7 @@ local function GenerateKeyDerivation(BuildKey: number): string
 	return table_concat(Lines, "\n")
 end
 
-local function SerializeCode(CompilerInstance: table, ProtocolNode: table): string
+local function SerializeCode(CompilerInstance: table, ProtocolNode: table): ()
 	local InstructionCount = #ProtocolNode.Code
 	local Bytes = {}
 	local ByteCount = 0
@@ -124,79 +124,13 @@ local function SerializeCode(CompilerInstance: table, ProtocolNode: table): stri
 			UncompressedLength = #RawCode
 		end
 	end
-	local Blob, ByteLength = EncryptStrings.Encode85(EncodedCode)
-	CompilerInstance.CodeBlobs[ProtocolNode.Index] = Blob
+	CompilerInstance.CodeBlobs[ProtocolNode.Index] = EncodedCode
 	local EncodedOpcodeKey = bit32.bxor(ProtocolNode.OpcodeKey, CompilerInstance.BuildKey)
-	return 'DecodeCode(CodeBlobs[' .. ProtocolNode.Index .. '], ' .. CompilerInstance.BuildKey .. ", " .. InstructionCount .. ", " .. EncodedOpcodeKey .. ", " .. ByteLength .. ", " .. UncompressedLength .. ")"
-end
-
-local function SerializeNumbers(NodeType: {number}): string
-	local NumberStrings = table_create(#NodeType)
-	for Index = 1, #NodeType do
-		NumberStrings[Index] = tostring(NodeType[Index])
-	end
-	return 'DecodeNumbers("' .. table_concat(NumberStrings, ",") .. '", ' .. #NodeType .. ')'
-end
-
-local function SerializeStrings(NodeType: {string}, StringKey: number): string
-	if #NodeType == 0 then
-		return "{}"
-	end
-
-	local StringLengths = {}
-	for Index = 1, #NodeType do
-		StringLengths[Index] = #NodeType[Index]
-	end
-	
-	local CombinedPlaintext = table_concat(NodeType)
-	local KeyByte = StringKey % 256
-	if KeyByte == 0 then
-		KeyByte = 1
-	end
-	local XoredBytes = {}
-	for Index = 1, #CombinedPlaintext do
-		local Byte = string_byte(CombinedPlaintext, Index)
-		XoredBytes[Index] = string_char(bit32_bxor(Byte, KeyByte))
-	end
-	local XoredString = table_concat(XoredBytes)
-	local Encoded, TotalLen = EncryptStrings.Encode85(XoredString)
-	
-	return 'DecodeStrings("' .. Encoded .. '", ' .. TotalLen .. ', {' .. table_concat(StringLengths, ",") .. '}, ' .. #NodeType .. ', ' .. StringKey .. ')'
-end
-
-local function SerializeUpvalues(NodeType: table): string
-	local ProtocolNode = {}
-	for Index = 1, #NodeType do
-		if NodeType[Index] then
-			ProtocolNode[Index] = "{" .. NodeType[Index][1] .. "," .. NodeType[Index][2] .. "}"
-		else
-			ProtocolNode[Index] = "{0,0}"
-		end
-	end
-	return "{" .. table_concat(ProtocolNode, ",") .. "}"
-end
-
-local function SerializeSubprotos(NodeType: table): string
-	local ProtocolNode = {}
-	for Index = 1, #NodeType do ProtocolNode[Index] = tostring(NodeType[Index].Index) end
-	return "{" .. table_concat(ProtocolNode, ",") .. "}"
-end
-
-local function SerializeProtocol(CompilerInstance: table, ProtocolNode: table): string
-    local FN = CompilerInstance.FieldNames
-    return string_format(
-         "[%d]={" .. FN.Code .. "=%s," .. FN.Numbers .. "=%s," .. FN.Strings .. "=%s," .. FN.UpvalueRefs .. "=%s," .. FN.Subprotos .. "=%s," .. FN.NumParams .. "=%d," .. FN.IsVararg .. "=%s," .. FN.NumLocals .. "=%d," .. FN.OpcodeKey .. "=%d}",
-        ProtocolNode.Index,
-         SerializeCode(CompilerInstance, ProtocolNode),
-        SerializeNumbers(ProtocolNode.Numbers),
-		SerializeStrings(ProtocolNode.Strings, ProtocolNode.StringKey),
-		SerializeUpvalues(ProtocolNode.UpvalueReferences),
-		SerializeSubprotos(ProtocolNode.Subprotos),
-		ProtocolNode.NumParams,
-		ProtocolNode.IsVararg and "true" or "false",
-         (ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot) - 1,
-         ProtocolNode.OpcodeKey
-	)
+	CompilerInstance.CodeMetadata[ProtocolNode.Index] = {
+		InstructionCount = InstructionCount,
+		EncodedOpcodeKey = EncodedOpcodeKey,
+		UncompressedLength = UncompressedLength,
+	}
 end
 
 local function DumpProtocol(ProtocolNode: table): table
@@ -222,48 +156,140 @@ local function DumpProtocol(ProtocolNode: table): table
 			DumpedUpvalues[Index] = { 0, 0 }
 		end
 	end
-	local DumpedSubprotos = {}
-	for Index = 1, #ProtocolNode.Subprotos do
-		DumpedSubprotos[Index] = ProtocolNode.Subprotos[Index].Index
-	end
-	return {
-		Index = ProtocolNode.Index,
-		Code = DumpedCode,
-		Numbers = DumpedNumbers,
-		Strings = DumpedStrings,
-		UpvalueReferences = DumpedUpvalues,
-		Subprotos = DumpedSubprotos,
-		NumParams = ProtocolNode.NumParams,
+    local DumpedSubprotos = {}
+    for Index = 1, #ProtocolNode.Subprotos do
+        DumpedSubprotos[Index] = ProtocolNode.Subprotos[Index].Index
+    end
+    return {
+        Index = ProtocolNode.Index,
+        Code = DumpedCode,
+        Numbers = DumpedNumbers,
+        Strings = DumpedStrings,
+        UpvalueReferences = DumpedUpvalues,
+        Subprotos = DumpedSubprotos,
+        NumParams = ProtocolNode.NumParams,
         IsVararg = ProtocolNode.IsVararg,
         NumLocals = (ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot) - 1,
         OpcodeKey = ProtocolNode.OpcodeKey,
     }
 end
 
-local function ComputeIntegrityHash(CodeBlobs: {string?}, Count: number): number
-	local Hash, Position = 0, 0
-	for Index = 0, Count - 1 do
-		local Blob = CodeBlobs[Index]
-		if Blob then
-			for CharIndex = 1, #Blob do
-				Position = Position + 1
-				local Byte = string_byte(Blob, CharIndex)
-				Hash = bit32_bxor(Hash, Byte + Position)
-				Hash = bit32_bxor(Hash, bit32_lshift(Hash, 13))
-				Hash = bit32_rshift(Hash, 17)
-				Hash = bit32_bxor(Hash, bit32_lshift(Hash, 5))
-			end
+local function AppendPayloadValue(Bytes: {string}, Value: number)
+	Value = math_floor(Value) % 4294967296
+	repeat
+		local ByteValue = Value % 128
+		Value = math_floor(Value / 128)
+		if Value > 0 then
+			ByteValue += 128
 		end
+		Bytes[#Bytes + 1] = string_char(ByteValue)
+	until Value == 0
+end
+
+local function AppendPayloadString(Bytes: {string}, Value: string)
+	AppendPayloadValue(Bytes, #Value)
+	Bytes[#Bytes + 1] = Value
+end
+
+local function SerializeStringData(Values: {string}, StringKey: number): (string, {number})
+	local Lengths = {}
+	local CombinedPlaintext = table_concat(Values)
+	local KeyByte = StringKey % 256
+	if KeyByte == 0 then
+		KeyByte = 1
+	end
+	local XoredBytes = {}
+	for Index, Value in next, Values do
+		Lengths[Index] = #Value
+	end
+	for Index = 1, #CombinedPlaintext do
+		XoredBytes[Index] = string_char(bit32_bxor(string_byte(CombinedPlaintext, Index), KeyByte))
+	end
+	return table_concat(XoredBytes), Lengths
+end
+
+local function ProtectPayload(Payload: string, PayloadKey: number): string
+	local ProtectedBytes = {}
+	local State = PayloadKey
+	for Position = 1, #Payload do
+		State = bit32_bxor(State, bit32_lshift(Position % 65536, 16))
+		State = bit32_bxor(State, bit32_rshift(State, 13))
+		State = bit32_bxor(State, bit32_lshift(State, 7)) % 4294967296
+		local Mask = bit32_bxor(PayloadKey, State) % 256
+		ProtectedBytes[Position] = string_char(bit32_bxor(string_byte(Payload, Position), Mask))
+	end
+	return table_concat(ProtectedBytes)
+end
+
+local function SerializePayload(CompilerInstance: table): (string, number, number, string)
+	local Bytes = {}
+	AppendPayloadValue(Bytes, 1)
+	AppendPayloadValue(Bytes, CompilerInstance.NextProto)
+
+	for Index = 0, CompilerInstance.NextProto - 1 do
+		local ProtocolNode = CompilerInstance.Protos[Index]
+		local CodeInfo = CompilerInstance.CodeMetadata[Index]
+		local StringData, StringLengths = SerializeStringData(ProtocolNode.Strings, ProtocolNode.StringKey)
+		local NumberParts = table_create(#ProtocolNode.Numbers)
+		for NumberIndex, NumberValue in next, ProtocolNode.Numbers do
+			NumberParts[NumberIndex] = tostring(NumberValue)
+		end
+
+		AppendPayloadValue(Bytes, Index)
+		AppendPayloadValue(Bytes, CompilerInstance.BuildKey)
+		AppendPayloadValue(Bytes, CodeInfo.InstructionCount)
+		AppendPayloadValue(Bytes, CodeInfo.EncodedOpcodeKey)
+		AppendPayloadValue(Bytes, CodeInfo.UncompressedLength)
+		AppendPayloadString(Bytes, CompilerInstance.CodeBlobs[Index])
+		AppendPayloadValue(Bytes, #ProtocolNode.Numbers)
+		AppendPayloadString(Bytes, table_concat(NumberParts, ","))
+		AppendPayloadValue(Bytes, ProtocolNode.StringKey)
+		AppendPayloadValue(Bytes, #StringLengths)
+		for _, StringLength in next, StringLengths do
+			AppendPayloadValue(Bytes, StringLength)
+		end
+		AppendPayloadString(Bytes, StringData)
+
+		AppendPayloadValue(Bytes, #ProtocolNode.UpvalueReferences)
+		for UpvalueIndex = 1, #ProtocolNode.UpvalueReferences do
+			local Reference = ProtocolNode.UpvalueReferences[UpvalueIndex] or { 0, 0 }
+			AppendPayloadValue(Bytes, Reference[1])
+			AppendPayloadValue(Bytes, Reference[2])
+		end
+		AppendPayloadValue(Bytes, #ProtocolNode.Subprotos)
+		for _, Subproto in next, ProtocolNode.Subprotos do
+			AppendPayloadValue(Bytes, Subproto.Index)
+		end
+		AppendPayloadValue(Bytes, ProtocolNode.NumParams)
+		AppendPayloadValue(Bytes, ProtocolNode.IsVararg and 1 or 0)
+		AppendPayloadValue(Bytes, (ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot) - 1)
+		AppendPayloadValue(Bytes, ProtocolNode.OpcodeKey)
+	end
+
+	local PayloadKey = math_random(1, 255)
+	local ProtectedPayload = ProtectPayload(table_concat(Bytes), PayloadKey)
+	local EncodedPayload, PayloadLength = EncryptStrings.Encode85(ProtectedPayload)
+	local PayloadSource = 'local Payload = "' .. EncodedPayload .. '"'
+	return PayloadSource, PayloadLength, PayloadKey, EncodedPayload
+end
+local function ComputeIntegrityHash(Payload: string): number
+	local Hash = 0
+	for Position = 1, #Payload do
+		local Byte = string_byte(Payload, Position)
+		Hash = bit32_bxor(Hash, Byte + Position)
+		Hash = bit32_bxor(Hash, bit32_lshift(Hash, 13))
+		Hash = bit32_rshift(Hash, 17)
+		Hash = bit32_bxor(Hash, bit32_lshift(Hash, 5))
 	end
 	return Hash
 end
 
-local function GenerateIntegrityCheck(CodeBlobs: {string?}, Count: number, ExpectedHash: number): string
+local function GenerateIntegrityCheck(ExpectedHash: number): string
 	local Lines = {
 		"local IntegrityHash = 0",
 		"local HashPosition = 0",
 		"local function HashByte(B) IntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13)) IntegrityHash = bit32.rshift(IntegrityHash, 17) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5)) end",
-		"for BlobIndex = 1, #CodeBlobs do local Blob = CodeBlobs[BlobIndex] for ByteIndex = 1, #Blob do HashPosition = HashPosition + 1 HashByte(string.byte(Blob, ByteIndex)) end end",
+		"for ByteIndex = 1, #Payload do HashPosition = HashPosition + 1 HashByte(string.byte(Payload, ByteIndex)) end",
 		"if IntegrityHash ~= " .. ExpectedHash .. " then DecryptionKey = bit32.bxor(DecryptionKey, 4294967295) end",
 	}
 	return table_concat(Lines, "\n")
@@ -347,6 +373,10 @@ local OpcodeTemplates = {
     },
     CALL = {
         [=[
+
+            while not 0_b11 do
+                break
+            end
 
             local Func = Registers[InstructionBuffer[2]]
             local PassedArgs = {}
@@ -639,7 +669,6 @@ local NeutralNoise = {
     function() return "do local DiscardRegister" .. math_random(10000, 99999) .. " = nil end" end,
     function() return "local NeutralUnused" .. math_random(10000, 99999) .. " = " .. math_random(0, 255) end,
 	function() return "if " .. ({ "Registers", "MicroStackTop", "OpcodeKey" })[math_random(1, 3)] .. " == true then return " .. math_random(10000, 99999) .. " end" end,
-	function() return "if nil == true then return " .. math_random(10000, 99999) .. " end" end,
 }
 
 local function GenerateNeutralNoise(): string
@@ -657,7 +686,7 @@ local function GenerateNeutralNoise(): string
 	return table_concat(Lines, "\n				")
 end
 
-function VmCompiler.EmitRuntime(CompilerInstance: table, ProtosSource: string, BlobVarsStr: string, IntegrityCheckCode: string, EnvironmentChecksCode: string): string
+function VmCompiler.EmitRuntime(CompilerInstance: table, PayloadSource: string, PayloadLength: number, PayloadKey: number, IntegrityCheckCode: string, EnvironmentChecksCode: string): string
     local Parts = {}
     local function Emit(s: string) Parts[#Parts + 1] = s end
     local PerformanceMode = CompilerInstance.CompileOptions.PerformanceMode
@@ -838,7 +867,7 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
         end
         local Start = Offsets[Index]
         local Len = Lengths[Index]
-        local Raw = Decode85Range(Encoded, Start, Len)
+        local Raw = string.sub(Encoded, Start, Start + Len - 1)
         if KeyByte ~= 0 then
             local DecodedRaw = ""
             for Pos = 1, #Raw do
@@ -868,7 +897,7 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
                 end
                 local S = SavedOffsets[K]
                 local L = SavedLengths[K]
-                local R = Decode85Range(SavedEncoded, S, L)
+                local R = string.sub(SavedEncoded, S, S + L - 1)
                 if SavedKeyByte ~= 0 then
                     local DecodedRaw = ""
                     for Pos = 1, #R do
@@ -920,7 +949,7 @@ local function DeriveOperandOrder(OpcodeKey)
 end
 
 local function DecodeCode(Encoded, BuildKey, InstructionCount, EncodedOpcodeKey, ByteLength, UncompressedLength)
-    local Packed = Decode85(Encoded, ByteLength)
+    local Packed = Encoded
     if UncompressedLength > 0 then
         Packed = DecompressString(Packed, UncompressedLength)
     end
@@ -1058,6 +1087,107 @@ local function DecodeNumbers(Encoded, Count)
     return Proxy
 end
 
+local function DecodePayload(Encoded, EncodedLength, PayloadKey)
+    local Protected = Decode85(Encoded, EncodedLength)
+    local PlainBytes = {}
+    local State = PayloadKey
+    for Position = 1, #Protected do
+        State = bit32.bxor(State, bit32.lshift(Position % 65536, 16))
+        State = bit32.bxor(State, bit32.rshift(State, 13))
+        State = bit32.bxor(State, bit32.lshift(State, 7)) % 4294967296
+        local Mask = bit32.bxor(PayloadKey, State) % 256
+        PlainBytes[Position] = string.char(bit32.bxor(string.byte(Protected, Position), Mask))
+    end
+    local Plain = table.concat(PlainBytes)
+    local function ReadValue(Position)
+        local Value = 0
+        local Multiplier = 1
+        while true do
+            local ByteValue = string.byte(Plain, Position)
+            Position = Position + 1
+            Value = Value + (ByteValue % 128) * Multiplier
+            if ByteValue < 128 then
+                return Value, Position
+            end
+            Multiplier = Multiplier * 128
+        end
+    end
+    local function ReadString(Position)
+        local Length
+        Length, Position = ReadValue(Position)
+        local Value = string.sub(Plain, Position, Position + Length - 1)
+        return Value, Position + Length
+    end
+
+    local Version, Position = ReadValue(1)
+    if Version ~= 1 then
+        error("invalid VM payload version")
+    end
+    local ProtoCount
+    ProtoCount, Position = ReadValue(Position)
+    local Protos = {}
+    for _ = 1, ProtoCount do
+        local ProtoIndex, BuildKey, InstructionCount, EncodedOpcodeKey, UncompressedLength
+        ProtoIndex, Position = ReadValue(Position)
+        BuildKey, Position = ReadValue(Position)
+        InstructionCount, Position = ReadValue(Position)
+        EncodedOpcodeKey, Position = ReadValue(Position)
+        UncompressedLength, Position = ReadValue(Position)
+        local CodeBlob
+        CodeBlob, Position = ReadString(Position)
+
+        local NumberCount, NumberSource
+        NumberCount, Position = ReadValue(Position)
+        NumberSource, Position = ReadString(Position)
+
+        local StringKey, StringCount
+        StringKey, Position = ReadValue(Position)
+        StringCount, Position = ReadValue(Position)
+        local StringLengths = {}
+        for StringIndex = 1, StringCount do
+            StringLengths[StringIndex], Position = ReadValue(Position)
+        end
+        local StringSource
+        StringSource, Position = ReadString(Position)
+
+        local UpvalueReferences = {}
+        local UpvalueCount
+        UpvalueCount, Position = ReadValue(Position)
+        for UpvalueIndex = 1, UpvalueCount do
+            local Kind, Reference
+            Kind, Position = ReadValue(Position)
+            Reference, Position = ReadValue(Position)
+            UpvalueReferences[UpvalueIndex] = { Kind, Reference }
+        end
+
+        local Subprotos = {}
+        local SubprotoCount
+        SubprotoCount, Position = ReadValue(Position)
+        for SubprotoIndex = 1, SubprotoCount do
+            Subprotos[SubprotoIndex], Position = ReadValue(Position)
+        end
+
+        local NumParams, IsVararg, NumLocals, OpcodeKey
+        NumParams, Position = ReadValue(Position)
+        IsVararg, Position = ReadValue(Position)
+        NumLocals, Position = ReadValue(Position)
+        OpcodeKey, Position = ReadValue(Position)
+
+        local Proto = {}
+        Proto.%FIELD_CODE% = DecodeCode(CodeBlob, BuildKey, InstructionCount, EncodedOpcodeKey, #CodeBlob, UncompressedLength)
+        Proto.%FIELD_NUMBERS% = DecodeNumbers(NumberSource, NumberCount)
+        Proto.%FIELD_STRINGS% = DecodeStrings(StringSource, #StringSource, StringLengths, StringCount, StringKey)
+        Proto.%FIELD_UPVALUEREFS% = UpvalueReferences
+        Proto.%FIELD_SUBPROTOS% = Subprotos
+        Proto.%FIELD_NUMPARAMS% = NumParams
+        Proto.%FIELD_ISVARARG% = IsVararg ~= 0
+        Proto.%FIELD_NUMLOCALS% = NumLocals
+        Proto.%FIELD_OPCODEKEY% = OpcodeKey
+        Protos[ProtoIndex] = Proto
+    end
+    return Protos
+end
+
 ]])
 
     local DkKey = math_random(1, 255)
@@ -1066,7 +1196,7 @@ end
     for Index = 1, #DkEncoded do
         DkEscaped[Index] = string_format("\\%03d", string_byte(DkEncoded, Index))
     end
-    Emit("%KEY_DERIV%\n\n%BLOB_VARS%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal Protos = %PROTOS%\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, XorDecode(\"" .. table_concat(DkEscaped) .. "\", " .. DkKey .. "), DecryptionKey)\n\n")
+    Emit("%KEY_DERIV%\n\n%PAYLOAD_SOURCE%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal Protos = DecodePayload(Payload, %PAYLOAD_LENGTH%, %PAYLOAD_KEY%)\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, XorDecode(\"" .. table_concat(DkEscaped) .. "\", " .. DkKey .. "), DecryptionKey)\n\n")
 
     local TableKey = math_random(1, 255)
     local TableEncoded = EncryptStrings.XorEncode("table", TableKey)
@@ -1276,7 +1406,7 @@ local function Call(ProtoId, Args, Upvalues, Env)
 
     local AllOpcodeEntries = {}
     for OpcodeId, OpcodeName in next, CompilerInstance.OpcodeIdToName do
-        if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId] then
+        if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId] and OpcodeName ~= "CALL" then
             continue
         end
         local RawId = PerformanceMode and OpcodeId or bit32_bxor(OpcodeId, DispatchKey)
@@ -1356,8 +1486,8 @@ end
     local CanaryAccum = 0
     local LastCanaryClock = Clock()
     local DispatchHashSeed = 0
-    for BlobIdx = 1, #CodeBlobs[0] do
-        DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(CodeBlobs[0], BlobIdx) + BlobIdx)
+    for BlobIdx = 1, #Payload do
+        DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
         DispatchHashSeed = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 7))
     end
     if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
@@ -1429,9 +1559,10 @@ return Run(...)
     end
 
     local Runtime = table_concat(Parts)
-    Runtime = string_gsub(Runtime, "%%PROTOS%%", (string_gsub(ProtosSource, "%%", "%%%%")))
+    Runtime = string_gsub(Runtime, "%%PAYLOAD_SOURCE%%", (string_gsub(PayloadSource, "%%", "%%%%")))
+    Runtime = string_gsub(Runtime, "%%PAYLOAD_LENGTH%%", tostring(PayloadLength))
+    Runtime = string_gsub(Runtime, "%%PAYLOAD_KEY%%", tostring(PayloadKey))
     Runtime = string_gsub(Runtime, "%%KEY_DERIV%%", GenerateKeyDerivation(CompilerInstance.BuildKey))
-    Runtime = string_gsub(Runtime, "%%BLOB_VARS%%", (string_gsub(BlobVarsStr, "%%", "%%%%")))
     Runtime = string_gsub(Runtime, "%%INTEGRITY_CHECK%%", (string_gsub(IntegrityCheckCode, "%%", "%%%%")))
     Runtime = string_gsub(Runtime, "%%ENVIRONMENT_CHECKS%%", (string_gsub(EnvironmentChecksCode, "%%", "%%%%")))
     Runtime = string_gsub(Runtime, "%%TABLE_STR%%", TableXorCall)
@@ -1611,34 +1742,24 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions:
         end)
     end
 
-    local SourceParts = {}
     for Index = 0, self.NextProto - 1 do
-        SourceParts[#SourceParts + 1] = SerializeProtocol(self, self.Protos[Index])
+        SerializeCode(self, self.Protos[Index])
     end
-    local ProtosSource = "{" .. table_concat(SourceParts, ",") .. "}"
+    local PayloadSource, PayloadLength, PayloadKey, PayloadEncoded = SerializePayload(self)
+    local IntegrityHash = ComputeIntegrityHash(PayloadEncoded)
+    local IntegrityCheckCode, EnvironmentChecksCode = GenerateIntegrityCheck(IntegrityHash), GenerateEnvironmentChecks()
 
-    local BlobVarLines = { "local CodeBlobs = {" }
-    for Index = 0, self.NextProto - 1 do
-        if self.CodeBlobs[Index] then
-            BlobVarLines[#BlobVarLines + 1] = "[" .. Index .. "] = \"" .. self.CodeBlobs[Index] .. "\","
-        end
+    -- Derive dispatch params from the packed payload (same hash used at runtime)
+    local PayloadForDispatch = PayloadEncoded
+    local PayloadHash = 0
+    for CharIndex = 1, #PayloadForDispatch do
+        PayloadHash = bit32_bxor(PayloadHash, string_byte(PayloadForDispatch, CharIndex) + CharIndex)
+        PayloadHash = bit32_bxor(PayloadHash, bit32_lshift(PayloadHash, 7))
     end
-    BlobVarLines[#BlobVarLines + 1] = "}"
-    local BlobVarsStr = table_concat(BlobVarLines, "\n")
-    local IntegrityHash = ComputeIntegrityHash(self.CodeBlobs, self.NextProto)
-    local IntegrityCheckCode, EnvironmentChecksCode = GenerateIntegrityCheck(self.CodeBlobs, self.NextProto, IntegrityHash), GenerateEnvironmentChecks()
+    if PayloadHash == 0 then PayloadHash = 2654435761 end
+    self.DispatchKey, self.HashSeed, self.HashShiftA, self.HashShiftB = DeriveDispatchParams(PayloadHash)
 
-    -- Derive dispatch params from the code blob (same hash used at runtime)
-    local BlobForDispatch = self.CodeBlobs[0] or ""
-    local BlobHash = 0
-    for CharIndex = 1, #BlobForDispatch do
-        BlobHash = bit32_bxor(BlobHash, string_byte(BlobForDispatch, CharIndex) + CharIndex)
-        BlobHash = bit32_bxor(BlobHash, bit32_lshift(BlobHash, 7))
-    end
-    if BlobHash == 0 then BlobHash = 2654435761 end
-    self.DispatchKey, self.HashSeed, self.HashShiftA, self.HashShiftB = DeriveDispatchParams(BlobHash)
-
-    return VmCompiler.EmitRuntime(self, ProtosSource, BlobVarsStr, IntegrityCheckCode, EnvironmentChecksCode)
+    return VmCompiler.EmitRuntime(self, PayloadSource, PayloadLength, PayloadKey, IntegrityCheckCode, EnvironmentChecksCode)
 end
 
 function VmCompiler.Compile(Source: string, UserOptions: table?): string

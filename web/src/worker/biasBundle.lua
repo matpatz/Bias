@@ -14550,17 +14550,6 @@ local function MakeComparison(Op,Left,Right)
 return{type="BinaryExpression",operator=Op,left=Left,right=Right}
 end
 
-local function MakeStringLiteral(Value)
-return{type="StringLiteral",value=Value,raw="'"..Value.."'"}
-end
-
-local function MakeGuaranteedFalse(VariableName)
-return MakeComparison("==",
-MakeCall(MakeIdentifier("type"),{MakeIdentifier(VariableName)}),
-MakeStringLiteral("string")
-)
-end
-
 
 
 
@@ -14967,69 +14956,56 @@ end
 
 local DummyTemplates={
 function()
-local VarA=GenerateName("CffD")
-local VarB=GenerateName("CffD")
 return{
-MakeLocalDecl({VarA},{MakeNumberLiteral(math_random(0,255))}),
-MakeAssign(VarB,MakeBinary("+",MakeIdentifier(VarA),MakeNumberLiteral(math_random(1,100)))),
 {
 type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeGuaranteedFalse(VarA),
-body={MakeAssign(VarB,MakeNumberLiteral(0))},
+condition=MakeComparison("==",MakeIdentifier("Globals"),MakeBoolLiteral(true)),
+body={MakeAssign("CffState",MakeNumberLiteral(0))},
 },
 },
 },
 }
 end,
 function()
-local VarA=GenerateName("CffM")
-local A,B=math_random(1,100),math_random(1,100)
 return{
-MakeLocalDecl({VarA},{MakeBinary("+",MakeNumberLiteral(A),MakeNumberLiteral(B))}),
-MakeAssign(VarA,MakeBinary("*",MakeNumberLiteral(A),MakeNumberLiteral(B))),
 {
 type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeGuaranteedFalse(VarA),
-body={MakeAssign(VarA,MakeNumberLiteral(0))},
+condition=MakeComparison("==",MakeIdentifier("CffState"),MakeIdentifier("CffKey")),
+body={MakeAssign("CffState",MakeNumberLiteral(0))},
 },
 },
 },
 }
 end,
 function()
-local VarA=GenerateName("CffT")
 return{
-MakeLocalDecl({VarA},{{type="TableConstructorExpression",fields={}}}),
-MakeAssign(VarA,MakeNilLiteral()),
 {
 type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeGuaranteedFalse(VarA),
-body={MakeAssign(VarA,MakeNilLiteral())},
+condition=MakeComparison("==",MakeIdentifier("Registers"),MakeBoolLiteral(true)),
+body={MakeAssign("CffState",MakeNumberLiteral(0))},
 },
 },
 },
 }
 end,
 function()
-local VarA=GenerateName("CffN")
 return{
-MakeLocalDecl({VarA},{MakeBoolLiteral(math_random(0,1)==1)}),
 {
 type="IfStatement",
 clauses={
 {
 type="IfClause",
-condition=MakeGuaranteedFalse(VarA),
-body={MakeAssign(VarA,MakeBoolLiteral(false))},
+condition=MakeComparison("==",MakeIdentifier("CffKey"),MakeBoolLiteral(true)),
+body={MakeAssign("CffState",MakeNumberLiteral(0))},
 },
 },
 },
@@ -15155,7 +15131,7 @@ local JunkCount=math_random(1,math_floor(#Clauses/4))
 for _=1,JunkCount do
 local JunkClause={
 type="IfClause",
-condition=MakeGuaranteedFalse("CffState"),
+condition=MakeComparison("==",MakeIdentifier("CffState"),MakeIdentifier("CffKey")),
 body={},
 }
 table_insert(Clauses,math_random(1,#Clauses),JunkClause)
@@ -16118,7 +16094,6 @@ local table_insert=table.insert
 
 local function DummyIf()
 local RandomValue=math_random(1,1000)
-local VarName="dmy"..RandomValue
 return{
 type="IfStatement",
 clauses={
@@ -16127,17 +16102,13 @@ type="IfClause",
 condition={
 type="BinaryExpression",
 operator="==",
-left={
-type="CallExpression",
-base={type="Identifier",name="type",isLocal=true},
-arguments={{type="Identifier",name=VarName,isLocal=true}}
-},
-right={type="StringLiteral",value="string",raw="'string'"}
+left={type="Identifier",name="Globals",isLocal=true},
+right={type="BooleanLiteral",value=true,raw="true"}
 },
 body={
 {
 type="LocalStatement",
-variables={{type="Identifier",name=VarName,isLocal=true}},
+variables={{type="Identifier",name="pad"..RandomValue,isLocal=true}},
 init={{type="NumericLiteral",value=RandomValue,raw=tostring(RandomValue)}}
 }
 }
@@ -17701,6 +17672,7 @@ return setmetatable({
 Protos={},
 NextProto=0,
 CodeBlobs={},
+CodeMetadata={},
 MacroMetadata={},
 CompileOptions=CompilerOptions.Normalize(nil),
 },Compiler)
@@ -18724,79 +18696,13 @@ EncodedCode=CompressedCode
 UncompressedLength=#RawCode
 end
 end
-local Blob,ByteLength=EncryptStrings.Encode85(EncodedCode)
-CompilerInstance.CodeBlobs[ProtocolNode.Index]=Blob
+CompilerInstance.CodeBlobs[ProtocolNode.Index]=EncodedCode
 local EncodedOpcodeKey=bit32.bxor(ProtocolNode.OpcodeKey,CompilerInstance.BuildKey)
-return'DecodeCode(CodeBlobs['..ProtocolNode.Index..'], '..CompilerInstance.BuildKey..", "..InstructionCount..", "..EncodedOpcodeKey..", "..ByteLength..", "..UncompressedLength..")"
-end
-
-local function SerializeNumbers(NodeType)
-local NumberStrings=table_create(#NodeType)
-for Index=1,#NodeType do
-NumberStrings[Index]=tostring(NodeType[Index])
-end
-return'DecodeNumbers("'..table_concat(NumberStrings,",")..'", '..#NodeType..')'
-end
-
-local function SerializeStrings(NodeType,StringKey)
-if#NodeType==0 then
-return"{}"
-end
-
-local StringLengths={}
-for Index=1,#NodeType do
-StringLengths[Index]=#NodeType[Index]
-end
-
-local CombinedPlaintext=table_concat(NodeType)
-local KeyByte=StringKey%256
-if KeyByte==0 then
-KeyByte=1
-end
-local XoredBytes={}
-for Index=1,#CombinedPlaintext do
-local Byte=string_byte(CombinedPlaintext,Index)
-XoredBytes[Index]=string_char(bit32_bxor(Byte,KeyByte))
-end
-local XoredString=table_concat(XoredBytes)
-local Encoded,TotalLen=EncryptStrings.Encode85(XoredString)
-
-return'DecodeStrings("'..Encoded..'", '..TotalLen..', {'..table_concat(StringLengths,",")..'}, '..#NodeType..', '..StringKey..')'
-end
-
-local function SerializeUpvalues(NodeType)
-local ProtocolNode={}
-for Index=1,#NodeType do
-if NodeType[Index]then
-ProtocolNode[Index]="{"..NodeType[Index][1]..","..NodeType[Index][2].."}"
-else
-ProtocolNode[Index]="{0,0}"
-end
-end
-return"{"..table_concat(ProtocolNode,",").."}"
-end
-
-local function SerializeSubprotos(NodeType)
-local ProtocolNode={}
-for Index=1,#NodeType do ProtocolNode[Index]=tostring(NodeType[Index].Index)end
-return"{"..table_concat(ProtocolNode,",").."}"
-end
-
-local function SerializeProtocol(CompilerInstance,ProtocolNode)
-local FN=CompilerInstance.FieldNames
-return string_format(
-"[%d]={"..FN.Code.."=%s,"..FN.Numbers.."=%s,"..FN.Strings.."=%s,"..FN.UpvalueRefs.."=%s,"..FN.Subprotos.."=%s,"..FN.NumParams.."=%d,"..FN.IsVararg.."=%s,"..FN.NumLocals.."=%d,"..FN.OpcodeKey.."=%d}",
-ProtocolNode.Index,
-SerializeCode(CompilerInstance,ProtocolNode),
-SerializeNumbers(ProtocolNode.Numbers),
-SerializeStrings(ProtocolNode.Strings,ProtocolNode.StringKey),
-SerializeUpvalues(ProtocolNode.UpvalueReferences),
-SerializeSubprotos(ProtocolNode.Subprotos),
-ProtocolNode.NumParams,
-ProtocolNode.IsVararg and"true"or"false",
-(ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot)-1,
-ProtocolNode.OpcodeKey
-)
+CompilerInstance.CodeMetadata[ProtocolNode.Index]={
+InstructionCount=InstructionCount,
+EncodedOpcodeKey=EncodedOpcodeKey,
+UncompressedLength=UncompressedLength,
+}
 end
 
 local function DumpProtocol(ProtocolNode)
@@ -18840,30 +18746,122 @@ OpcodeKey=ProtocolNode.OpcodeKey,
 }
 end
 
-local function ComputeIntegrityHash(CodeBlobs,Count)
-local Hash,Position=0,0
-for Index=0,Count-1 do
-local Blob=CodeBlobs[Index]
-if Blob then
-for CharIndex=1,#Blob do
-Position=Position+1
-local Byte=string_byte(Blob,CharIndex)
+local function AppendPayloadValue(Bytes,Value)
+Value=math_floor(Value)%4294967296
+repeat
+local ByteValue=Value%128
+Value=math_floor(Value/128)
+if Value>0 then
+ByteValue=ByteValue+128
+end
+Bytes[#Bytes+1]=string_char(ByteValue)
+until Value==0
+end
+
+local function AppendPayloadString(Bytes,Value)
+AppendPayloadValue(Bytes,#Value)
+Bytes[#Bytes+1]=Value
+end
+
+local function SerializeStringData(Values,StringKey)
+local Lengths={}
+local CombinedPlaintext=table_concat(Values)
+local KeyByte=StringKey%256
+if KeyByte==0 then
+KeyByte=1
+end
+local XoredBytes={}
+for Index,Value in next,Values do
+Lengths[Index]=#Value
+end
+for Index=1,#CombinedPlaintext do
+XoredBytes[Index]=string_char(bit32_bxor(string_byte(CombinedPlaintext,Index),KeyByte))
+end
+return table_concat(XoredBytes),Lengths
+end
+
+local function ProtectPayload(Payload,PayloadKey)
+local ProtectedBytes={}
+local State=PayloadKey
+for Position=1,#Payload do
+State=bit32_bxor(State,bit32_lshift(Position%65536,16))
+State=bit32_bxor(State,bit32_rshift(State,13))
+State=bit32_bxor(State,bit32_lshift(State,7))%4294967296
+local Mask=bit32_bxor(PayloadKey,State)%256
+ProtectedBytes[Position]=string_char(bit32_bxor(string_byte(Payload,Position),Mask))
+end
+return table_concat(ProtectedBytes)
+end
+
+local function SerializePayload(CompilerInstance)
+local Bytes={}
+AppendPayloadValue(Bytes,1)
+AppendPayloadValue(Bytes,CompilerInstance.NextProto)
+
+for Index=0,CompilerInstance.NextProto-1 do
+local ProtocolNode=CompilerInstance.Protos[Index]
+local CodeInfo=CompilerInstance.CodeMetadata[Index]
+local StringData,StringLengths=SerializeStringData(ProtocolNode.Strings,ProtocolNode.StringKey)
+local NumberParts=table_create(#ProtocolNode.Numbers)
+for NumberIndex,NumberValue in next,ProtocolNode.Numbers do
+NumberParts[NumberIndex]=tostring(NumberValue)
+end
+
+AppendPayloadValue(Bytes,Index)
+AppendPayloadValue(Bytes,CompilerInstance.BuildKey)
+AppendPayloadValue(Bytes,CodeInfo.InstructionCount)
+AppendPayloadValue(Bytes,CodeInfo.EncodedOpcodeKey)
+AppendPayloadValue(Bytes,CodeInfo.UncompressedLength)
+AppendPayloadString(Bytes,CompilerInstance.CodeBlobs[Index])
+AppendPayloadValue(Bytes,#ProtocolNode.Numbers)
+AppendPayloadString(Bytes,table_concat(NumberParts,","))
+AppendPayloadValue(Bytes,ProtocolNode.StringKey)
+AppendPayloadValue(Bytes,#StringLengths)
+for _,StringLength in next,StringLengths do
+AppendPayloadValue(Bytes,StringLength)
+end
+AppendPayloadString(Bytes,StringData)
+
+AppendPayloadValue(Bytes,#ProtocolNode.UpvalueReferences)
+for UpvalueIndex=1,#ProtocolNode.UpvalueReferences do
+local Reference=ProtocolNode.UpvalueReferences[UpvalueIndex]or{0,0}
+AppendPayloadValue(Bytes,Reference[1])
+AppendPayloadValue(Bytes,Reference[2])
+end
+AppendPayloadValue(Bytes,#ProtocolNode.Subprotos)
+for _,Subproto in next,ProtocolNode.Subprotos do
+AppendPayloadValue(Bytes,Subproto.Index)
+end
+AppendPayloadValue(Bytes,ProtocolNode.NumParams)
+AppendPayloadValue(Bytes,ProtocolNode.IsVararg and 1 or 0)
+AppendPayloadValue(Bytes,(ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot)-1)
+AppendPayloadValue(Bytes,ProtocolNode.OpcodeKey)
+end
+
+local PayloadKey=math_random(1,255)
+local ProtectedPayload=ProtectPayload(table_concat(Bytes),PayloadKey)
+local EncodedPayload,PayloadLength=EncryptStrings.Encode85(ProtectedPayload)
+local PayloadSource='local Payload = "'..EncodedPayload..'"'
+return PayloadSource,PayloadLength,PayloadKey,EncodedPayload
+end
+local function ComputeIntegrityHash(Payload)
+local Hash=0
+for Position=1,#Payload do
+local Byte=string_byte(Payload,Position)
 Hash=bit32_bxor(Hash,Byte+Position)
 Hash=bit32_bxor(Hash,bit32_lshift(Hash,13))
 Hash=bit32_rshift(Hash,17)
 Hash=bit32_bxor(Hash,bit32_lshift(Hash,5))
 end
-end
-end
 return Hash
 end
 
-local function GenerateIntegrityCheck(CodeBlobs,Count,ExpectedHash)
+local function GenerateIntegrityCheck(ExpectedHash)
 local Lines={
 "local IntegrityHash = 0",
 "local HashPosition = 0",
 "local function HashByte(B) IntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13)) IntegrityHash = bit32.rshift(IntegrityHash, 17) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5)) end",
-"for BlobIndex = 1, #CodeBlobs do local Blob = CodeBlobs[BlobIndex] for ByteIndex = 1, #Blob do HashPosition = HashPosition + 1 HashByte(string.byte(Blob, ByteIndex)) end end",
+"for ByteIndex = 1, #Payload do HashPosition = HashPosition + 1 HashByte(string.byte(Payload, ByteIndex)) end",
 "if IntegrityHash ~= "..ExpectedHash.." then DecryptionKey = bit32.bxor(DecryptionKey, 4294967295) end",
 }
 return table_concat(Lines,"\n")
@@ -19044,15 +19042,15 @@ DIV={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / Regist
 IDIV={"Registers[InstructionBuffer[2]] = math.floor(Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]])","local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(LeftOperand / RightOperand)","local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(_LeftDividend / _RightDivisor)"},
 MOD={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] % Registers[InstructionBuffer[4]]","local DividendValue = Registers[InstructionBuffer[3]]; local DivisorValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DividendValue % DivisorValue","local ModuloOperand = Registers[InstructionBuffer[3]]; local ModuloDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = ModuloOperand % ModuloDivisor"},
 POW={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ^ Registers[InstructionBuffer[4]]","local BaseValue = Registers[InstructionBuffer[3]]; local ExponentValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = BaseValue ^ ExponentValue","local _BaseOperand = Registers[InstructionBuffer[3]]; local _ExponentOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _BaseOperand ^ _ExponentOperand"},
-CONCAT={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]","local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString","local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]"},
+CONCAT={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]","local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString","local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]","_CWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = _CWrap .. Registers[InstructionBuffer[4]]"},
 EQ={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] == Registers[InstructionBuffer[4]]","local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftComp == RightComp","local _EqualityLeft = Registers[InstructionBuffer[3]]; local _EqualityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _EqualityLeft == _EqualityRight"},
 NE={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ~= Registers[InstructionBuffer[4]]","local LeftComp = Registers[InstructionBuffer[3]]; local RightComp = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftComp ~= RightComp","local _InequalityLeft = Registers[InstructionBuffer[3]]; local _InequalityRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _InequalityLeft ~= _InequalityRight"},
 LT={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] < Registers[InstructionBuffer[4]]","local LeftBound = Registers[InstructionBuffer[3]]; local RightBound = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftBound < RightBound","local _LessThanLeft = Registers[InstructionBuffer[3]]; local _LessThanRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LessThanLeft < _LessThanRight"},
 LE={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] <= Registers[InstructionBuffer[4]]","local LeftBound = Registers[InstructionBuffer[3]]; local RightBound = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftBound <= RightBound","local _LessEqualLeft = Registers[InstructionBuffer[3]]; local _LessEqualRight = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LessEqualLeft <= _LessEqualRight"},
-UNM={"Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]","local SourceValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -SourceValue","Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]","local NegSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -NegSource"},
-BNOT={"Registers[InstructionBuffer[2]] = bit32.bnot(Registers[InstructionBuffer[3]])","local SourceBits = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(SourceBits)","local _BitNotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(_BitNotSource)"},
+UNM={"Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]","local SourceValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -SourceValue","Registers[InstructionBuffer[2]] = -Registers[InstructionBuffer[3]]","local NegSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -NegSource","_UWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = -_UWrap"},
+BNOT={"Registers[InstructionBuffer[2]] = bit32.bnot(Registers[InstructionBuffer[3]])","local SourceBits = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(SourceBits)","local _BitNotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = bit32.bnot(_BitNotSource)","_BWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ~_BWrap"},
 NOT={"Registers[InstructionBuffer[2]] = not Registers[InstructionBuffer[3]]","if Registers[InstructionBuffer[3]] then Registers[InstructionBuffer[2]] = false else Registers[InstructionBuffer[2]] = true end","Registers[InstructionBuffer[2]] = not Registers[InstructionBuffer[3]] == true","local _NotSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = not _NotSource"},
-LEN={"Registers[InstructionBuffer[2]] = #Registers[InstructionBuffer[3]]","local LengthValue = #Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LengthValue","local LengthSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = #LengthSource"},
+LEN={"Registers[InstructionBuffer[2]] = #Registers[InstructionBuffer[3]]","local LengthValue = #Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LengthValue","local LengthSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = #LengthSource","_LWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = #_LWrap"},
 CLOSURE={
 [=[
 
@@ -19110,21 +19108,21 @@ IMPL_MUL={"TmpAccumulator = TmpAccumulator * Registers[InstructionBuffer[4]]","l
 IMPL_DIV={"TmpAccumulator = TmpAccumulator / Registers[InstructionBuffer[4]]","local DividendValue = TmpAccumulator; local DivisorValue = Registers[InstructionBuffer[4]]; TmpAccumulator = DividendValue / DivisorValue","local DivideRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator / DivideRight"},
 IMPL_MOD={"TmpAccumulator = TmpAccumulator % Registers[InstructionBuffer[4]]","local _ImplModRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator % _ImplModRight"},
 IMPL_POW={"TmpAccumulator = TmpAccumulator ^ Registers[InstructionBuffer[4]]","local _ImplPowRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator ^ _ImplPowRight"},
-IMPL_CONCAT={"TmpAccumulator = TmpAccumulator .. Registers[InstructionBuffer[4]]","local _ImplConcatRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator .. _ImplConcatRight"},
+IMPL_CONCAT={"TmpAccumulator = TmpAccumulator .. Registers[InstructionBuffer[4]]","local _ImplConcatRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator .. _ImplConcatRight","_CWrap._v = TmpAccumulator; TmpAccumulator = _CWrap .. Registers[InstructionBuffer[4]]"},
 IMPL_EQ={"TmpAccumulator = TmpAccumulator == Registers[InstructionBuffer[4]]","local EqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator == EqualRight"},
 IMPL_NE={"TmpAccumulator = TmpAccumulator ~= Registers[InstructionBuffer[4]]","local NotEqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator ~= NotEqualRight"},
 IMPL_LT={"TmpAccumulator = TmpAccumulator < Registers[InstructionBuffer[4]]","local _ImplLessThanRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator < _ImplLessThanRight"},
 IMPL_LE={"TmpAccumulator = TmpAccumulator <= Registers[InstructionBuffer[4]]","local LessEqualRight = Registers[InstructionBuffer[4]]; TmpAccumulator = TmpAccumulator <= LessEqualRight"},
-IMPL_UNM={"TmpAccumulator = -TmpAccumulator","local _ImplUnaryMinusValue = TmpAccumulator; TmpAccumulator = -_ImplUnaryMinusValue"},
+IMPL_UNM={"TmpAccumulator = -TmpAccumulator","local _ImplUnaryMinusValue = TmpAccumulator; TmpAccumulator = -_ImplUnaryMinusValue","_UWrap._v = TmpAccumulator; TmpAccumulator = -_UWrap"},
 IMPL_NOT={"TmpAccumulator = not TmpAccumulator","if TmpAccumulator then TmpAccumulator = false else TmpAccumulator = true end","local _ImplNotValue = TmpAccumulator; TmpAccumulator = not _ImplNotValue"},
-IMPL_BNOT={"TmpAccumulator = bit32.bnot(TmpAccumulator)","local BitNotValue = TmpAccumulator; TmpAccumulator = bit32.bnot(BitNotValue)"},
+IMPL_BNOT={"TmpAccumulator = bit32.bnot(TmpAccumulator)","local BitNotValue = TmpAccumulator; TmpAccumulator = bit32.bnot(BitNotValue)","_BWrap._v = TmpAccumulator; TmpAccumulator = ~_BWrap"},
 IMPL_LEN={"TmpAccumulator = #TmpAccumulator","local _ImplLengthValue = TmpAccumulator; TmpAccumulator = #_ImplLengthValue"},
 FUSE_ADD_CONST={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] + ProtoNumbers[InstructionBuffer[4]]","local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] + ConstValue","local _FusedAddBase = Registers[InstructionBuffer[3]]; local _FusedAddConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _FusedAddBase + _FusedAddConstant"},
 FUSE_SUB_CONST={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - ProtoNumbers[InstructionBuffer[4]]","local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - ConstValue","local _FusedSubBase = Registers[InstructionBuffer[3]]; local _FusedSubConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _FusedSubBase - _FusedSubConstant"},
 FUSE_MUL_CONST={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * ProtoNumbers[InstructionBuffer[4]]","local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * ConstValue","local FusedMulBase = Registers[InstructionBuffer[3]]; local FusedMulConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = FusedMulBase * FusedMulConstant"},
 FUSE_DIV_CONST={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / ProtoNumbers[InstructionBuffer[4]]","local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / ConstValue","local _FusedDivBase = Registers[InstructionBuffer[3]]; local _FusedDivConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _FusedDivBase / _FusedDivConstant"},
 FUSE_NOT_CONST={"Registers[InstructionBuffer[2]] = not ProtoNumbers[InstructionBuffer[4]]","local ConstValue = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = not ConstValue","local _FusedNotConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = not _FusedNotConstant"},
-FUSE_UNM_CONST={"Registers[InstructionBuffer[2]] = -ProtoNumbers[InstructionBuffer[4]]","Registers[InstructionBuffer[2]] = 0 - ProtoNumbers[InstructionBuffer[4]]","local FusedUnaryMinusConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = -FusedUnaryMinusConstant"},
+FUSE_UNM_CONST={"Registers[InstructionBuffer[2]] = -ProtoNumbers[InstructionBuffer[4]]","Registers[InstructionBuffer[2]] = 0 - ProtoNumbers[InstructionBuffer[4]]","local FusedUnaryMinusConstant = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = -FusedUnaryMinusConstant","_FWrap._v = ProtoNumbers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = -_FWrap"},
 MOS_LOAD={
 "MicroStackTop = MicroStackTop + 1; MicroStack[MicroStackTop] = Registers[InstructionBuffer[2]]",
 "local MslValue = Registers[InstructionBuffer[2]]; MicroStackTop = MicroStackTop + 1; MicroStack[MicroStackTop] = MslValue",
@@ -19166,6 +19164,7 @@ MOS_POW={
 MOS_CAT={
 "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; local MosL = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = MosL .. MosR",
 "MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] .. MicroStack[MicroStackTop + 1]",
+"_CWrap._v = MicroStack[MicroStackTop - 1]; MicroStack[MicroStackTop - 1] = _CWrap .. MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1",
 },
 MOS_EQ={
 "local MosR = MicroStack[MicroStackTop]; MicroStackTop = MicroStackTop - 1; MicroStack[MicroStackTop] = MicroStack[MicroStackTop] == MosR",
@@ -19186,6 +19185,7 @@ MOS_LE={
 MOS_UNM={
 "MicroStack[MicroStackTop] = -MicroStack[MicroStackTop]",
 "local MosUVal = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = -MosUVal",
+"_UWrap._v = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = -_UWrap",
 },
 MOS_NOT={
 "MicroStack[MicroStackTop] = not MicroStack[MicroStackTop]",
@@ -19194,10 +19194,12 @@ MOS_NOT={
 MOS_BNOT={
 "MicroStack[MicroStackTop] = bit32.bnot(MicroStack[MicroStackTop])",
 "local MosBVal = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = bit32.bnot(MosBVal)",
+"_BWrap._v = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = ~_BWrap",
 },
 MOS_LEN={
 "MicroStack[MicroStackTop] = #MicroStack[MicroStackTop]",
 "local MosLenVal = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = #MosLenVal",
+"_LWrap._v = MicroStack[MicroStackTop]; MicroStack[MicroStackTop] = #_LWrap",
 },
 }
 
@@ -19228,14 +19230,13 @@ local OpcodeGroups={
 local NeutralNoise={
 function()return"local NeutralUnused"..math_random(10000,99999).." = nil"end,
 function()return"if Registers["..math_random(1000000,999999999).."] then error("..math_random(10000,99999)..") end"end,
-function()return"if "..GenerateIdentifer.GenerateLowercase(math_random(10,14)).." then error("..math_random(10000,99999)..") end"end,
+function()return"if "..({"Registers","StackBase","MicroStackTop"})[math_random(1,3)].." == true then error("..math_random(10000,99999)..") end"end,
 function()return"local DiscardRegister = "..math_random(1,100).." + "..math_random(1,100).." - "..math_random(1,100)end,
-function()return"if typeof({}) ~= typeof("..({"true","false","0","\"\"","nil","buffer.create(0)"})[math_random(1,6)]..") then end"end,
-function()return"if \""..GenerateIdentifer.GenerateLowercase(math_random(5,10)).."\" == "..math_random(10000,99999).." then return end"end,
+function()return"if typeof("..({"Registers","MicroStackTop","OpcodeKey"})[math_random(1,3)]..") ~= typeof("..({"true","false","0","\"\"","nil","buffer.create(0)"})[math_random(1,6)]..") then end"end,
+function()return"if "..({"InstructionPointer","StackBase","CodeLength"})[math_random(1,3)].." == "..math_random(10000,99999).." then return end"end,
 function()return"do local DiscardRegister"..math_random(10000,99999).." = nil end"end,
 function()return"local NeutralUnused"..math_random(10000,99999).." = "..math_random(0,255)end,
-function()return"if "..GenerateIdentifer.GenerateLowercase(math_random(10,14)).." == true then return "..math_random(10000,99999).." end"end,
-function()return"if nil == true then return "..math_random(10000,99999).." end"end,
+function()return"if "..({"Registers","MicroStackTop","OpcodeKey"})[math_random(1,3)].." == true then return "..math_random(10000,99999).." end"end,
 }
 
 local function GenerateNeutralNoise()
@@ -19253,7 +19254,7 @@ end
 return table_concat(Lines,"\n				")
 end
 
-function VmCompiler.EmitRuntime(CompilerInstance,ProtosSource,BlobVarsStr,IntegrityCheckCode,EnvironmentChecksCode)
+function VmCompiler.EmitRuntime(CompilerInstance,PayloadSource,PayloadLength,PayloadKey,IntegrityCheckCode,EnvironmentChecksCode)
 local Parts={}
 local function Emit(s)Parts[#Parts+1]=s end
 local PerformanceMode=CompilerInstance.CompileOptions.PerformanceMode
@@ -19290,20 +19291,34 @@ until not UsedOperationKeys[OperationKey]
 UsedOperationKeys[OperationKey]=true
 return OperationKey
 end
-local BinaryOperatorLines={"local "..BinaryOperatorTableName.." = {"}
+local BinaryOperatorLines={}
+local UnaryOperatorLines={}
+
+BinaryOperatorLines[#BinaryOperatorLines+1]="local _BOpC"..BinaryOperatorTableName.." = {}"
+BinaryOperatorLines[#BinaryOperatorLines+1]="local "..BinaryOperatorTableName.." = setmetatable({}, {"
+BinaryOperatorLines[#BinaryOperatorLines+1]="__index = function(_, _OpK)"
+BinaryOperatorLines[#BinaryOperatorLines+1]="local _OpC = _BOpC"..BinaryOperatorTableName.."[_OpK]"
+BinaryOperatorLines[#BinaryOperatorLines+1]="if _OpC then return _OpC end"
 for _,Definition in next,BinaryOperationDefinitions do
 local OperationKey=AllocateOperationKey()
 BinaryOperationKeys[Definition.Name]=OperationKey
-BinaryOperatorLines[#BinaryOperatorLines+1]="    ["..OperationKey.."] = function(LeftOperand, RightOperand) return "..Definition.Expression.." end,"
+BinaryOperatorLines[#BinaryOperatorLines+1]="if _OpK == "..OperationKey.." then local _OpF = function(LeftOperand, RightOperand) return "..Definition.Expression.." end; _BOpC"..BinaryOperatorTableName.."[_OpK] = _OpF; return _OpF end"
 end
-BinaryOperatorLines[#BinaryOperatorLines+1]="}"
-local UnaryOperatorLines={"local "..UnaryOperatorTableName.." = {"}
+BinaryOperatorLines[#BinaryOperatorLines+1]="end"
+BinaryOperatorLines[#BinaryOperatorLines+1]="})"
+
+UnaryOperatorLines[#UnaryOperatorLines+1]="local _UOpC"..UnaryOperatorTableName.." = {}"
+UnaryOperatorLines[#UnaryOperatorLines+1]="local "..UnaryOperatorTableName.." = setmetatable({}, {"
+UnaryOperatorLines[#UnaryOperatorLines+1]="__index = function(_, _OpK)"
+UnaryOperatorLines[#UnaryOperatorLines+1]="local _OpC = _UOpC"..UnaryOperatorTableName.."[_OpK]"
+UnaryOperatorLines[#UnaryOperatorLines+1]="if _OpC then return _OpC end"
 for _,Definition in next,UnaryOperationDefinitions do
 local OperationKey=AllocateOperationKey()
 UnaryOperationKeys[Definition.Name]=OperationKey
-UnaryOperatorLines[#UnaryOperatorLines+1]="    ["..OperationKey.."] = function(Operand) return "..Definition.Expression.." end,"
+UnaryOperatorLines[#UnaryOperatorLines+1]="if _OpK == "..OperationKey.." then local _OpF = function(Operand) return "..Definition.Expression.." end; _UOpC"..UnaryOperatorTableName.."[_OpK] = _OpF; return _OpF end"
 end
-UnaryOperatorLines[#UnaryOperatorLines+1]="}"
+UnaryOperatorLines[#UnaryOperatorLines+1]="end"
+UnaryOperatorLines[#UnaryOperatorLines+1]="})"
 
 local BinaryOpcodeMap={
 ADD="ADD",SUB="SUB",MUL="MUL",DIV="DIV",IDIV="IDIV",MOD="MOD",POW="POW",CONCAT="CONCAT",
@@ -19420,7 +19435,7 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
         end
         local Start = Offsets[Index]
         local Len = Lengths[Index]
-        local Raw = Decode85Range(Encoded, Start, Len)
+        local Raw = string.sub(Encoded, Start, Start + Len - 1)
         if KeyByte ~= 0 then
             local DecodedRaw = ""
             for Pos = 1, #Raw do
@@ -19450,7 +19465,7 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
                 end
                 local S = SavedOffsets[K]
                 local L = SavedLengths[K]
-                local R = Decode85Range(SavedEncoded, S, L)
+                local R = string.sub(SavedEncoded, S, S + L - 1)
                 if SavedKeyByte ~= 0 then
                     local DecodedRaw = ""
                     for Pos = 1, #R do
@@ -19502,7 +19517,7 @@ local function DeriveOperandOrder(OpcodeKey)
 end
 
 local function DecodeCode(Encoded, BuildKey, InstructionCount, EncodedOpcodeKey, ByteLength, UncompressedLength)
-    local Packed = Decode85(Encoded, ByteLength)
+    local Packed = Encoded
     if UncompressedLength > 0 then
         Packed = DecompressString(Packed, UncompressedLength)
     end
@@ -19640,6 +19655,107 @@ local function DecodeNumbers(Encoded, Count)
     return Proxy
 end
 
+local function DecodePayload(Encoded, EncodedLength, PayloadKey)
+    local Protected = Decode85(Encoded, EncodedLength)
+    local PlainBytes = {}
+    local State = PayloadKey
+    for Position = 1, #Protected do
+        State = bit32.bxor(State, bit32.lshift(Position % 65536, 16))
+        State = bit32.bxor(State, bit32.rshift(State, 13))
+        State = bit32.bxor(State, bit32.lshift(State, 7)) % 4294967296
+        local Mask = bit32.bxor(PayloadKey, State) % 256
+        PlainBytes[Position] = string.char(bit32.bxor(string.byte(Protected, Position), Mask))
+    end
+    local Plain = table.concat(PlainBytes)
+    local function ReadValue(Position)
+        local Value = 0
+        local Multiplier = 1
+        while true do
+            local ByteValue = string.byte(Plain, Position)
+            Position = Position + 1
+            Value = Value + (ByteValue % 128) * Multiplier
+            if ByteValue < 128 then
+                return Value, Position
+            end
+            Multiplier = Multiplier * 128
+        end
+    end
+    local function ReadString(Position)
+        local Length
+        Length, Position = ReadValue(Position)
+        local Value = string.sub(Plain, Position, Position + Length - 1)
+        return Value, Position + Length
+    end
+
+    local Version, Position = ReadValue(1)
+    if Version ~= 1 then
+        error("invalid VM payload version")
+    end
+    local ProtoCount
+    ProtoCount, Position = ReadValue(Position)
+    local Protos = {}
+    for _ = 1, ProtoCount do
+        local ProtoIndex, BuildKey, InstructionCount, EncodedOpcodeKey, UncompressedLength
+        ProtoIndex, Position = ReadValue(Position)
+        BuildKey, Position = ReadValue(Position)
+        InstructionCount, Position = ReadValue(Position)
+        EncodedOpcodeKey, Position = ReadValue(Position)
+        UncompressedLength, Position = ReadValue(Position)
+        local CodeBlob
+        CodeBlob, Position = ReadString(Position)
+
+        local NumberCount, NumberSource
+        NumberCount, Position = ReadValue(Position)
+        NumberSource, Position = ReadString(Position)
+
+        local StringKey, StringCount
+        StringKey, Position = ReadValue(Position)
+        StringCount, Position = ReadValue(Position)
+        local StringLengths = {}
+        for StringIndex = 1, StringCount do
+            StringLengths[StringIndex], Position = ReadValue(Position)
+        end
+        local StringSource
+        StringSource, Position = ReadString(Position)
+
+        local UpvalueReferences = {}
+        local UpvalueCount
+        UpvalueCount, Position = ReadValue(Position)
+        for UpvalueIndex = 1, UpvalueCount do
+            local Kind, Reference
+            Kind, Position = ReadValue(Position)
+            Reference, Position = ReadValue(Position)
+            UpvalueReferences[UpvalueIndex] = { Kind, Reference }
+        end
+
+        local Subprotos = {}
+        local SubprotoCount
+        SubprotoCount, Position = ReadValue(Position)
+        for SubprotoIndex = 1, SubprotoCount do
+            Subprotos[SubprotoIndex], Position = ReadValue(Position)
+        end
+
+        local NumParams, IsVararg, NumLocals, OpcodeKey
+        NumParams, Position = ReadValue(Position)
+        IsVararg, Position = ReadValue(Position)
+        NumLocals, Position = ReadValue(Position)
+        OpcodeKey, Position = ReadValue(Position)
+
+        local Proto = {}
+        Proto.%FIELD_CODE% = DecodeCode(CodeBlob, BuildKey, InstructionCount, EncodedOpcodeKey, #CodeBlob, UncompressedLength)
+        Proto.%FIELD_NUMBERS% = DecodeNumbers(NumberSource, NumberCount)
+        Proto.%FIELD_STRINGS% = DecodeStrings(StringSource, #StringSource, StringLengths, StringCount, StringKey)
+        Proto.%FIELD_UPVALUEREFS% = UpvalueReferences
+        Proto.%FIELD_SUBPROTOS% = Subprotos
+        Proto.%FIELD_NUMPARAMS% = NumParams
+        Proto.%FIELD_ISVARARG% = IsVararg ~= 0
+        Proto.%FIELD_NUMLOCALS% = NumLocals
+        Proto.%FIELD_OPCODEKEY% = OpcodeKey
+        Protos[ProtoIndex] = Proto
+    end
+    return Protos
+end
+
 ]])
 
 local DkKey=math_random(1,255)
@@ -19648,7 +19764,7 @@ local DkEscaped={}
 for Index=1,#DkEncoded do
 DkEscaped[Index]=string_format("\\%03d",string_byte(DkEncoded,Index))
 end
-Emit("%KEY_DERIV%\n\n%BLOB_VARS%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal Protos = %PROTOS%\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, XorDecode(\""..table_concat(DkEscaped).."\", "..DkKey.."), DecryptionKey)\n\n")
+Emit("%KEY_DERIV%\n\n%PAYLOAD_SOURCE%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal Protos = DecodePayload(Payload, %PAYLOAD_LENGTH%, %PAYLOAD_KEY%)\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, XorDecode(\""..table_concat(DkEscaped).."\", "..DkKey.."), DecryptionKey)\n\n")
 
 local TableKey=math_random(1,255)
 local TableEncoded=EncryptStrings.XorEncode("table",TableKey)
@@ -19671,6 +19787,15 @@ local RegisterSetup=PerformanceMode and"local Registers = RealRegisters\n"or[[lo
     })]]
 
 Emit(table_concat(BinaryOperatorLines,"\n").."\n"..table_concat(UnaryOperatorLines,"\n").."\n\n")
+
+Emit([[local _HandlerMeta = {__call = function(self) return self._fn() end}
+local _UWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
+local _BWrap = setmetatable({_v = 0}, {__bnot = function(self) return bit32.bnot(self._v) end})
+local _LWrap = setmetatable({_v = 0}, {__len = function(self) return #self._v end})
+local _CWrap = setmetatable({_v = ""}, {__concat = function(self, Other) return self._v .. Other end})
+local _FWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
+]])
+
 Emit([[local ClosureRegistry = {}
 
 local function Pack(...)
@@ -19848,8 +19973,8 @@ return Hashed
 end
 
 local AllOpcodeEntries={}
-for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_370=false repeat
-if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]then __DARKLUA_CONTINUE_370=true
+for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_373=false repeat
+if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]then __DARKLUA_CONTINUE_373=true
 break
 end
 local RawId=PerformanceMode and OpcodeId or bit32_bxor(OpcodeId,DispatchKey)
@@ -19858,7 +19983,7 @@ AllOpcodeEntries[#AllOpcodeEntries+1]={
 Id=DispatchId,
 OpcodeId=OpcodeId,
 Name=OpcodeName,
-}__DARKLUA_CONTINUE_370=true until true if not __DARKLUA_CONTINUE_370 then break end
+}__DARKLUA_CONTINUE_373=true until true if not __DARKLUA_CONTINUE_373 then break end
 end
 table_sort(AllOpcodeEntries,function(A,B)return A.Id<B.Id end)
 
@@ -19874,7 +19999,7 @@ HandlerCode=CompactHandlerLocals(ObscureHandlerAccess(Implementation..NoiseSuffi
 else
 HandlerCode=ProcessHandler(Entry.Name)
 end
-Entries[#Entries+1]=string_format("        [%d] = function()\n%s\n        end",Entry.OpcodeId,HandlerCode)
+Entries[#Entries+1]=string_format("        [%d] = setmetatable({_fn = function()\n%s\n        end}, _HandlerMeta)",Entry.OpcodeId,HandlerCode)
 end
 return"{\n"..table_concat(Entries,",\n").."\n    }"
 end
@@ -19929,8 +20054,8 @@ Emit(string.format([[
     local CanaryAccum = 0
     local LastCanaryClock = Clock()
     local DispatchHashSeed = 0
-    for BlobIdx = 1, #CodeBlobs[0] do
-        DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(CodeBlobs[0], BlobIdx) + BlobIdx)
+    for BlobIdx = 1, #Payload do
+        DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
         DispatchHashSeed = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 7))
     end
     if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
@@ -20002,9 +20127,10 @@ return Run(...)
 end
 
 local Runtime=table_concat(Parts)
-Runtime=string_gsub(Runtime,"%%PROTOS%%",(string_gsub(ProtosSource,"%%","%%%%")))
+Runtime=string_gsub(Runtime,"%%PAYLOAD_SOURCE%%",(string_gsub(PayloadSource,"%%","%%%%")))
+Runtime=string_gsub(Runtime,"%%PAYLOAD_LENGTH%%",tostring(PayloadLength))
+Runtime=string_gsub(Runtime,"%%PAYLOAD_KEY%%",tostring(PayloadKey))
 Runtime=string_gsub(Runtime,"%%KEY_DERIV%%",GenerateKeyDerivation(CompilerInstance.BuildKey))
-Runtime=string_gsub(Runtime,"%%BLOB_VARS%%",(string_gsub(BlobVarsStr,"%%","%%%%")))
 Runtime=string_gsub(Runtime,"%%INTEGRITY_CHECK%%",(string_gsub(IntegrityCheckCode,"%%","%%%%")))
 Runtime=string_gsub(Runtime,"%%ENVIRONMENT_CHECKS%%",(string_gsub(EnvironmentChecksCode,"%%","%%%%")))
 Runtime=string_gsub(Runtime,"%%TABLE_STR%%",TableXorCall)
@@ -20184,34 +20310,24 @@ if not Ok then warn("TempBytecode write failed:",Err)end
 end)
 end
 
-local SourceParts={}
 for Index=0,self.NextProto-1 do
-SourceParts[#SourceParts+1]=SerializeProtocol(self,self.Protos[Index])
+SerializeCode(self,self.Protos[Index])
 end
-local ProtosSource="{"..table_concat(SourceParts,",").."}"
-
-local BlobVarLines={"local CodeBlobs = {"}
-for Index=0,self.NextProto-1 do
-if self.CodeBlobs[Index]then
-BlobVarLines[#BlobVarLines+1]="["..Index.."] = \""..self.CodeBlobs[Index].."\","
-end
-end
-BlobVarLines[#BlobVarLines+1]="}"
-local BlobVarsStr=table_concat(BlobVarLines,"\n")
-local IntegrityHash=ComputeIntegrityHash(self.CodeBlobs,self.NextProto)
-local IntegrityCheckCode,EnvironmentChecksCode=GenerateIntegrityCheck(self.CodeBlobs,self.NextProto,IntegrityHash),GenerateEnvironmentChecks()
+local PayloadSource,PayloadLength,PayloadKey,PayloadEncoded=SerializePayload(self)
+local IntegrityHash=ComputeIntegrityHash(PayloadEncoded)
+local IntegrityCheckCode,EnvironmentChecksCode=GenerateIntegrityCheck(IntegrityHash),GenerateEnvironmentChecks()
 
 
-local BlobForDispatch=self.CodeBlobs[0]or""
-local BlobHash=0
-for CharIndex=1,#BlobForDispatch do
-BlobHash=bit32_bxor(BlobHash,string_byte(BlobForDispatch,CharIndex)+CharIndex)
-BlobHash=bit32_bxor(BlobHash,bit32_lshift(BlobHash,7))
+local PayloadForDispatch=PayloadEncoded
+local PayloadHash=0
+for CharIndex=1,#PayloadForDispatch do
+PayloadHash=bit32_bxor(PayloadHash,string_byte(PayloadForDispatch,CharIndex)+CharIndex)
+PayloadHash=bit32_bxor(PayloadHash,bit32_lshift(PayloadHash,7))
 end
-if BlobHash==0 then BlobHash=2654435761 end
-self.DispatchKey,self.HashSeed,self.HashShiftA,self.HashShiftB=DeriveDispatchParams(BlobHash)
+if PayloadHash==0 then PayloadHash=2654435761 end
+self.DispatchKey,self.HashSeed,self.HashShiftA,self.HashShiftB=DeriveDispatchParams(PayloadHash)
 
-return VmCompiler.EmitRuntime(self,ProtosSource,BlobVarsStr,IntegrityCheckCode,EnvironmentChecksCode)
+return VmCompiler.EmitRuntime(self,PayloadSource,PayloadLength,PayloadKey,IntegrityCheckCode,EnvironmentChecksCode)
 end
 
 function VmCompiler.Compile(Source,UserOptions)

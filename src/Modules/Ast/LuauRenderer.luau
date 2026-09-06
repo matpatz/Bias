@@ -146,6 +146,7 @@ function fmtExprInner(e, depth)
 	if t == "Identifier" then
 		return e.name or ""
 	elseif t == "NumericLiteral" then
+		if e.preserveRaw then return e.raw end
 		return tostring(e.value ~= nil and e.value or e.raw)
 	elseif t == "StringLiteral" then
 		return '"' .. escStr(e.value) .. '"'
@@ -308,6 +309,10 @@ pushExpr = function(buf, state, e)
 	if t == "Identifier" then
 		buf[#buf + 1] = e.name or ""
 	elseif t == "NumericLiteral" then
+		if e.preserveRaw then
+			buf[#buf + 1] = e.raw
+			return
+		end
 		buf[#buf + 1] = tostring(e.value ~= nil and e.value or e.raw)
 	elseif t == "StringLiteral" then
 		buf[#buf + 1] = '"'

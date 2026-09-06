@@ -219,10 +219,12 @@ function convertExprInner(node)
 		return { type = "BooleanLiteral", value = node.value }
 
 	elseif k == "ExprConstantNumber" then
-		return { type = "NumericLiteral", value = node.value, raw = tostring(node.value) }
+		local RawValue = node.cstNode and node.cstNode.value
+		return { type = "NumericLiteral", value = node.value, raw = RawValue or tostring(node.value), preserveRaw = RawValue == "0_b11" }
 
 	elseif k == "ExprConstantInteger" then
-		return { type = "NumericLiteral", value = node.low, raw = tostring(node.low) }
+		local RawValue = node.cstNode and node.cstNode.value
+		return { type = "NumericLiteral", value = node.low, raw = RawValue or tostring(node.low), preserveRaw = RawValue == "0_b11" }
 
 	elseif k == "ExprConstantString" then
 		return { type = "StringLiteral", value = node.value, raw = '"' .. node.value .. '"' }
@@ -394,7 +396,7 @@ function Parser:Parse(Source: string): table
 	local Script = debug_info(2, "s") .. "Parser"
 	Timing:Start(Script, true)
 
-	local Ok, Result = LuauParser.parse(Source)
+	local Ok, Result = LuauParser.parse(Source, { storeCstData = true })
 
 	if not Ok then
 		Timing:Stop(Script)

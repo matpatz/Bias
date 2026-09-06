@@ -9,11 +9,11 @@ local Renderer = require("../Modules/Ast/LuauRenderer")
 
 Vmify.InjectedStatements = {}
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
 end
 
-local function BuildMacroRegistry(Pipeline: table): ({[string]: boolean}, {[string]: boolean})
+local function build_macro_registry(Pipeline: table): ({[string]: boolean}, {[string]: boolean})
 	local MacroList = Pipeline.Config.DeveloperSettings.Macros.MacroList
 	local Available = {}
 
@@ -61,14 +61,14 @@ end
 
 function Vmify:apply(ast: table, Pipeline: table): table
 	Pipeline.Ast = ast
-	BuildMacroRegistry(Pipeline)
+	build_macro_registry(Pipeline)
 
 	-- Extract NO_VIRTUALIZE / OMIT_VM functions from the AST before VM compilation.
 	-- They will be injected as native Lua after the VM output so they run outside
 	-- the VM while remaining callable from within via GETGLOBAL.
 	local NativeSources = {}
-	local function ExtractNativeFunctions(Node: table, Parent: table?, Key: any)
-		if not IsNode(Node) then
+	local function extract_native_functions(Node: table, Parent: table?, Key: any)
+		if not is_node(Node) then
 			return
 		end
 		if Node.type == "FunctionDeclaration" and Node.MacroMetadata and (Node.MacroMetadata.NO_VIRTUALIZE or Node.MacroMetadata.OMIT_VM) then
@@ -106,24 +106,24 @@ function Vmify:apply(ast: table, Pipeline: table): table
 		end
 		for Index = 1, #Node do
 			local Child = Node[Index]
-			if IsNode(Child) then
-				ExtractNativeFunctions(Child, Node, Index)
+			if is_node(Child) then
+				extract_native_functions(Child, Node, Index)
 			elseif type(Child) == "table" then
 				for SubIndex, SubChild in next, Child do
-					if IsNode(SubChild) then
-						ExtractNativeFunctions(SubChild, Child, SubIndex)
+					if is_node(SubChild) then
+						extract_native_functions(SubChild, Child, SubIndex)
 					end
 				end
 			end
 		end
 		for Field, Value in next, Node do
 			if type(Field) == "string" then
-				if IsNode(Value) then
-					ExtractNativeFunctions(Value, Node, Field)
+				if is_node(Value) then
+					extract_native_functions(Value, Node, Field)
 				elseif type(Value) == "table" then
 					for SubIndex, SubChild in next, Value do
-						if IsNode(SubChild) then
-							ExtractNativeFunctions(SubChild, Value, SubIndex)
+						if is_node(SubChild) then
+							extract_native_functions(SubChild, Value, SubIndex)
 						end
 					end
 				end
@@ -131,7 +131,7 @@ function Vmify:apply(ast: table, Pipeline: table): table
 		end
 	end
 	for Index, Statement in next, ast.body do
-		ExtractNativeFunctions(Statement, ast.body, Index)
+		extract_native_functions(Statement, ast.body, Index)
 	end
 
 	if #self.InjectedStatements > 0 then

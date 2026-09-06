@@ -10,36 +10,36 @@ local Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 
 local MinChunkLength, MaxChunkLength = 2, 5
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
 end
 
-local function WalkCollect(Node: table, Collector: {table}, Parent: table?, ParentKey: any)
+local function walk_collect(Node: table, Collector: {table}, Parent: table?, ParentKey: any)
 	if type(Node) ~= "table" then
 		return
 	end
 
 	for Index = 1, #Node do
 		local Child = Node[Index]
-		if IsNode(Child) then
+		if is_node(Child) then
 			if Child.type == "StringLiteral" then
 				Collector[#Collector + 1] = { Node = Child, Key = Index, Parent = Node }
 			end
-			WalkCollect(Child, Collector, Node, Index)
+			walk_collect(Child, Collector, Node, Index)
 		elseif type(Child) == "table" then
-			WalkCollect(Child, Collector, Node, Index)
+			walk_collect(Child, Collector, Node, Index)
 		end
 	end
 
 	for Field, Value in next, Node do
 		if type(Field) == "string" then
-			if IsNode(Value) then
+			if is_node(Value) then
 				if Value.type == "StringLiteral" then
 					Collector[#Collector + 1] = { Node = Value, Key = Field, Parent = Node }
 				end
-				WalkCollect(Value, Collector, Node, Field)
+				walk_collect(Value, Collector, Node, Field)
 			elseif type(Value) == "table" then
-				WalkCollect(Value, Collector, Node, Field)
+				walk_collect(Value, Collector, Node, Field)
 			end
 		end
 	end
@@ -52,7 +52,7 @@ local DecoderNames = {
 	DecodeNumbers = true,
 }
 
-local function IsProtected(Entry: table): boolean
+local function is_protected(Entry: table): boolean
 	local Parent = Entry.Parent
 	if not Parent then
 		return false
@@ -81,7 +81,7 @@ local function IsProtected(Entry: table): boolean
 	return false
 end
 
-local function MakeDecodeCall(ShuffledChunks: {string}, ShuffleOrder: {number}): table
+local function make_decode_call(ShuffledChunks: {string}, ShuffleOrder: {number}): table
 	local Fields = {}
 	local Count = #ShuffleOrder
 
@@ -132,12 +132,12 @@ end
 
 function SplitStrings:apply(ast: table, pipeline: table): table
 	local Collected = {}
-	WalkCollect(ast, Collected, nil, nil)
+	walk_collect(ast, Collected, nil, nil)
 
 	local Eligible = {}
 	for _, Entry in next, Collected do
 		local Value = Entry.Node.value
-		if Value and #Value >= 3 and Value ~= Alphabet and not IsProtected(Entry) then
+		if Value and #Value >= 3 and Value ~= Alphabet and not is_protected(Entry) then
 			Eligible[#Eligible + 1] = Entry
 		end
 	end
@@ -181,7 +181,7 @@ function SplitStrings:apply(ast: table, pipeline: table): table
 			ShuffledChunks[ShuffleOrder[Index]] = Chunks[Index]
 		end
 
-		local Replacement = MakeDecodeCall(ShuffledChunks, ShuffleOrder)
+		local Replacement = make_decode_call(ShuffledChunks, ShuffleOrder)
 		for Key in next, Entry.Node do
 			Entry.Node[Key] = nil
 		end

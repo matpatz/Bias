@@ -3,56 +3,56 @@ local StepHandler = ModuleHandler:GetModule("StepHandler")
 
 local FunctionInliner = StepHandler:AddStep("FunctionInliner")
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
     return type(Value) == "table"
 end
 
-local function IsCallTo(Node: table, Name: string): boolean
+local function is_call_to(Node: table, Name: string): boolean
     local Base = Node.type == "CallExpression" and Node.base
-    return IsNode(Base) and Base.type == "Identifier" and Base.name == Name
+    return is_node(Base) and Base.type == "Identifier" and Base.name == Name
 end
 
-local function GetFunctionName(Node: table): string?
+local function get_function_name(Node: table): string?
     local Identifier = Node.identifier
-    if IsNode(Identifier) then
+    if is_node(Identifier) then
         return Identifier.name
     end
     return nil
 end
 
-local function Clone(Value: any): any
-    if not IsNode(Value) then
+local function clone(Value: any): any
+    if not is_node(Value) then
         return Value
     end
 
     local Copy = {}
     for Key, Child in next, Value do
-        Copy[Key] = Clone(Child)
+        Copy[Key] = clone(Child)
     end
     return Copy
 end
 
-local function Walk(Node: any, Visitor: (table, table?, any?) -> (), Parent: table?, Key: any?)
-    if not IsNode(Node) then
+local function walk(Node: any, Visitor: (table, table?, any?) -> (), Parent: table?, Key: any?)
+    if not is_node(Node) then
         return
     end
 
     Visitor(Node, Parent, Key)
     for ChildKey, Child in next, Node do
         if ChildKey ~= "globals" and ChildKey ~= "comments" and ChildKey ~= "loc" then
-            Walk(Child, Visitor, Node, ChildKey)
+            walk(Child, Visitor, Node, ChildKey)
         end
     end
 end
 
-local function IsLocalFunctionAssignment(Node: table): table?
+local function is_local_function_assignment(Node: table): table?
     if Node.type ~= "LocalStatement" or #Node.variables ~= 1 or #Node.init ~= 1 then
         return nil
     end
 
     local Variable = Node.variables[1]
     local Function = Node.init[1]
-    if not IsNode(Variable) or Variable.type ~= "Identifier" or not IsNode(Function) or Function.type ~= "FunctionDeclaration" then
+    if not is_node(Variable) or Variable.type ~= "Identifier" or not is_node(Function) or Function.type ~= "FunctionDeclaration" then
         return nil
     end
     if Function.identifier ~= nil then
@@ -65,10 +65,10 @@ local function IsLocalFunctionAssignment(Node: table): table?
     }
 end
 
-local function FindFunctions(Ast: table): {any}
+local function find_functions(Ast: table): {any}
     local Functions = {}
-    Walk(Ast, function(Node: table, Parent: table?, Key: any?)
-        local Name = Node.type == "FunctionDeclaration" and GetFunctionName(Node)
+    walk(Ast, function(Node: table, Parent: table?, Key: any?)
+        local Name = Node.type == "FunctionDeclaration" and get_function_name(Node)
         if Name then
             Functions[#Functions + 1] = {
                 Name = Name,
@@ -79,7 +79,7 @@ local function FindFunctions(Ast: table): {any}
             return
         end
 
-        local Assignment = IsLocalFunctionAssignment(Node)
+        local Assignment = is_local_function_assignment(Node)
         if Assignment then
             Assignment.Parent = Parent
             Assignment.Key = Key
@@ -89,21 +89,21 @@ local function FindFunctions(Ast: table): {any}
     return Functions
 end
 
-local function IsRecursive(Function: table): boolean
+local function is_recursive(Function: table): boolean
     local Recursive = false
-    Walk(Function.Function.body, function(Node: table)
-        if IsCallTo(Node, Function.Name) then
+    walk(Function.Function.body, function(Node: table)
+        if is_call_to(Node, Function.Name) then
             Recursive = true
         end
     end)
     return Recursive
 end
 
-local function CountCalls(Ast: table): table
+local function count_calls(Ast: table): table
     local Counts = {}
-    Walk(Ast, function(Node: table)
+    walk(Ast, function(Node: table)
         local Base = Node.type == "CallExpression" and Node.base
-        if IsNode(Base) and Base.type == "Identifier" and Base.name then
+        if is_node(Base) and Base.type == "Identifier" and Base.name then
             local Name = Base.name
             Counts[Name] = (Counts[Name] or 0) + 1
         end
@@ -111,7 +111,7 @@ local function CountCalls(Ast: table): table
     return Counts
 end
 
-local function RemoveFunction(Function: table)
+local function remove_function(Function: table)
     if type(Function.Key) == "number" then
         table.remove(Function.Parent, Function.Key)
     else
@@ -119,8 +119,8 @@ local function RemoveFunction(Function: table)
     end
 end
 
-local function MakeInlineCall(Call: table, Function: table): table
-    local InlineFunction = Clone(Function.Function)
+local function make_inline_call(Call: table, Function: table): table
+    local InlineFunction = clone(Function.Function)
     InlineFunction.identifier = nil
     InlineFunction.isLocal = false
     InlineFunction.inParens = true
@@ -128,34 +128,34 @@ local function MakeInlineCall(Call: table, Function: table): table
     return {
         type = "CallExpression",
         base = InlineFunction,
-        arguments = Clone(Call.arguments),
+        arguments = clone(Call.arguments),
         loc = Call.loc,
     }
 end
 
-local function ReplaceCalls(Node: any, Function: table)
-    if not IsNode(Node) then
+local function replace_calls(Node: any, Function: table)
+    if not is_node(Node) then
         return
     end
 
     for Key, Child in next, Node do
-        if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" and IsNode(Child) then
-            if IsCallTo(Child, Function.Name) then
-                Node[Key] = MakeInlineCall(Child, Function)
+        if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" and is_node(Child) then
+            if is_call_to(Child, Function.Name) then
+                Node[Key] = make_inline_call(Child, Function)
             else
-                ReplaceCalls(Child, Function)
+                replace_calls(Child, Function)
             end
         end
     end
 end
 
 function FunctionInliner.process(Ast: table): table
-    local Functions = FindFunctions(Ast)
-    local CallCounts = CountCalls(Ast)
+    local Functions = find_functions(Ast)
+    local CallCounts = count_calls(Ast)
 
     for FunctionIndex = #Functions, 1, -1 do
         local Function = Functions[FunctionIndex]
-        Function.Recursive = IsRecursive(Function)
+        Function.Recursive = is_recursive(Function)
         if not Function.Recursive then
             Function.CallCount = CallCounts[Function.Name] or 0
         else
@@ -166,8 +166,8 @@ function FunctionInliner.process(Ast: table): table
     for FunctionIndex = #Functions, 1, -1 do
         local Function = Functions[FunctionIndex]
         if Function.CallCount > 0 then
-            RemoveFunction(Function)
-            ReplaceCalls(Ast, Function)
+            remove_function(Function)
+            replace_calls(Ast, Function)
         end
     end
     return Ast

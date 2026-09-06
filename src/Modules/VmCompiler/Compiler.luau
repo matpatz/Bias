@@ -12,6 +12,7 @@ function Compiler.New(): Compiler
 		Protos = {},
 		NextProto = 0,
 		CodeBlobs = {},
+		CodeMetadata = {},
 		MacroMetadata = {},
 		CompileOptions = CompilerOptions.Normalize(nil),
 	}, Compiler)

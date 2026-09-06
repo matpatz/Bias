@@ -5,22 +5,22 @@ local GlobalProxyNames = require("../Modules/GlobalProxyNames")
 local ConstantArray = StepHandler:AddStep("ConstantArray")
 local table_insert = table.insert
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
     return type(Value) == "table" and type(Value.type) == "string"
 end
 
-local function DeepCopy(Node: any): any
+local function deep_copy(Node: any): any
     if type(Node) ~= "table" then
         return Node
     end
     local Copy = {}
     for Key, Value in next, Node do
-        Copy[Key] = DeepCopy(Value)
+        Copy[Key] = deep_copy(Value)
     end
     return Copy
 end
 
-local function IsGlobalBase(Node: table): boolean
+local function is_global_base(Node: table): boolean
     if Node.type == "Identifier" then
         return Node.isLocal == false
     end
@@ -30,7 +30,7 @@ local function IsGlobalBase(Node: table): boolean
     return false
 end
 
-local function BaseGlobalName(Node: table): string?
+local function base_global_name(Node: table): string?
     if Node.type == "Identifier" then
         return Node.name
     end
@@ -40,13 +40,13 @@ local function BaseGlobalName(Node: table): string?
     return nil
 end
 
-local function IsExcludedGlobal(Node: table, UseAddProto: boolean): boolean
-    local Name = BaseGlobalName(Node)
+local function is_excluded_global(Node: table, UseAddProto: boolean): boolean
+    local Name = base_global_name(Node)
     return UseAddProto and Name ~= nil and GlobalProxyNames[Name] == true
 end
 
-local function MemberKey(Node: table): string?
-    local BaseName = BaseGlobalName(Node.base)
+local function member_key(Node: table): string?
+    local BaseName = base_global_name(Node.base)
     if not BaseName then
         return nil
     end
@@ -57,13 +57,13 @@ function ConstantArray:apply(ast: table, pipeline: table): table
     local Collected, IndexByKey, Nodes = {}, {}, {}
     local UseAddProto = pipeline.Config.Steps.AddProto.Enabled ~= false
 
-    local function Visit(Node)
+    local function visit(Node)
         if
             Node.type == "MemberExpression"
-            and IsGlobalBase(Node.base)
-            and not IsExcludedGlobal(Node.base, UseAddProto)
+            and is_global_base(Node.base)
+            and not is_excluded_global(Node.base, UseAddProto)
         then
-            local Key = MemberKey(Node)
+            local Key = member_key(Node)
             if Key then
                 if not IndexByKey[Key] then
                     IndexByKey[Key] = #Collected + 1
@@ -76,7 +76,7 @@ function ConstantArray:apply(ast: table, pipeline: table): table
             and Node.base
             and Node.base.type == "Identifier"
             and Node.base.isLocal == false
-            and not IsExcludedGlobal(Node.base, UseAddProto)
+            and not is_excluded_global(Node.base, UseAddProto)
         then
             local BaseName = Node.base.name
             if not IndexByKey[BaseName] then
@@ -88,36 +88,36 @@ function ConstantArray:apply(ast: table, pipeline: table): table
     end
 
     -- DEBUG: dump collected keys
-    local function DebugDump()
+    local function debug_dump()
         local Keys = {}
         for K in next, IndexByKey do Keys[#Keys+1] = K end
         table.sort(Keys)
         warn("[ConstantArray] collected", #Collected, "keys:", table.concat(Keys, ", "))
     end
 
-    local function Walk(Node)
+    local function walk(Node)
         for Index = 1, #Node do
             local Child = Node[Index]
-            if IsNode(Child) then
-                Visit(Child)
-                Walk(Child)
+            if is_node(Child) then
+                visit(Child)
+                walk(Child)
             elseif type(Child) == "table" then
-                Walk(Child)
+                walk(Child)
             end
         end
         for Field, Value in next, Node do
             if type(Field) == "string" then
-                if IsNode(Value) then
-                    Visit(Value)
-                    Walk(Value)
+                if is_node(Value) then
+                    visit(Value)
+                    walk(Value)
                 elseif type(Value) == "table" then
-                    Walk(Value)
+                    walk(Value)
                 end
             end
         end
     end
 
-    Walk(ast)
+    walk(ast)
 
     if #Collected == 0 then
         return ast
@@ -132,11 +132,11 @@ function ConstantArray:apply(ast: table, pipeline: table): table
     for Index, OriginalNode in next, Collected do
         Entries[Index] = {
             type = "TableValue",
-            value = DeepCopy(OriginalNode),
+            value = deep_copy(OriginalNode),
         }
 
         if OriginalNode.type == "MemberExpression" then
-            local BaseName = BaseGlobalName(OriginalNode.base)
+            local BaseName = base_global_name(OriginalNode.base)
             if BaseName and not SeenGlobals[BaseName] then
                 SeenGlobals[BaseName] = true
                 table_insert(ast.globals, { type = "Identifier", name = BaseName, isLocal = false })
@@ -153,7 +153,7 @@ function ConstantArray:apply(ast: table, pipeline: table): table
     for _, Node in next, Nodes do
         local Key
         if Node.type == "MemberExpression" then
-            Key = MemberKey(Node)
+            Key = member_key(Node)
         else
             Key = Node.name
         end

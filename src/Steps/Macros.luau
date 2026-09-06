@@ -6,7 +6,7 @@ local math_random = math.random
 local table_insert = table.insert
 local bit32_bxor, bit32_lshift, bit32_band = bit32.bxor, bit32.lshift, bit32.band
 
-local function HashString(Str: string): number
+local function hash_string(Str: string): number
 	local Hash = 5381
 	for Index = 1, #Str do
 		Hash = bit32_bxor(bit32_lshift(Hash, 5) + Hash, string.byte(Str, Index))
@@ -62,7 +62,7 @@ local WrapperFunctionMacros = {
 	end,
 }
 
-local function EnsureDecoder(Ast: table, Pipeline: table)
+local function ensure_decoder(Ast: table, Pipeline: table)
 	if Pipeline.Decode85Injected then
 		return
 	end
@@ -99,7 +99,7 @@ local function EnsureDecoder(Ast: table, Pipeline: table)
 	table_insert(Pipeline.Tables, "MojibakeDecode")
 end
 
-local function MakeDecodeCall(Encoded: string, Length: number): table
+local function make_decode_call(Encoded: string, Length: number): table
 	local Key = math_random(1, 255)
 	local Mojibaked = require("./EncryptStrings").Mojibake(require("./EncryptStrings").XorEncode(Encoded, Key))
 	return {
@@ -125,7 +125,7 @@ local function MakeDecodeCall(Encoded: string, Length: number): table
 	}
 end
 
-local function MakeRngCall(): table
+local function make_rng_call(): table
 	return {
 		type = "CallExpression",
 		base = {
@@ -170,9 +170,9 @@ local ExpressionMacros = {
 		if #Str == 0 then
 			return Arg
 		end
-		EnsureDecoder(Ast, Pipeline)
+		ensure_decoder(Ast, Pipeline)
 		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
-		return MakeDecodeCall(Encoded, Length)
+		return make_decode_call(Encoded, Length)
 	end,
 	ENCNUM = function(Node, _)
 		local Arguments = Node.arguments
@@ -198,9 +198,9 @@ local ExpressionMacros = {
 		if #Str == 0 then
 			return Arg
 		end
-		EnsureDecoder(Ast, Pipeline)
+		ensure_decoder(Ast, Pipeline)
 		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
-		return MakeDecodeCall(Encoded, Length)
+		return make_decode_call(Encoded, Length)
 	end,
 	COMPRESS = function(Node, Ast, Pipeline)
 		local Arguments = Node.arguments
@@ -215,9 +215,9 @@ local ExpressionMacros = {
 		if #Str == 0 then
 			return Arg
 		end
-		EnsureDecoder(Ast, Pipeline)
+		ensure_decoder(Ast, Pipeline)
 		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
-		return MakeDecodeCall(Encoded, Length)
+		return make_decode_call(Encoded, Length)
 	end,
 	INDEX_TO_NUM = function(Node, _)
 		local Arguments = Node.arguments
@@ -231,7 +231,7 @@ local ExpressionMacros = {
 		local NewFields = {}
 		for _, Field in next, TableArg.fields do
 			if Field.type == "TableKeyString" and Field.key and Field.key.name then
-				local Hash = HashString(Field.key.name)
+				local Hash = hash_string(Field.key.name)
 				NewFields[#NewFields + 1] = {
 					type = "TableKey",
 					key = { type = "NumericLiteral", value = Hash, raw = "[" .. tostring(Hash) .. "]" },
@@ -247,10 +247,10 @@ local ExpressionMacros = {
 		}
 	end,
 	GET_RNG_SEED = function(_, _)
-		return MakeRngCall()
+		return make_rng_call()
 	end,
 	GET_RNG = function(_, _)
-		return MakeRngCall()
+		return make_rng_call()
 	end,
 }
 
@@ -271,31 +271,31 @@ local StatementMacros = {
 	end,
 }
 
-local function IsNode(Value: any): boolean
+local function is_node(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
 end
 
-local function WalkReplace(Node: table, ReplaceFn: (table) -> ())
-	if not IsNode(Node) then
+local function walk_replace(Node: table, ReplaceFn: (table) -> ())
+	if not is_node(Node) then
 		return
 	end
 	ReplaceFn(Node)
 
 	for Index = 1, #Node do
 		local Child = Node[Index]
-		if IsNode(Child) then
-			WalkReplace(Child, ReplaceFn)
+		if is_node(Child) then
+			walk_replace(Child, ReplaceFn)
 		end
 	end
 
 	for Key, Value in next, Node do
 		if type(Key) == "string" then
-			if IsNode(Value) then
-				WalkReplace(Value, ReplaceFn)
+			if is_node(Value) then
+				walk_replace(Value, ReplaceFn)
 			elseif type(Value) == "table" then
 				for _, Item in next, Value do
-					if IsNode(Item) then
-						WalkReplace(Item, ReplaceFn)
+					if is_node(Item) then
+						walk_replace(Item, ReplaceFn)
 					end
 				end
 			end
@@ -303,7 +303,7 @@ local function WalkReplace(Node: table, ReplaceFn: (table) -> ())
 	end
 end
 
-local function SpliceIntoParent(Node: table, Replacement: table)
+local function splice_into_parent(Node: table, Replacement: table)
 	for Key in next, Node do
 		Node[Key] = nil
 	end
@@ -312,22 +312,22 @@ local function SpliceIntoParent(Node: table, Replacement: table)
 	end
 end
 
-local function EvaluateCondition(Node: table): boolean?
-	if not IsNode(Node) then
+local function evaluate_condition(Node: table): boolean?
+	if not is_node(Node) then
 		return nil
 	end
 	if Node.type == "BooleanLiteral" then
 		return Node.value
 	end
 	if Node.type == "UnaryExpression" and Node.operator == "not" then
-		local Inner = EvaluateCondition(Node.argument)
+		local Inner = evaluate_condition(Node.argument)
 		if Inner ~= nil then
 			return not Inner
 		end
 	end
 	if Node.type == "BinaryExpression" and Node.operator == "and" then
-		local Left = EvaluateCondition(Node.left)
-		local Right = EvaluateCondition(Node.right)
+		local Left = evaluate_condition(Node.left)
+		local Right = evaluate_condition(Node.right)
 		if Left ~= nil and Right ~= nil then
 			return Left and Right
 		end
@@ -339,8 +339,8 @@ local function EvaluateCondition(Node: table): boolean?
 		end
 	end
 	if Node.type == "BinaryExpression" and Node.operator == "or" then
-		local Left = EvaluateCondition(Node.left)
-		local Right = EvaluateCondition(Node.right)
+		local Left = evaluate_condition(Node.left)
+		local Right = evaluate_condition(Node.right)
 		if Left ~= nil and Right ~= nil then
 			return Left or Right
 		end
@@ -354,8 +354,8 @@ local function EvaluateCondition(Node: table): boolean?
 	return nil
 end
 
-local function DeadCodeElimination(Node: table)
-	if not IsNode(Node) then
+local function dead_code_elimination(Node: table)
+	if not is_node(Node) then
 		return
 	end
 
@@ -363,26 +363,26 @@ local function DeadCodeElimination(Node: table)
 		local Clauses = Node.clauses
 		if Clauses then
 			for ClauseIndex, Clause in next, Clauses do
-				if IsNode(Clause) and (Clause.type == "IfClause" or Clause.type == "ElseifClause") then
-					local CondValue = EvaluateCondition(Clause.condition)
+				if is_node(Clause) and (Clause.type == "IfClause" or Clause.type == "ElseifClause") then
+					local CondValue = evaluate_condition(Clause.condition)
 					if CondValue ~= nil then
 						if CondValue then
 							local ClauseBody = Clause.body or {}
 							for Key in next, Node do Node[Key] = nil end
 							Node.type = "DoStatement"
 							Node.body = ClauseBody
-							DeadCodeElimination(Node)
+							dead_code_elimination(Node)
 							return
 						else
 							local FallbackBody = nil
 							for FallbackIndex = ClauseIndex + 1, #Clauses do
 								local NextClause = Clauses[FallbackIndex]
-								if IsNode(NextClause) then
+								if is_node(NextClause) then
 									if NextClause.type == "ElseClause" then
 										FallbackBody = NextClause.body or {}
 										break
 									elseif NextClause.type == "IfClause" or NextClause.type == "ElseifClause" then
-										local NextCond = EvaluateCondition(NextClause.condition)
+										local NextCond = evaluate_condition(NextClause.condition)
 										if NextCond == nil then
 											break
 										elseif NextCond then
@@ -395,7 +395,7 @@ local function DeadCodeElimination(Node: table)
 							for Key in next, Node do Node[Key] = nil end
 							Node.type = "DoStatement"
 							Node.body = FallbackBody or {}
-							DeadCodeElimination(Node)
+							dead_code_elimination(Node)
 							return
 						end
 					end
@@ -406,18 +406,18 @@ local function DeadCodeElimination(Node: table)
 
 	for Index = 1, #Node do
 		local Child = Node[Index]
-		if IsNode(Child) then
-			DeadCodeElimination(Child)
+		if is_node(Child) then
+			dead_code_elimination(Child)
 		end
 	end
 	for Key, Value in next, Node do
 		if type(Key) == "string" then
-			if IsNode(Value) then
-				DeadCodeElimination(Value)
+			if is_node(Value) then
+				dead_code_elimination(Value)
 			elseif type(Value) == "table" then
 				for _, Item in next, Value do
-					if IsNode(Item) then
-						DeadCodeElimination(Item)
+					if is_node(Item) then
+						dead_code_elimination(Item)
 					end
 				end
 			end
@@ -433,12 +433,12 @@ function Macros:apply(ast: table, pipeline: table): table
 		Available[Name] = true
 	end
 
-	local function ReplaceMacro(Node)
+	local function replace_macro(Node)
 		if Node.type == "CallStatement" and Node.expression and Node.expression.type == "CallExpression"
 			and Node.expression.base and Node.expression.base.type == "Identifier" then
 			local Name = Node.expression.base.name
 			if Available[Name] and StatementMacros[Name] then
-				SpliceIntoParent(Node, StatementMacros[Name]())
+				splice_into_parent(Node, StatementMacros[Name]())
 				return
 			end
 		end
@@ -452,15 +452,15 @@ function Macros:apply(ast: table, pipeline: table): table
 			if FunctionMacros[Name] then
 				if WrapperFunctionMacros[Name] then
 					local FnArg = Node.arguments and Node.arguments[1]
-					if FnArg and IsNode(FnArg) then
-						SpliceIntoParent(Node, WrapperFunctionMacros[Name](FnArg))
+					if FnArg and is_node(FnArg) then
+						splice_into_parent(Node, WrapperFunctionMacros[Name](FnArg))
 					end
 				else
 					local FnArg = Node.arguments and Node.arguments[1]
-					if FnArg and IsNode(FnArg) then
+					if FnArg and is_node(FnArg) then
 						FnArg.MacroMetadata = FnArg.MacroMetadata or {}
 						FnArg.MacroMetadata[Name] = true
-						SpliceIntoParent(Node, FnArg)
+						splice_into_parent(Node, FnArg)
 					end
 				end
 				return
@@ -471,7 +471,7 @@ function Macros:apply(ast: table, pipeline: table): table
 				if Handler then
 					local Replacement = Handler(Node, ast, pipeline)
 					if Replacement then
-						SpliceIntoParent(Node, Replacement)
+						splice_into_parent(Node, Replacement)
 					end
 				end
 			end
@@ -481,22 +481,22 @@ function Macros:apply(ast: table, pipeline: table): table
 		if Node.type == "Identifier" and Available[Node.name] and ExpressionMacros[Node.name] then
 			local Replacement = ExpressionMacros[Node.name](Node, ast, pipeline)
 			if Replacement then
-				SpliceIntoParent(Node, Replacement)
+				splice_into_parent(Node, Replacement)
 			end
 		end
 	end
 
 	for _, Statement in next, ast.body or {} do
-		if IsNode(Statement) then
-			WalkReplace(Statement, ReplaceMacro)
+		if is_node(Statement) then
+			walk_replace(Statement, replace_macro)
 		end
 	end
 
-	DeadCodeElimination(ast)
+	dead_code_elimination(ast)
 
 	pipeline.MacroMetadata = {}
-	local function CollectMetadata(Node)
-		if not IsNode(Node) then
+	local function collect_metadata(Node)
+		if not is_node(Node) then
 			return
 		end
 		if Node.type == "FunctionDeclaration" and Node.MacroMetadata then
@@ -504,25 +504,25 @@ function Macros:apply(ast: table, pipeline: table): table
 		end
 		for Index = 1, #Node do
 			local Child = Node[Index]
-			if IsNode(Child) then
-				CollectMetadata(Child)
+			if is_node(Child) then
+				collect_metadata(Child)
 			end
 		end
 		for Key, Value in next, Node do
 			if type(Key) == "string" then
-				if IsNode(Value) then
-					CollectMetadata(Value)
+				if is_node(Value) then
+					collect_metadata(Value)
 				elseif type(Value) == "table" then
 					for _, Item in next, Value do
-						if IsNode(Item) then
-							CollectMetadata(Item)
+						if is_node(Item) then
+							collect_metadata(Item)
 						end
 					end
 				end
 			end
 		end
 	end
-	CollectMetadata(ast)
+	collect_metadata(ast)
 
 	return ast
 end

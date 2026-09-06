@@ -183,6 +183,18 @@ export default function AuthPage() {
                       {isBusy ? <Loader2 className="animate-spin" /> : null}
                       {mode === "sign-in" ? "Sign in" : "Create account"}
                     </Button>
+
+                    <p className="mt-2 text-center text-xs leading-relaxed text-muted-foreground">
+                      By {mode === "sign-in" ? "signing in" : "creating an account"}, you agree to our{" "}
+                      <a href="#/dashboard/docs?tab=legal" className="text-white/80 underline transition-colors hover:text-white">
+                        Terms of Service
+                      </a>{" "}
+                      and{" "}
+                      <a href="#/dashboard/docs?tab=legal" className="text-white/80 underline transition-colors hover:text-white">
+                        Privacy Policy
+                      </a>
+                      .
+                    </p>
                   </form>
                 )}
               </>
