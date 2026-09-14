@@ -1,8 +1,8 @@
-local ModuleHandler = require("../Modules/ModuleHandler")
+local ModuleHandler = require("../../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 local VmCompiler = ModuleHandler:GetModule("VmCompiler")
-local EncryptStrings = require("./EncryptStrings")
-local AntiTamperChecks = require("./AntiTamperChecks")
+local EncryptStrings = require("../EncryptStrings")
+local AntiTamperChecks = require("./Checks")
 
 local AntiTamper = StepHandler:AddStep("AntiTamper")
 
@@ -40,7 +40,7 @@ function AntiTamper:apply(ast: table, Pipeline: table): table
 
 	local AllChecks = table.concat(Checks, "\n")
 	if UseVm then
-		local Vmify = require("./Vmify")
+		local Vmify = require("../Vmify/main")
 		Vmify:inject(AllChecks)
 	else
 		VmCompiler.ExtraEnvChecks[#VmCompiler.ExtraEnvChecks + 1] = AllChecks

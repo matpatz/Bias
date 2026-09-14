@@ -29,14 +29,14 @@ local UserConfig = Config:GetConfig("Default")
 if UserConfig.Debug then
 	UserConfig.Debug.TempFiles = false
 end
-
+UserConfig.Security.Level = "Balanced"
 local Helpers = {}
 
 -- Obfuscates while silencing the obfuscator's console chatter.
-function Helpers.Obfuscate(Source: string): string
+function Helpers.Obfuscate(Source: string, ConfigOverride: table?): string
 	local Silent = print
 	print = function() end
-	local Ok, Result = pcall(Obfuscator.Obfuscate, Source, UserConfig)
+	local Ok, Result = pcall(Obfuscator.Obfuscate, Source, ConfigOverride or UserConfig)
 	print = Silent
 	if not Ok then
 		error(tostring(Result), 0)
@@ -66,6 +66,14 @@ end
 -- Convenience: obfuscate then run, returning the printed lines.
 function Helpers.ObfuscateAndRun(Source: string): { string }
 	return Helpers.RunSource(Helpers.Obfuscate(Source))
+end
+
+function Helpers.ObfuscateAndRunNative(Source: string): { string }
+	local PreviousSecurityLevel = UserConfig.Security.Level
+	UserConfig.Security.Level = "Fast"
+	local Result = Helpers.ObfuscateAndRun(Source)
+	UserConfig.Security.Level = PreviousSecurityLevel
+	return Result
 end
 
 -- Runs a thunk with console output silenced, returning its results.

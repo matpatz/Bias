@@ -94,6 +94,178 @@ local function convertIfChain(node)
 	return { type = "IfStatement", clauses = clauses }
 end
 
+-- A compound assignment target like `t[idx()] op= v` must evaluate the index
+-- expression exactly once. Naively desugaring to `t[idx()] = t[idx()] op v`
+-- duplicates the index, which is wrong when it has side effects (e.g. a call).
+-- expr_has_side_effects tells us whether an expression needs single evaluation.
+local function expr_has_side_effects(Expr: any?): boolean
+	local T = Expr and Expr.type
+	if not T then
+		return false
+	end
+	if T == "CallExpression" or T == "MemberCallExpression" or T == "StringCallExpression" then
+		return true
+	end
+	if T == "TableConstructorExpression" or T == "FunctionDeclaration" or T == "VarargLiteral" then
+		return true
+	end
+	if T == "MemberExpression" then
+		return expr_has_side_effects(Expr.base) or expr_has_side_effects(Expr.identifier)
+	end
+	if T == "IndexExpression" then
+		return expr_has_side_effects(Expr.base) or expr_has_side_effects(Expr.index)
+	end
+	if T == "UnaryExpression" then
+		return expr_has_side_effects(Expr.argument)
+	end
+	if T == "BinaryExpression" or T == "LogicalExpression" then
+		return expr_has_side_effects(Expr.left) or expr_has_side_effects(Expr.right)
+	end
+	if T == "IfExpression" then
+		return expr_has_side_effects(Expr.condition) or expr_has_side_effects(Expr.trueExpr) or expr_has_side_effects(Expr.falseExpr)
+	end
+	return false
+end
+
+local CompoundTempIndex = 0
+local function compound_temp_name(Suffix: string): string
+	CompoundTempIndex += 1
+	return "_" .. Suffix .. CompoundTempIndex
+end
+
+local function compound_local(Name: string, Init: table): table
+	return {
+		type = "LocalStatement",
+		variables = { { type = "Identifier", name = Name, isLocal = true } },
+		init = { Init },
+	}
+end
+
+local function compound_identifier(Name: string): table
+	return { type = "Identifier", name = Name, isLocal = true }
+end
+
+-- Splits an assignable target into its root expression and, in evaluation
+-- order, the accessor keys applied on top of it (index `[k]` or field `.n`).
+local Prefixes, Suffixes
+local function decompose_target(Expr: table, Prefixes: {table}, Suffixes: {table})
+	local T = Expr.type
+	if T == "IndexExpression" then
+		decompose_target(Expr.base, Prefixes, Suffixes)
+		table_insert(Suffixes, { Kind = "index", Expression = Expr.index })
+	elseif T == "MemberExpression" then
+		decompose_target(Expr.base, Prefixes, Suffixes)
+		table_insert(Suffixes, { Kind = "field", Name = Expr.identifier and Expr.identifier.name })
+	else
+		table_insert(Prefixes, { Node = Expr })
+	end
+end
+
+local function reconstruct_target(Prefix: {table}, Suffixes: {table}): table
+	local Result = Prefix
+	for _, Suffix in ipairs(Suffixes) do
+		if Suffix.Kind == "index" then
+			Result = {
+				type = "IndexExpression",
+				base = Result,
+				index = Suffix.Expression,
+				indexer = "[",
+			}
+		else
+			Result = {
+				type = "MemberExpression",
+				base = Result,
+				identifier = { type = "Identifier", name = Suffix.Name, isLocal = false },
+				indexer = ".",
+			}
+		end
+	end
+	return Result
+end
+
+-- Desugars `target op= value`. When the target's root or any index key can
+-- have side effects, they are hoisted into temporaries inside a `do...end`
+-- block so each is evaluated exactly once.
+local function deep_copy_node(Node: any): any
+	if type(Node) ~= "table" then
+		return Node
+	end
+	local Copy = {}
+	for Key, Value in next, Node do
+		Copy[Key] = deep_copy_node(Value)
+	end
+	return Copy
+end
+
+local function convert_compound_assign(Target: table, Operator: string, Value: table): table
+	local Prefixes, Suffixes = {}, {}
+	decompose_target(Target, Prefixes, Suffixes)
+
+	local NeedsSingleEvaluation = false
+	for _, Suffix in ipairs(Suffixes) do
+		if Suffix.Kind == "index" and expr_has_side_effects(Suffix.Expression) then
+			NeedsSingleEvaluation = true
+			break
+		end
+	end
+	for _, Prefix in ipairs(Prefixes) do
+		if expr_has_side_effects(Prefix.Node) then
+			NeedsSingleEvaluation = true
+			break
+		end
+	end
+
+	if not NeedsSingleEvaluation then
+		return {
+			type = "AssignmentStatement",
+			variables = { Target },
+			init = {
+				{
+					type = "BinaryExpression",
+					operator = Operator,
+					left = deep_copy_node(Target),
+					right = Value,
+				},
+			},
+		}
+	end
+
+	local Body: {table} = {}
+	local Root = Prefixes[1].Node
+	local RootName = nil
+
+	if expr_has_side_effects(Root) then
+		RootName = compound_temp_name("Base")
+		table_insert(Body, compound_local(RootName, Root))
+		Root = nil
+	end
+
+	for SuffixIndex, Suffix in ipairs(Suffixes) do
+		if Suffix.Kind == "index" and expr_has_side_effects(Suffix.Expression) then
+			local Name = compound_temp_name("Index")
+			table_insert(Body, compound_local(Name, Suffix.Expression))
+			Suffix.Expression = compound_identifier(Name)
+		end
+	end
+
+	local BuiltRoot = RootName and compound_identifier(RootName) or Root
+	local NewTarget = reconstruct_target(BuiltRoot, Suffixes)
+	table_insert(Body, {
+		type = "AssignmentStatement",
+		variables = { NewTarget },
+		init = {
+			{
+				type = "BinaryExpression",
+				operator = Operator,
+				left = deep_copy_node(NewTarget),
+				right = Value,
+			},
+		},
+	})
+
+	return { type = "DoStatement", body = Body }
+end
+
 function convertStatInner(node)
 	if not node or type(node) ~= "table" then return nil end
 	local k = node.kind
@@ -185,19 +357,7 @@ function convertStatInner(node)
 	elseif k == "StatCompoundAssign" then
 		local opStr = CompoundOpStr[(node.op or 0) + 1]
 		local binOp = opStr and opStr:sub(1, -2) or "+"
-		local varExpr = convertExpr(node.var)
-		return {
-			type = "AssignmentStatement",
-			variables = { varExpr },
-			init = {
-				{
-					type = "BinaryExpression",
-					operator = binOp,
-					left = varExpr,
-					right = convertExpr(node.value),
-				},
-			},
-		}
+		return convert_compound_assign(convertExpr(node.var), binOp, convertExpr(node.value))
 
 	elseif k == "StatTypeAlias" or k == "StatTypeFunction" or k == "StatDeclareGlobal"
 		or k == "StatDeclareFunction" or k == "StatDeclareExternType" or k == "StatClass"
@@ -448,14 +608,14 @@ function Parser:Parse(Source: string): table
 	return ast
 end
 
-function Parser:ToSource(Ast: table, Minify: boolean?): string
+function Parser:ToSource(Ast: table, Minify: boolean?, RenameLocals: boolean?, RenameFields: boolean?, OmitMethodSelf: boolean?): string
 	local Timing = ModuleHandler:GetModule("Timing")
 	if Minify == nil then Minify = true end
 
 	Timing:Start("Minifer", true)
 	local source
 	if Minify then
-		source = Renderer.renderMinified(Ast)
+		source = Renderer.renderMinified(Ast, RenameLocals, RenameFields, OmitMethodSelf)
 	else
 		source = Renderer.renderPretty(Ast)
 	end

@@ -13,7 +13,7 @@ export default {
     const url = new URL(request.url)
 
     // Proxy every /api/* request to the Edge Function, keeping the documented
-    // base URL (bias.webingwme.workers.dev/api). The proxy is pure I/O so it
+    // base URL (usebias.win/api). The proxy is pure I/O so it
     // fits within the free-tier CPU budget.
     if (url.pathname.startsWith("/api/")) {
       const target = new URL(EDGE_FUNCTION_BASE + url.pathname.slice("/api".length) + url.search)

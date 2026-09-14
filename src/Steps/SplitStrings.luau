@@ -1,14 +1,20 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
-local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
+local StepHandler = ModuleHandler:GetModule("StepHandler")
+local Parser = ModuleHandler:GetModule("Parser")
 
 local SplitStrings = StepHandler:AddStep("SplitStrings")
+
+local math_floor = math.floor
 local math_random = math.random
+local math_max = math.max
 local string_sub = string.sub
 local table_insert = table.insert
 
-local Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz}~!#$%&()*+,-./:;<>?@^_"
+local Alphabet = _G.ALPHABET
 
-local MinChunkLength, MaxChunkLength = 2, 5
+local MinChunkLength = 2
+local MinChunkPercentage = 10
+local MaxChunkPercentage = 20
 
 local function is_node(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
@@ -150,14 +156,15 @@ function SplitStrings:apply(ast: table, pipeline: table): table
 		local Value = Entry.Node.value
 
 		local Chunks = {}
+		local StringLength = #Value
 		local Position = 1
-		while Position <= #Value do
-			local Remaining = #Value - Position + 1
-			if Remaining <= MaxChunkLength then
+		while Position <= StringLength do
+			local Remaining = StringLength - Position + 1
+			local ChunkLength = math_max(MinChunkLength, math_floor(StringLength * math_random(MinChunkPercentage, MaxChunkPercentage) / 100))
+			if Remaining <= ChunkLength then
 				Chunks[#Chunks + 1] = string_sub(Value, Position)
 				break
 			end
-			local ChunkLength = math_random(MinChunkLength, MaxChunkLength)
 			Chunks[#Chunks + 1] = string_sub(Value, Position, Position + ChunkLength - 1)
 			Position = Position + ChunkLength
 		end
@@ -190,10 +197,7 @@ function SplitStrings:apply(ast: table, pipeline: table): table
 		end
 	end
 
-	if not SplitStrings.CachedDecoderAst then
-		SplitStrings.CachedDecoderAst = Parser:Parse(DecoderSource)
-	end
-	local DecoderAst = SplitStrings.CachedDecoderAst
+	local DecoderAst = Parser:Parse(DecoderSource)
 
 	for _, Global in next, DecoderAst.globals do
 		local Found = false

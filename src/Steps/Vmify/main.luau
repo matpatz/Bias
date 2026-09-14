@@ -1,11 +1,16 @@
-local ModuleHandler = require("../Modules/ModuleHandler")
-local StepHandler, Parser, Config, Logger, VmCompiler =
-	ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser"), ModuleHandler:GetModule("Config"), ModuleHandler:GetModule("Logger"), ModuleHandler:GetModule("VmCompiler")
+local ModuleHandler = require("../../Modules/ModuleHandler")
 
+local Parser = ModuleHandler:GetModule("Parser")
+local Config = ModuleHandler:GetModule("Config")
+local Logger = ModuleHandler:GetModule("Logger")
+local VmCompiler = ModuleHandler:GetModule("VmCompiler")
+
+local Renderer = require("../../Modules/Ast/LuauRenderer")
+
+local StepHandler = ModuleHandler:GetModule("StepHandler")
 local Vmify = StepHandler:AddStep("Vmify")
-local table_insert = table.insert
 
-local Renderer = require("../Modules/Ast/LuauRenderer")
+local table_insert = table.insert
 
 Vmify.InjectedStatements = {}
 
@@ -62,6 +67,51 @@ end
 function Vmify:apply(ast: table, Pipeline: table): table
 	Pipeline.Ast = ast
 	build_macro_registry(Pipeline)
+	if Pipeline.Config.Security.Level == "Fast" then
+		local function captures_loop_variable(Node: any, Name: string, FunctionDepth: number): boolean
+			if type(Node) ~= "table" then
+				return false
+			end
+			if Node.type == "Identifier" and Node.isLocal and Node.name == Name and FunctionDepth > 0 then
+				return true
+			end
+			local ChildFunctionDepth = FunctionDepth
+			if Node.type == "FunctionDeclaration" or Node.type == "FunctionExpression" then
+				ChildFunctionDepth += 1
+			end
+			for Key, Value in next, Node do
+				if Key ~= "globals" and Key ~= "comments" then
+					if captures_loop_variable(Value, Name, ChildFunctionDepth) then
+						return true
+					end
+				end
+			end
+			return false
+		end
+
+		local function preserve_loop_captures(Node: any)
+			if type(Node) ~= "table" then
+				return
+			end
+			if (Node.type == "NumericForStatement" or Node.type == "ForNumericStatement")
+				and Node.variable and captures_loop_variable(Node.body, Node.variable.name, 0) then
+				table.insert(Node.body, 1, {
+					type = "LocalStatement",
+					variables = { { type = "Identifier", name = Node.variable.name, isLocal = true } },
+					init = { { type = "Identifier", name = Node.variable.name, isLocal = true } },
+				})
+			end
+			for Key, Value in next, Node do
+				if Key ~= "globals" and Key ~= "comments" then
+					preserve_loop_captures(Value)
+				end
+			end
+		end
+
+		preserve_loop_captures(ast)
+		Pipeline.__performanceNative = true
+		return ast
+	end
 
 	-- Extract NO_VIRTUALIZE / OMIT_VM functions from the AST before VM compilation.
 	-- They will be injected as native Lua after the VM output so they run outside
@@ -156,7 +206,7 @@ function Vmify:apply(ast: table, Pipeline: table): table
 		end)
 	end
 
-	local OutputSource = VmCompiler.CompileChunk(ast, Pipeline.MacroMetadata, Pipeline.Config.Compiler)
+	local OutputSource = VmCompiler.CompileChunk(ast, Pipeline.MacroMetadata, Pipeline.Config.Compiler, Pipeline.Config.DeveloperSettings.VmSecurity)
 
 	-- Inject native (non-VM) functions before the VM runtime so they are set as
 	-- globals before the VM captures RealEnv and can be called via GETGLOBAL.

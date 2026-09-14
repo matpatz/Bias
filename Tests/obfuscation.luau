@@ -31,6 +31,7 @@ local Cases = {
 	"NumericLoops",
 	"MethodCall",
 	"ClosureFactory",
+	"ComplexFeatures",
 }
 
 return function()
@@ -39,7 +40,8 @@ return function()
 			test.case(Name, function()
 				local Source = Fs.readFile("Tests/cases/" .. Name .. ".luau")
 				local Expected = Fs.readFile("Tests/expected/" .. Name .. ".txt"):gsub("\r\n", "\n"):gsub("\n$", "")
-				local Got = table.concat(Helpers.ObfuscateAndRun(Source), "\n")
+				local Run = Name == "ComplexFeatures" and Helpers.ObfuscateAndRunNative or Helpers.ObfuscateAndRun
+				local Got = table.concat(Run(Source), "\n")
 				check.equal(Expected, Got)
 			end)
 		end

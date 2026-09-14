@@ -13,6 +13,10 @@ export interface BiasStepOverrides {
   }
 }
 
+export interface BiasCompilerOptions {
+  securityLevel: "Fast" | "Balanced" | "Maximum"
+}
+
 export interface BiasOptions {
   source: string
   filename: string

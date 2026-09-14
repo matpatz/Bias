@@ -38,7 +38,7 @@ Opcodes.Standard = {
 	"ADD", "SUB", "MUL", "DIV", "IDIV", "MOD", "POW", "CONCAT",
 	"EQ", "NE", "LT", "LE",
 	"UNM", "BNOT", "NOT", "LEN",
-	"CLOSURE", "VARARG", "SELF", "CRASH",
+	"CLOSURE", "CLOSEUPVALUES", "VARARG", "SELF", "CRASH",
 	"LOAD_TMP", "STORE_TMP",
 	"IMPL_ADD", "IMPL_SUB", "IMPL_MUL", "IMPL_DIV",
 	"IMPL_MOD", "IMPL_POW", "IMPL_CONCAT",

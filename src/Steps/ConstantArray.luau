@@ -1,8 +1,9 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
-local StepHandler = ModuleHandler:GetModule("StepHandler")
-local GlobalProxyNames = require("../Modules/GlobalProxyNames")
+local GlobalProxyNames = ModuleHandler:GetModule("GlobalProxyNames")
 
+local StepHandler = ModuleHandler:GetModule("StepHandler")
 local ConstantArray = StepHandler:AddStep("ConstantArray")
+
 local table_insert = table.insert
 
 local function is_node(Value: any): boolean

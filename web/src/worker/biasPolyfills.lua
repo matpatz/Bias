@@ -18,7 +18,8 @@ if not bit32 then
 	bit32.bnot = function(A) return toUnsigned(~toSigned(A)) end
 	bit32.btest = function(A, B) return (toSigned(A) & toSigned(B)) ~= 0 end
 	bit32.lshift = function(A, N) return toUnsigned(toSigned(A) << N) end
-	bit32.rshift = function(A, N) return toUnsigned(toSigned(A) >> N) end
+	-- Luau's rshift is logical; Lua 5.4's >> sign-extends negative integers.
+	bit32.rshift = function(A, N) return math.floor(toUnsigned(A) / (2 ^ N)) end
 	bit32.arshift = function(A, N) return toUnsigned(toSigned(A) >> N) end
 	bit32.lrotate = function(A, N)
 		N = N % 32

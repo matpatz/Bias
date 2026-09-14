@@ -1,11 +1,17 @@
 local ModuleHandler = require("../ModuleHandler")
-local Scope, Proto, Opcodes = ModuleHandler:GetModule("Scope"), ModuleHandler:GetModule("Proto"), ModuleHandler:GetModule("Opcodes")
+local Scope = ModuleHandler:GetModule("Scope")
+local Proto = ModuleHandler:GetModule("Proto")
+local Opcodes = ModuleHandler:GetModule("Opcodes")
 local CompilerOptions = require("./Options")
 
 local Compiler = ModuleHandler:AddModule("Compiler")
 Compiler.__index = Compiler
-local math_floor, math_max, math_random = math.floor, math.max, math.random
-local table_create, table_insert, table_remove = table.create, table.insert, table.remove
+local math_floor = math.floor
+local math_max = math.max
+local math_random = math.random
+local table_create = table.create
+local table_insert = table.insert
+local table_remove = table.remove
 
 function Compiler.New(): Compiler
 	return setmetatable({
@@ -646,6 +652,7 @@ function Compiler:CompileForNumeric(Protocol: table, ScopeData: table, Expressio
 	Protocol:Emit(Opcodes.MOVE, VariableSlot, BaseVal)
 	self:CompileStatements(Protocol, Scope.New(ScopeData), ExpressionNode.body)
 	PatchLoopContinues(Protocol)
+	Protocol:Emit(Opcodes.CLOSEUPVALUES, VariableSlot)
 	Protocol:Emit(Opcodes.ADD, BaseVal, BaseVal, BaseVal + 2)
 	Protocol:Emit(Opcodes.JUMP, 0, BodyStart, 0)
 	PatchLoopBreaks(Protocol, JumpExit, JumpExit2)
@@ -756,7 +763,7 @@ function Compiler:InjectFakeInstructions(Protocol: table)
         OldPosition = OldPosition + 1
         NewPosition = NewPosition + 1
         OldToNew[OldPosition] = NewPosition
-		if #FakeOpcodeIds > 0 and math_random(1, 10) <= 2 then
+		if #FakeOpcodeIds > 0 and math_random(1, 10) <= (self.VmSecurity.ScaleTemplate or 2) then
 			local FakeOpcodeId = FakeOpcodeIds[math_random(1, #FakeOpcodeIds)]
 			NewCode[NewPosition] = { FakeOpcodeId, math_random(0, 255), math_random(0, 255), math_random(0, 255) }
             NewPosition = NewPosition + 1

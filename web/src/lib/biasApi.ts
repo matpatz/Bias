@@ -1,15 +1,37 @@
-import type { BiasLog, BiasResult, BiasStepOverrides } from "./biasTypes"
+import type { BiasCompilerOptions, BiasLog, BiasResult, BiasStepOverrides } from "./biasTypes"
 
-// Proxied by the Cloudflare Worker from bias.webingwme.workers.dev/api/* to the
-// Supabase Edge Function, which runs the obfuscation server-side so the engine
-// source is never shipped to the browser.
-const API_BASE = (import.meta.env.VITE_BIAS_API_URL as string | undefined) ?? "https://bias.webingwme.workers.dev/api/v2"
+// Proxied by the Cloudflare Worker from /api/* to the Supabase Edge Function,
+// which runs the obfuscation server-side so the engine source is never shipped
+// to the browser.
+//
+// The Bias Worker serves the app and proxies /api/* to the Supabase Edge
+// Function (which runs the obfuscation server-side, so the engine source never
+// reaches the browser) — so the deployed domain (usebias.win) calls the API
+// same-origin. That keeps obfuscation working on any custom domain without CORS;
+// the edge function's allow-list only has to cover origins that reach it
+// cross-origin (e.g. a local dev server).
+const FALLBACK_API_BASE = "https://usebias.win/api/v2"
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"])
+
+function resolveApiBase(): string {
+  const override = import.meta.env.VITE_BIAS_API_URL as string | undefined
+  if (override) return override
+  const { protocol, hostname, origin } = window.location
+  // Local dev/preview servers don't proxy /api, so they use the deployed Worker.
+  if ((protocol === "http:" || protocol === "https:") && !LOCAL_HOSTNAMES.has(hostname)) {
+    return `${origin}/api/v2`
+  }
+  return FALLBACK_API_BASE
+}
+
+const API_BASE = resolveApiBase()
 
 export interface ObfuscateApiParams {
   source: string
   seed: number
   minify: boolean
   stepOverrides: BiasStepOverrides
+  compilerOptions: BiasCompilerOptions
   /** Supabase session access token — the Studio passes the logged-in user's session. */
   accessToken: string
   signal?: AbortSignal
@@ -24,7 +46,7 @@ function failure(message: string): BiasResult {
  * in the browser, so the engine bundle never reaches the client.
  */
 export async function obfuscateViaApi(params: ObfuscateApiParams): Promise<BiasResult> {
-  const { source, seed, minify, stepOverrides, accessToken, signal } = params
+  const { source, seed, minify, stepOverrides, compilerOptions, accessToken, signal } = params
   try {
     const response = await fetch(`${API_BASE}/obf`, {
       method: "POST",
@@ -33,7 +55,15 @@ export async function obfuscateViaApi(params: ObfuscateApiParams): Promise<BiasR
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ script: source, seed, minify, options: stepOverrides }),
+      body: JSON.stringify({
+        script: source,
+        seed,
+        minify,
+        options: {
+          ...stepOverrides,
+          Security: { Level: compilerOptions.securityLevel },
+        },
+      }),
     })
 
     if (response.status === 401) {

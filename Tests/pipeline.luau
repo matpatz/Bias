@@ -10,6 +10,48 @@ local CompilerOptions = require("../src/Modules/VmCompiler/Options")
 local VmCompiler = require("../src/Modules/VmCompiler/Main")
 local Helpers = require("./helpers")
 
+local function CopyTable(Source: table): table
+	local Copy = {}
+	for Key, Value in next, Source do
+		Copy[Key] = type(Value) == "table" and CopyTable(Value) or Value
+	end
+	return Copy
+end
+
+local function RandomizeConfigurableValues(ConfigSection: table): ()
+	for Key, Value in next, ConfigSection do
+		if Key == "Configural" then
+			continue
+		end
+
+		if type(Value) == "table" then
+			RandomizeConfigurableValues(Value)
+		elseif type(Value) == "boolean" then
+			ConfigSection[Key] = math.random(0, 1) == 1
+		elseif Key == "Level" then
+			local Levels = { "Fast", "Balanced", "Maximum" }
+			ConfigSection[Key] = Levels[math.random(1, #Levels)]
+		elseif Key == "InjectionMethod" then
+			local InjectionMethods = { "Vm", "Plaintext" }
+			ConfigSection[Key] = InjectionMethods[math.random(1, #InjectionMethods)]
+		elseif type(Value) == "number" then
+			ConfigSection[Key] = math.random(0, 100)
+		end
+	end
+end
+
+local function RandomizeConfigurableSections(ConfigTable: table): ()
+	for _, Value in next, ConfigTable do
+		if type(Value) == "table" then
+			if Value.Configural == true then
+				RandomizeConfigurableValues(Value)
+			else
+				RandomizeConfigurableSections(Value)
+			end
+		end
+	end
+end
+
 -- Parses + renders (minified) a source string and re-parses the result,
 -- asserting the whole pipeline is stable and valid.
 local function RoundTrip(Source: string): string
@@ -42,6 +84,15 @@ return function()
 			RoundTrip("local T = { a = 1, [2] = 'x', 3 }\nprint(T.a, T[2], T[3])")
 		end)
 
+		test.case("renames local table fields", function()
+			local Output = RoundTrip("local Ym = { InstructionPointer = 1, Registers = 2, UpvaluesList = 3 }\nYm.InstructionPointer += 1\nprint(Ym.InstructionPointer)")
+			check.equal(nil, Output:find("InstructionPointer"))
+			check.equal(nil, Output:find("Registers"))
+			check.equal(nil, Output:find("UpvaluesList"))
+			local Result = Helpers.RunSource(Output)
+			check.equal("2", Result[1])
+		end)
+
 		test.case("control flow", function()
 			RoundTrip("for i = 1, 5 do\n\tif i % 2 == 0 then\n\t\tprint(i)\n\tend\nend")
 		end)
@@ -67,7 +118,58 @@ return function()
             check.equal("string", typeof(Cfg.DeveloperSettings.Watermark))
             check.is_true(#Cfg.DeveloperSettings.Watermark > 0)
         end)
-    end)
+
+		test.case("security levels apply distinct VM hardening only", function()
+			local function ApplySecurityLevel(Level: string): table
+				local UserConfig = {
+					Security = { Level = Level },
+					DeveloperSettings = {},
+					Steps = {},
+				}
+				Config:FixConfig(UserConfig)
+				return UserConfig
+			end
+
+			local Fast = ApplySecurityLevel("Fast")
+			local Balanced = ApplySecurityLevel("Balanced")
+			local Maximum = ApplySecurityLevel("Maximum")
+			check.equal(0, Fast.DeveloperSettings.VmSecurity.FakeInstructionCount)
+			check.equal(5, Balanced.DeveloperSettings.VmSecurity.FakeInstructionCount)
+			check.equal(20, Maximum.DeveloperSettings.VmSecurity.FakeInstructionCount)
+			check.equal(0, Fast.DeveloperSettings.VmSecurity.ScaleTemplate)
+			check.equal(2, Balanced.DeveloperSettings.VmSecurity.ScaleTemplate)
+			check.equal(4, Maximum.DeveloperSettings.VmSecurity.OpcodeAliasCount)
+			-- levels must not mutate pipeline step config
+			check.equal(0, #Fast.Steps)
+			check.equal(0, #Balanced.Steps)
+			check.equal(0, #Maximum.Steps)
+		end)
+
+		test.case("maximum security executes a minimal script", function()
+			local MaximumConfig = CopyTable(Config:GetConfig("Default"))
+			MaximumConfig.Debug.TempFiles = false
+			MaximumConfig.Security.Level = "Maximum"
+			local Output = Helpers.Obfuscate("print('maximum')", MaximumConfig)
+			local Result = Helpers.RunSource(Output)
+			check.equal("maximum", Result[1])
+		end)
+
+		test.case("random configurable configs remain usable", function()
+			math.randomseed(20260906)
+			for Iteration = 1, 16 do
+				local RandomConfig = CopyTable(Config:GetConfig("Default"))
+				RandomizeConfigurableSections(RandomConfig)
+				local Output = Helpers.Obfuscate("print('config fuzz')", RandomConfig)
+
+				check.equal("string", typeof(Output))
+				check.is_true(#Output > 0)
+				check.not_nil(Parser:Parse(Output))
+				check.equal(2, RandomConfig.Compiler.OptimizationLevel)
+				check.equal(true, RandomConfig.Steps.Watermark.Enabled)
+				check.equal(true, RandomConfig.Steps.AddProto.Enabled)
+			end
+		end)
+	end)
 
 	test.suite("macros", function()
 		test.case("function macros are callable and stripped from output", function()

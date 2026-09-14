@@ -1,0 +1,17 @@
+luau complex functionality test
+
+name                                                    result
+interpolation: nesting, calls, escapes                  PASS
+compound assign: index evaluated once                   PASS
+closures: fresh binding per for-iteration               PASS
+generalized iteration: coroutine-backed __iter          PASS
+metatable: __index/__newindex proxy chain               PASS
+if-elseif expression chain                              PASS
+floor division: negative/fractional edge cases          PASS
+floor division: __idiv metamethod override              PASS
+table.freeze: rawset blocked, nested tables unaffected  PASS
+buffer: mixed bit-level + byte-level round trip         PASS
+vector: operator chains + dot/cross precision           PASS
+coroutine.close: forces suspended -> dead               PASS
+
+12/12 passed

@@ -1,6 +1,8 @@
-local ModuleHandler, GenerateIdentifer = require("../ModuleHandler"), require("../GenerateIdentifer")
+local ModuleHandler = require("../ModuleHandler")
+local GenerateIdentifer = require("../GenerateIdentifer")
 
-local VmCompiler, EncryptStrings = ModuleHandler:AddModule("VmCompiler"), require("../../Steps/EncryptStrings")
+local VmCompiler = ModuleHandler:AddModule("VmCompiler")
+local EncryptStrings = require("../../Steps/EncryptStrings")
 local CompilerOptions = require("./Options")
 
 require("./Scope")
@@ -8,11 +10,25 @@ require("./Proto")
 require("./Opcodes")
 require("./Compiler")
 
-local Scope, Proto, Opcodes, Compiler = ModuleHandler:GetModule("Scope"), ModuleHandler:GetModule("Proto"), ModuleHandler:GetModule("Opcodes"), ModuleHandler:GetModule("Compiler")
-local bit32_bxor, bit32_lshift, bit32_rshift = bit32.bxor, bit32.lshift, bit32.rshift
-local math_floor, math_random = math.floor, math.random
-local string_byte, string_char, string_format, string_gsub, string_sub = string.byte, string.char, string.format, string.gsub, string.sub
-local table_concat, table_create, table_sort = table.concat, table.create, table.sort
+local Scope = ModuleHandler:GetModule("Scope")
+local Proto = ModuleHandler:GetModule("Proto")
+local Opcodes = ModuleHandler:GetModule("Opcodes")
+local Compiler = ModuleHandler:GetModule("Compiler")
+local bit32_bxor = bit32.bxor
+local bit32_lshift = bit32.lshift
+local bit32_rshift = bit32.rshift
+local math_floor = math.floor
+local math_random = math.random
+local string_byte = string.byte
+local string_char = string.char
+local string_format = string.format
+local string_gsub = string.gsub
+local string_sub = string.sub
+local table_concat = table.concat
+local table_create = table.create
+local table_sort = table.sort
+local table_unpack = table.unpack
+local math_min = math.min
 
 -- VmCompiler: compiles AST (luaparse format) into VM protos and emits a self-contained
 -- Luau runtime source string executed via a dispatch loop
@@ -67,11 +83,11 @@ end
 
 local function SerializeCode(CompilerInstance: table, ProtocolNode: table): ()
 	local InstructionCount = #ProtocolNode.Code
-	local Bytes = {}
+	local ByteValues = table_create(InstructionCount * 14)
 	local ByteCount = 0
 	local function AppendByte(ByteValue: number)
 		ByteCount += 1
-		Bytes[ByteCount] = string_char(ByteValue)
+		ByteValues[ByteCount] = ByteValue
 	end
 	local function AppendValue(Value: number)
 		Value = Value % 4294967296
@@ -114,7 +130,12 @@ local function SerializeCode(CompilerInstance: table, ProtocolNode: table): ()
 			AppendValue(RawValue)
 		end
 	end
-	local RawCode = table_concat(Bytes)
+	local Chunks = {}
+	for StartIndex = 1, ByteCount, 4096 do
+		local EndIndex = math_min(StartIndex + 4095, ByteCount)
+		Chunks[#Chunks + 1] = string_char(table_unpack(ByteValues, StartIndex, EndIndex))
+	end
+	local RawCode = table_concat(Chunks)
 	local EncodedCode = RawCode
 	local UncompressedLength = 0
 	if CompilerInstance.StringCompression then
@@ -209,16 +230,21 @@ local function SerializeStringData(Values: {string}, StringKey: number): (string
 end
 
 local function ProtectPayload(Payload: string, PayloadKey: number): string
-	local ProtectedBytes = {}
+	local ProtectedValues = table_create(#Payload)
 	local State = PayloadKey
 	for Position = 1, #Payload do
 		State = bit32_bxor(State, bit32_lshift(Position % 65536, 16))
 		State = bit32_bxor(State, bit32_rshift(State, 13))
 		State = bit32_bxor(State, bit32_lshift(State, 7)) % 4294967296
 		local Mask = bit32_bxor(PayloadKey, State) % 256
-		ProtectedBytes[Position] = string_char(bit32_bxor(string_byte(Payload, Position), Mask))
+		ProtectedValues[Position] = bit32_bxor(string_byte(Payload, Position), Mask)
 	end
-	return table_concat(ProtectedBytes)
+	local Chunks = {}
+	for StartIndex = 1, #Payload, 4096 do
+		local EndIndex = math_min(StartIndex + 4095, #Payload)
+		Chunks[#Chunks + 1] = string_char(table_unpack(ProtectedValues, StartIndex, EndIndex))
+	end
+	return table_concat(Chunks)
 end
 
 local function SerializePayload(CompilerInstance: table): (string, number, number, string)
@@ -264,6 +290,19 @@ local function SerializePayload(CompilerInstance: table): (string, number, numbe
 		AppendPayloadValue(Bytes, ProtocolNode.IsVararg and 1 or 0)
 		AppendPayloadValue(Bytes, (ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot) - 1)
 		AppendPayloadValue(Bytes, ProtocolNode.OpcodeKey)
+		local HasRegisterCaptures = false
+		for _, Subproto in next, ProtocolNode.Subprotos do
+			for _, Reference in next, Subproto.UpvalueReferences do
+				if Reference[1] == 0 then
+					HasRegisterCaptures = true
+					break
+				end
+			end
+			if HasRegisterCaptures then
+				break
+			end
+		end
+		AppendPayloadValue(Bytes, HasRegisterCaptures and 1 or 0)
 	end
 
 	local PayloadKey = math_random(1, 255)
@@ -323,7 +362,9 @@ local function GenerateEnvironmentChecks(): string
 end
 
 local OpcodeTemplates = {
-    MOVE = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]]", "local RegisterValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = RegisterValue", "if InstructionBuffer[2] ~= InstructionBuffer[3] then Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] end", "local _MoveSource = InstructionBuffer[3]; Registers[InstructionBuffer[2]] = Registers[_MoveSource]", "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[2] - InstructionBuffer[2] + InstructionBuffer[3]]" },
+    MOVE = {
+        "local SourceBox = UpvalueBoxes[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = SourceBox and SourceBox[1] or Registers[InstructionBuffer[3]]; local DestinationBox = UpvalueBoxes[InstructionBuffer[2]]; if DestinationBox then DestinationBox[1] = Registers[InstructionBuffer[2]] end",
+    },
     LOADNUM = { "Registers[InstructionBuffer[2]] = ProtoNumbers[InstructionBuffer[3]]", "local LoadedNumber = ProtoNumbers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LoadedNumber", "Registers[InstructionBuffer[2]] = ProtoNumbers[InstructionBuffer[3]]; local DiscardedRead = Registers[InstructionBuffer[2]]", "local _LoadedNumberIndex = InstructionBuffer[3]; Registers[InstructionBuffer[2]] = ProtoNumbers[_LoadedNumberIndex]" },
     LOADSTR = { "Registers[InstructionBuffer[2]] = Strings[InstructionBuffer[3]]", "local LoadedString = Strings[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LoadedString", "local _LoadedStringIndex = InstructionBuffer[3]; Registers[InstructionBuffer[2]] = Strings[_LoadedStringIndex]" },
     LOADBOOL = { "Registers[InstructionBuffer[2]] = InstructionBuffer[3] ~= 0", "if InstructionBuffer[3] ~= 0 then Registers[InstructionBuffer[2]] = true else Registers[InstructionBuffer[2]] = false end", "local BoolResult = InstructionBuffer[3] ~= 0; Registers[InstructionBuffer[2]] = BoolResult", "Registers[InstructionBuffer[2]] = (InstructionBuffer[3] ~= 0) == true" },
@@ -333,15 +374,13 @@ local OpcodeTemplates = {
         [=[
             local SuperFunction = Env[Strings[InstructionBuffer[3]]]
             local SuperClosureData = ClosureRegistry[SuperFunction]
-            local SuperResult
             if SuperClosureData then
-                SuperResult = Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%))
+                Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)
             else
-                SuperResult = Pack(SuperFunction())
+                Registers[InstructionBuffer[2]] = SuperFunction()
             end
-            Registers[InstructionBuffer[2]] = SuperResult[1]
         ]=],
-        "local SuperFunction = Env[Strings[InstructionBuffer[3]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; local SuperResult = SuperClosureData and Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)) or Pack(SuperFunction()); Registers[InstructionBuffer[2]] = SuperResult[1]",
+        "local SuperFunction = Env[Strings[InstructionBuffer[3]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; if SuperClosureData then Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%) else Registers[InstructionBuffer[2]] = SuperFunction() end",
     },
     SETGLOBAL = { "Env[Strings[InstructionBuffer[3]]] = Registers[InstructionBuffer[2]]", "local GlobalKey = Strings[InstructionBuffer[3]]; Env[GlobalKey] = Registers[InstructionBuffer[2]]", "local EnvironmentRef = Env; local ValueReference = Registers[InstructionBuffer[2]]; EnvironmentRef[Strings[InstructionBuffer[3]]] = ValueReference" },
     GETUPVAL = { "Registers[InstructionBuffer[2]] = UpvaluesList[InstructionBuffer[3]][1]", "local UpvalueBox = UpvaluesList[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = UpvalueBox[1]", "local UpvalueIndex = InstructionBuffer[3]; local UpvalueSource = UpvaluesList[UpvalueIndex]; Registers[InstructionBuffer[2]] = UpvalueSource[1]" },
@@ -354,15 +393,13 @@ local OpcodeTemplates = {
             local SuperObject = Registers[InstructionBuffer[3]]
             local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]
             local SuperClosureData = ClosureRegistry[SuperFunction]
-            local SuperResult
             if SuperClosureData then
-                SuperResult = Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%))
+                Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)
             else
-                SuperResult = Pack(SuperFunction())
+                Registers[InstructionBuffer[2]] = SuperFunction()
             end
-            Registers[InstructionBuffer[2]] = SuperResult[1]
         ]=],
-        "local SuperObject = Registers[InstructionBuffer[3]]; local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; local SuperResult = SuperClosureData and Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)) or Pack(SuperFunction()); Registers[InstructionBuffer[2]] = SuperResult[1]",
+        "local SuperObject = Registers[InstructionBuffer[3]]; local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; if SuperClosureData then Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%) else Registers[InstructionBuffer[2]] = SuperFunction() end",
     },
     SETFIELD = { "Registers[InstructionBuffer[2]][Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]", "local TableRef = Registers[InstructionBuffer[2]]; local FieldKey = Strings[InstructionBuffer[4]]; TableRef[FieldKey] = Registers[InstructionBuffer[3]]", "local FieldDestination = Registers[InstructionBuffer[2]]; FieldDestination[Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]" },
     NEWTABLE = { "Registers[InstructionBuffer[2]] = {}", "Registers[InstructionBuffer[2]] = {}", "local _NewTable = {}; Registers[InstructionBuffer[2]] = _NewTable" },
@@ -373,47 +410,53 @@ local OpcodeTemplates = {
     },
     CALL = {
         [=[
-
-            while not 0_b11 do
-                break
-            end
-
             local Func = Registers[InstructionBuffer[2]]
-            local PassedArgs = {}
-            if InstructionBuffer[3] < 0 then
+            local ArgCount = InstructionBuffer[3]
+            local ResultSlot = InstructionBuffer[4]
+            local Results
+            if ArgCount < 0 then
                 local Index = InstructionBuffer[2] + 1
-                local ArgCount = 0
-                while Index < StackTop do 
-                    ArgCount = ArgCount + 1
-                    PassedArgs[ArgCount] = Registers[Index]
-                    Index = Index + 1 
+                local Count = 0
+                Results = {}
+                while Index < StackTop do
+                    Count = Count + 1
+                    Results[Count] = Registers[Index]
+                    Index = Index + 1
                 end
-                PassedArgs.n = ArgCount
+                Results.n = Count
             else
-                for Index = 1, InstructionBuffer[3] do 
-                    PassedArgs[Index] = Registers[InstructionBuffer[2] + Index] 
+                Results = { n = ArgCount }
+                for Index = 1, ArgCount do
+                    Results[Index] = Registers[InstructionBuffer[2] + Index]
                 end
-                PassedArgs.n = InstructionBuffer[3]
             end
-            
-            local Result
+
             local ClosureData = ClosureRegistry[Func]
-            if ClosureData then 
-                Result = Pack(Call(ClosureData.%FIELD_PROTO%, PassedArgs, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%))
-            else 
-                Result = Pack(Func(table.unpack(PassedArgs, 1, PassedArgs.n)))
-            end
-            
-            if InstructionBuffer[4] < 0 then
-                local Index = InstructionBuffer[2]
-                for Iter = 1, Result.n do 
-                    Registers[Index] = Result[Iter]
-                    Index = Index + 1 
+            if ResultSlot == 1 then
+                if ClosureData then
+                    Registers[InstructionBuffer[2]] = Call(ClosureData.%FIELD_PROTO%, Results, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%)
+                else
+                    Registers[InstructionBuffer[2]] = Func(table.unpack(Results, 1, Results.n))
                 end
-                StackTop = Index
             else
-                for Index = 1, InstructionBuffer[4] do 
-                    Registers[InstructionBuffer[2] + Index - 1] = Result[Index] 
+                local Values
+                if ClosureData then
+                    Values = Pack(Call(ClosureData.%FIELD_PROTO%, Results, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%))
+                else
+                    Values = Pack(Func(table.unpack(Results, 1, Results.n)))
+                end
+
+                if ResultSlot < 0 then
+                    local Index = InstructionBuffer[2]
+                    for Iter = 1, Values.n do
+                        Registers[Index] = Values[Iter]
+                        Index = Index + 1
+                    end
+                    StackTop = Index
+                else
+                    for Index = 1, ResultSlot do
+                        Registers[InstructionBuffer[2] + Index - 1] = Values[Index]
+                    end
                 end
             end
         ]=]
@@ -442,22 +485,24 @@ local OpcodeTemplates = {
     },
     RETURN = {
         [=[
-
-            if InstructionBuffer[3] < 0 then
+            if InstructionBuffer[3] == 1 then
+                _ReturnSingle = Registers[InstructionBuffer[2]]
+                _HasReturn = true
+            elseif InstructionBuffer[3] < 0 then
                 local Result = {}
                 local ResultCount = 0
                 local Index = InstructionBuffer[2]
-                while Index < StackTop do 
+                while Index < StackTop do
                     ResultCount = ResultCount + 1
                     Result[ResultCount] = Registers[Index]
-                    Index = Index + 1 
+                    Index = Index + 1
                 end
                 Result.n = ResultCount
                 _ReturnValues = Result
             else
                 local Result = {}
-                for Index = 1, InstructionBuffer[3] do 
-                    Result[Index] = Registers[InstructionBuffer[2] + Index - 1] 
+                for Index = 1, InstructionBuffer[3] do
+                    Result[Index] = Registers[InstructionBuffer[2] + Index - 1]
                 end
                 Result.n = InstructionBuffer[3]
                 _ReturnValues = Result
@@ -471,7 +516,7 @@ local OpcodeTemplates = {
     SUB = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand - RightOperand", "local _LeftSubtrahend = Registers[InstructionBuffer[3]]; local _RightSubtrahend = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftSubtrahend - _RightSubtrahend", "local SubLeftOperand = Registers[InstructionBuffer[3]]; local SubRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = SubLeftOperand - SubRightOperand" },
     MUL = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand * RightOperand", "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[2]] * Registers[InstructionBuffer[4]]", "local _LeftMultiplicand = Registers[InstructionBuffer[3]]; local _RightMultiplicand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftMultiplicand * _RightMultiplicand" },
     DIV = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand / RightOperand", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftDividend / _RightDivisor", "local DivLeftOperand = Registers[InstructionBuffer[3]]; local DivRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DivLeftOperand / DivRightOperand" },
-    IDIV = { "Registers[InstructionBuffer[2]] = math.floor(Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]])", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(LeftOperand / RightOperand)", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(_LeftDividend / _RightDivisor)" },
+    IDIV = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] // Registers[InstructionBuffer[4]]", "local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand // RightOperand", "local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftDividend // _RightDivisor" },
     MOD = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] % Registers[InstructionBuffer[4]]", "local DividendValue = Registers[InstructionBuffer[3]]; local DivisorValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DividendValue % DivisorValue", "local ModuloOperand = Registers[InstructionBuffer[3]]; local ModuloDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = ModuloOperand % ModuloDivisor" },
     POW = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ^ Registers[InstructionBuffer[4]]", "local BaseValue = Registers[InstructionBuffer[3]]; local ExponentValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = BaseValue ^ ExponentValue", "local _BaseOperand = Registers[InstructionBuffer[3]]; local _ExponentOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _BaseOperand ^ _ExponentOperand" },
     CONCAT = { "Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]", "local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString", "local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]", "_CWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = _CWrap .. Registers[InstructionBuffer[4]]" },
@@ -509,6 +554,7 @@ local OpcodeTemplates = {
             Registers[InstructionBuffer[2]] = VmClosure
         ]=]
     },
+    CLOSEUPVALUES = { "local BoxKey = InstructionBuffer[2]; UpvalueBoxes[BoxKey] = nil" },
     VARARG = {
         [=[
 
@@ -650,7 +696,7 @@ local OpcodeGroups = {
 	{ opcodes = { "UNM", "BNOT", "NOT", "LEN" } },
 	{ opcodes = { "LOADNUM", "LOADSTR", "LOADBOOL", "LOADNIL" } },
 	{ opcodes = { "GETTABLE", "SETTABLE", "GETFIELD", "SETFIELD", "NEWTABLE", "GETGLOBAL", "SETGLOBAL" } },
-	{ opcodes = { "MOVE", "GETUPVAL", "SETUPVAL" } },
+    { opcodes = { "MOVE", "GETUPVAL", "SETUPVAL", "CLOSEUPVALUES" } },
 	{ opcodes = { "JUMP", "CJTRUE", "CJFALSE" } },
 	{ opcodes = { "CALL", "RETURN", "CLOSURE", "SELF", "VARARG", "CRASH", "FORITER" } },
 	{ opcodes = { "LOAD_TMP", "STORE_TMP", "IMPL_ADD", "IMPL_SUB", "IMPL_MUL", "IMPL_DIV", "IMPL_MOD", "IMPL_POW", "IMPL_CONCAT", "IMPL_EQ", "IMPL_NE", "IMPL_LT", "IMPL_LE", "IMPL_UNM", "IMPL_NOT", "IMPL_BNOT", "IMPL_LEN" } },
@@ -662,13 +708,13 @@ local OpcodeGroups = {
 local NeutralNoise = {
     function() return "local NeutralUnused" .. math_random(10000, 99999) .. " = nil" end,
 	function() return "if Registers[" .. math_random(1000000, 999999999) .. "] then error(" .. math_random(10000, 99999) .. ") end" end,
-	function() return "if " .. ({ "Registers", "StackBase", "MicroStackTop" })[math_random(1, 3)] .. " == true then error(" .. math_random(10000, 99999) .. ") end" end,
+	function() return "if " .. ({ "Registers", "Frame.StackBase", "WorkingSet.MicroStackTop" })[math_random(1, 3)] .. " == true then error(" .. math_random(10000, 99999) .. ") end" end,
 	function() return "local DiscardRegister = " .. math_random(1, 100) .. " + " .. math_random(1, 100) .. " - " .. math_random(1, 100) end,
-	function() return "if typeof(" .. ({ "Registers", "MicroStackTop", "OpcodeKey" })[math_random(1, 3)] .. ") ~= typeof(" .. ({ "true", "false", "0", "\"\"", "nil", "buffer.create(0)" })[math_random(1, 6)] .. ") then end" end,
-	function() return "if " .. ({ "InstructionPointer", "StackBase", "CodeLength" })[math_random(1, 3)] .. " == " .. math_random(10000, 99999) .. " then return end" end,
+	function() return "if typeof(" .. ({ "Registers", "WorkingSet.MicroStackTop", "OpcodeKey" })[math_random(1, 3)] .. ") ~= " .. ({ "true", "false", "Registers", "WorkingSet.MicroStackTop", "OpcodeKey", "\"\"" })[math_random(1, 6)] .. " then end" end,
+	function() return "if " .. ({ "WorkingSet.InstructionPointer", "Frame.StackBase", "CodeLength" })[math_random(1, 3)] .. " == " .. math_random(10000, 99999) .. " then return end" end,
     function() return "do local DiscardRegister" .. math_random(10000, 99999) .. " = nil end" end,
     function() return "local NeutralUnused" .. math_random(10000, 99999) .. " = " .. math_random(0, 255) end,
-	function() return "if " .. ({ "Registers", "MicroStackTop", "OpcodeKey" })[math_random(1, 3)] .. " == true then return " .. math_random(10000, 99999) .. " end" end,
+	function() return "if " .. ({ "Registers", "WorkingSet.MicroStackTop", "OpcodeKey" })[math_random(1, 3)] .. " == true then return " .. math_random(10000, 99999) .. " end" end,
 }
 
 local function GenerateNeutralNoise(): string
@@ -684,6 +730,66 @@ local function GenerateNeutralNoise(): string
 		Lines[#Lines + 1] = NeutralNoise[Idx]()
 	end
 	return table_concat(Lines, "\n				")
+end
+
+-- Handler bodies are written against logical names (Registers, InstructionBuffer,
+-- StackTop, ...). They are rewritten once at module load into the two final forms
+-- the runtime dispatcher uses, so no string rewriting happens per obfuscation.
+local function TransformToStackMode(Code: string): string
+	Code = Code:gsub("Registers%[InstructionBuffer%[2%]%s*%+%s*(%d+)%]", "Registers[StackRegisterA + %1]")
+	Code = Code:gsub("Registers%[InstructionBuffer%[3%]%s*%+%s*(%d+)%]", "Registers[StackRegisterB + %1]")
+	Code = Code:gsub("Registers%[InstructionBuffer%[4%]%s*%+%s*(%d+)%]", "Registers[StackRegisterC + %1]")
+	Code = Code:gsub("Registers%[InstructionBuffer%[2%]%]", "Registers[StackRegisterA]")
+	Code = Code:gsub("Registers%[InstructionBuffer%[3%]%]", "Registers[StackRegisterB]")
+	Code = Code:gsub("Registers%[InstructionBuffer%[4%]%]", "Registers[StackRegisterC]")
+	Code = Code:gsub("UpvalueBoxes%[InstructionBuffer%[2%]%]", "Frame.UpvalueBoxes[StackRegisterA]")
+	Code = Code:gsub("UpvalueBoxes%[InstructionBuffer%[3%]%]", "Frame.UpvalueBoxes[StackRegisterB]")
+	Code = Code:gsub("UpvalueBoxes%[InstructionBuffer%[4%]%]", "Frame.UpvalueBoxes[StackRegisterC]")
+	return Code
+end
+
+local HandlerAccessRewrites = {
+	InstructionPointer = "WorkingSet.InstructionPointer",
+	StackTop = "WorkingSet.StackTop",
+	_ReturnSingle = "WorkingSet._ReturnSingle",
+	_ReturnValues = "WorkingSet._ReturnValues",
+	_HasReturn = "WorkingSet._HasReturn",
+	Varargs = "Frame.Varargs",
+	UpvaluesList = "Frame.UpvaluesList",
+	MicroStackTop = "WorkingSet.MicroStackTop",
+	TmpAccumulator = "WorkingSet.TmpAccumulator",
+	StackBase = "Frame.StackBase",
+	FakeState = "Frame.FakeState",
+	StackRegisterA = "Frame.StackRegisterA",
+	StackRegisterB = "Frame.StackRegisterB",
+	StackRegisterC = "Frame.StackRegisterC",
+	Env = "Frame.Env",
+}
+
+local function ObscureHandlerAccess(Code: string): string
+	Code = Code:gsub("([^%.%w_])UpvalueBoxes%f[^%w_]", "%1Frame.UpvalueBoxes")
+	Code = Code:gsub("%f[%a_][%a_]+%f[^%w_]", function(Word)
+		return HandlerAccessRewrites[Word] or Word
+	end)
+	return Code
+end
+
+local ObscuredOpcodeTemplates = {}
+local StackModeOpcodeTemplates = {}
+for OpcodeName, Variants in next, OpcodeTemplates do
+	local ObscuredVariants = {}
+	local StackModeVariants = {}
+	for VariantIndex, Variant in next, Variants do
+		ObscuredVariants[VariantIndex] = ObscureHandlerAccess(Variant)
+		StackModeVariants[VariantIndex] = ObscureHandlerAccess(TransformToStackMode(Variant))
+	end
+	ObscuredOpcodeTemplates[OpcodeName] = ObscuredVariants
+	StackModeOpcodeTemplates[OpcodeName] = StackModeVariants
+end
+
+local ObscuredFakeTemplates = {}
+for TemplateIndex, Template in next, FakeTemplates do
+	ObscuredFakeTemplates[TemplateIndex] = ObscureHandlerAccess(Template)
 end
 
 function VmCompiler.EmitRuntime(CompilerInstance: table, PayloadSource: string, PayloadLength: number, PayloadKey: number, IntegrityCheckCode: string, EnvironmentChecksCode: string): string
@@ -838,6 +944,12 @@ setmetatable(EnvProxy, {
 })
 setfenv(1, EnvProxy)
 rawset(RealEnv, debug.info(setfenv, "n"), nil)
+
+local BitXor = bit32.bxor
+local BitLeftShift = bit32.lshift
+local BitRightShift = bit32.rshift
+local BitAnd = bit32.band
+local MathFloor = math.floor
 ]])
     Emit(EncryptStrings.DecoderSource)
     Emit([[
@@ -969,32 +1081,20 @@ local function DecodeCode(Encoded, BuildKey, InstructionCount, EncodedOpcodeKey,
         end
     end
 
-    local InstructionOffsets = {}
-    local ScanPosition = 1
+    local CodeTable = table.create(InstructionCount)
+    local Position = 1
+    local FlatPosition = 0
     for InstructionIndex = 1, InstructionCount do
-        InstructionOffsets[InstructionIndex] = ScanPosition
-        for _ = 1, 4 do
-            local _, NextPosition = ReadValue(ScanPosition)
-            ScanPosition = NextPosition
-        end
-    end
-
-    local Cache = {}
-    local function Get(InstructionIndex)
-        if Cache[InstructionIndex] ~= nil then
-	        return Cache[InstructionIndex]
-        end
         local Instr = {}
-        local Position = InstructionOffsets[InstructionIndex]
         for FieldIndex = 1, 4 do
-            local FlatPosition = (InstructionIndex - 1) * 4 + FieldIndex
+            FlatPosition = FlatPosition + 1
             local DecodedValue
             DecodedValue, Position = ReadValue(Position)
             DecodedValue = bit32.bxor(DecodedValue, DeriveKey(BuildKey, FlatPosition))
             if FieldIndex == 1 then
                 DecodedValue = bit32.bxor(DecodedValue, DeriveOpcodeMask(OpcodeKey, InstructionIndex))
             elseif DecodedValue > 2147483647 then
-	            DecodedValue = DecodedValue - 4294967296
+                DecodedValue = DecodedValue - 4294967296
             end
             local TargetField = FieldIndex
             if FieldIndex == 2 then
@@ -1006,15 +1106,9 @@ local function DecodeCode(Encoded, BuildKey, InstructionCount, EncodedOpcodeKey,
             end
             Instr[TargetField] = DecodedValue
         end
-        Cache[InstructionIndex] = Instr
-        return Instr
+        CodeTable[InstructionIndex] = Instr
     end
-    local Proxy = {}
-    setmetatable(Proxy, {
-        __index = function(_, Key) return Get(Key) end,
-        __len = function() return InstructionCount end,
-    })
-    return Proxy
+    return CodeTable
 end
 
 local function DecodeNumbers(Encoded, Count)
@@ -1167,11 +1261,12 @@ local function DecodePayload(Encoded, EncodedLength, PayloadKey)
             Subprotos[SubprotoIndex], Position = ReadValue(Position)
         end
 
-        local NumParams, IsVararg, NumLocals, OpcodeKey
+        local NumParams, IsVararg, NumLocals, OpcodeKey, RegisterProxyFlag
         NumParams, Position = ReadValue(Position)
         IsVararg, Position = ReadValue(Position)
         NumLocals, Position = ReadValue(Position)
         OpcodeKey, Position = ReadValue(Position)
+        RegisterProxyFlag, Position = ReadValue(Position)
 
         local Proto = {}
         Proto.%FIELD_CODE% = DecodeCode(CodeBlob, BuildKey, InstructionCount, EncodedOpcodeKey, #CodeBlob, UncompressedLength)
@@ -1183,6 +1278,7 @@ local function DecodePayload(Encoded, EncodedLength, PayloadKey)
         Proto.%FIELD_ISVARARG% = IsVararg ~= 0
         Proto.%FIELD_NUMLOCALS% = NumLocals
         Proto.%FIELD_OPCODEKEY% = OpcodeKey
+        Proto.%FIELD_REGISTERPROXY% = RegisterProxyFlag ~= 0
         Protos[ProtoIndex] = Proto
     end
     return Protos
@@ -1206,7 +1302,9 @@ end
     end
     local TableXorCall = "XorDecode(\"" .. table_concat(TableEscaped) .. "\", " .. TableKey .. ")"
 
-    local RegisterSetup = PerformanceMode and "local Registers = RealRegisters\n" or [[local Registers = setmetatable({}, {
+    local RegisterSetup = [[local Registers
+    if Proto.%FIELD_REGISTERPROXY% then
+        Registers = setmetatable({}, {
         __newindex = function(_, Key, Value)
             RealRegisters[Key] = Value
             if UpvalueBoxes[Key] then
@@ -1216,177 +1314,29 @@ end
         __index = function(_, Key)
             return RealRegisters[Key]
         end,
-    })]]
+        })
+    else
+        Registers = RealRegisters
+    end]]
 
-    Emit(table_concat(BinaryOperatorLines, "\n") .. "\n" .. table_concat(UnaryOperatorLines, "\n") .. "\n\n")
-
-    Emit([[local _HandlerMeta = {__call = function(self) return self._fn() end}
-local _UWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
+    Emit([[local _UWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
 local _BWrap = setmetatable({_v = 0}, {__bnot = function(self) return bit32.bnot(self._v) end})
 local _LWrap = setmetatable({_v = 0}, {__len = function(self) return #self._v end})
 local _CWrap = setmetatable({_v = ""}, {__concat = function(self, Other) return self._v .. Other end})
 local _FWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
-]])
-
-    Emit([[local ClosureRegistry = {}
 
 local function Pack(...)
-    local Result = { n = select("#", ...), ... }
-    return Result
+    return { n = select("#", ...), ... }
 end
-
-local function Call(ProtoId, Args, Upvalues, Env)
-    local Proto = Protos[ProtoId]
-    local Code = Proto.%FIELD_CODE%
-    local OpcodeKey = Proto.%FIELD_OPCODEKEY%
-    local ProtoNumbers = Proto.%FIELD_NUMBERS%
-    local Strings = Proto.%FIELD_STRINGS%
-    local UpvalueRefs = Proto.%FIELD_UPVALUEREFS%
-    local UpvaluesList = Upvalues or {}
-    local UpvalueBoxes = {}
-    local RealRegisters = {}
-]] .. RegisterSetup .. [[
-    local TmpAccumulator = nil
-    local MicroStack = {}
-    local MicroStackTop = 0
-    local StackBase = 0
-    local StackTop = Proto.%FIELD_NUMLOCALS% + 1
-    local Varargs = {}
-    local _ReturnValues = nil
-    local FakeState = { OpcodeKey % 2147483647, ProtoId % 2147483647, 0, 1 }
-    
-    local NumParams = Proto.%FIELD_NUMPARAMS%
-    
-    do
-        local PassedArgs = Args or {}
-        local ArgsCount = PassedArgs.n or #PassedArgs
-        for Index = 1, NumParams do 
-            Registers[Index] = PassedArgs[Index] 
-        end
-        if Proto.%FIELD_ISVARARG% then
-            for Index = NumParams + 1, ArgsCount do 
-                Varargs[Index - NumParams] = PassedArgs[Index] 
-            end
-        end
-    end
-    
-    local InstructionPointer = 1
-    local FlatCode = Code
-    local CodeLength = #FlatCode
-    local InstructionBuffer = {0, 0, 0, 0}
-    local LocalTable = {}
-    local StackRegisterA, StackRegisterB, StackRegisterC
 ]])
 
-    Emit("\n")
-    local LibraryFunctionNames = { "bit32.bnot", "table.insert", "table.unpack", "rawequal", "typeof" }
-    local GlobalAliasMap, UsedAliases = {}, {}
-    local GlobalAliasDeclLines = {}
-    do
-        local NeededFunctions = {}
-        for _, Group in next, OpcodeGroups do
-            for _, OpName in next, Group.opcodes do
-                local Templates = OpcodeTemplates[OpName]
-                for _, Template in next, Templates do
-                    for _, FnName in next, LibraryFunctionNames do
-                        if Template:find(FnName:gsub("%.", "%%.") .. "%(") then
-                            NeededFunctions[FnName] = true
-                        end
-                    end
-                end
-            end
-        end
-        for _, Template in next, FakeTemplates do
-            for _, FnName in next, LibraryFunctionNames do
-                if Template:find(FnName:gsub("%.", "%%.") .. "%(") then
-                    NeededFunctions[FnName] = true
-                end
-            end
-        end
-        for FnName, _ in next, NeededFunctions do
-            local Alias = GenerateIdentifer.GenerateAlias(UsedAliases)
-            GlobalAliasMap[FnName] = Alias
-            GlobalAliasDeclLines[#GlobalAliasDeclLines + 1] = "local " .. Alias .. " = " .. FnName
-        end
-    end
-    if #GlobalAliasDeclLines > 0 then
-        Emit(table_concat(GlobalAliasDeclLines, "\n") .. "\n")
-    end
-
     local StackModeActive = CompilerInstance.StackMode
-    local function TransformToStackMode(Code: string): string
-        Code = Code:gsub("Registers%[InstructionBuffer%[2%]%s*%+%s*(%d+)%]", "Registers[StackRegisterA + %1]")
-        Code = Code:gsub("Registers%[InstructionBuffer%[3%]%s*%+%s*(%d+)%]", "Registers[StackRegisterB + %1]")
-        Code = Code:gsub("Registers%[InstructionBuffer%[4%]%s*%+%s*(%d+)%]", "Registers[StackRegisterC + %1]")
-        Code = Code:gsub("Registers%[InstructionBuffer%[2%]%]", "Registers[StackRegisterA]")
-        Code = Code:gsub("Registers%[InstructionBuffer%[3%]%]", "Registers[StackRegisterB]")
-        Code = Code:gsub("Registers%[InstructionBuffer%[4%]%]", "Registers[StackRegisterC]")
-        Code = Code:gsub("UpvalueBoxes%[InstructionBuffer%[2%]%]", "UpvalueBoxes[StackRegisterA]")
-        Code = Code:gsub("UpvalueBoxes%[InstructionBuffer%[3%]%]", "UpvalueBoxes[StackRegisterB]")
-        Code = Code:gsub("UpvalueBoxes%[InstructionBuffer%[4%]%]", "UpvalueBoxes[StackRegisterC]")
-        return Code
-    end
-
-    local function CompactHandlerLocals(Code: string): string
-        local LocalIndexes = {}
-        local ReservedNames = {}
-        local NextIndex = 1
-
-        for Name in Code:gmatch("for%s+([%a_][%w_]*)%s*=") do
-            ReservedNames[Name] = true
-        end
-
-        local function GetIndex(Name: string): number
-            local Index = LocalIndexes[Name]
-            if not Index then
-                Index = NextIndex
-                NextIndex = NextIndex + 1
-                LocalIndexes[Name] = Index
-            end
-            return Index
-        end
-
-        Code = Code:gsub("local%s+([%a_][%w_]*)%s*=", function(Name: string): string
-            if ReservedNames[Name] then
-                return "local " .. Name .. " ="
-            end
-            return "LocalTable[" .. GetIndex(Name) .. "] ="
-        end)
-        Code = Code:gsub("local%s+([%a_][%w_]*)(%s*[\n;])", function(Name: string, Delimiter: string): string
-            if ReservedNames[Name] then
-                return "local " .. Name .. Delimiter
-            end
-            return "LocalTable[" .. GetIndex(Name) .. "] = nil" .. Delimiter
-        end)
-
-        for Name, Index in next, LocalIndexes do
-            Code = Code:gsub("%f[%a_]" .. Name .. "%f[^%w_]", "LocalTable[" .. Index .. "]")
-        end
-        return Code
-    end
-
-    local function ObscureHandlerAccess(Code: string): string
-        Code = Code:gsub("%f[%a_]Registers%f[^%w_]", "HandlerRegisters")
-        Code = Code:gsub("InstructionBuffer%[1%]", "HandlerField(1)")
-        Code = Code:gsub("InstructionBuffer%[2%]", "HandlerField(2)")
-        Code = Code:gsub("InstructionBuffer%[3%]", "HandlerField(3)")
-        Code = Code:gsub("InstructionBuffer%[4%]", "HandlerField(4)")
-        return "local HandlerRegisters = Registers\nlocal HandlerInstruction = InstructionBuffer\nlocal HandlerField = function(FieldNumber) return HandlerInstruction[FieldNumber] end\n" .. Code
-    end
 
     local function ProcessHandler(OpcodeName: string): string
-        local Templates = SemanticHandlerTemplates[OpcodeName] or OpcodeTemplates[OpcodeName]
+        local Templates = StackModeActive and StackModeOpcodeTemplates[OpcodeName] or ObscuredOpcodeTemplates[OpcodeName]
         local Implementation = Templates[math_random(1, #Templates)]
-        if StackModeActive then
-            Implementation = TransformToStackMode(Implementation)
-        end
         local NoiseSuffix = math_random(1, 100) <= 40 and ("\n" .. GenerateNeutralNoise()) or ""
-        local HandlerCode = Implementation .. NoiseSuffix
-        for FnName, Alias in next, GlobalAliasMap do
-            HandlerCode = HandlerCode:gsub(FnName:gsub("%.", "%%.") .. "%(", Alias .. "(")
-        end
-        HandlerCode = ObscureHandlerAccess(HandlerCode)
-        return CompactHandlerLocals(HandlerCode)
+        return Implementation .. NoiseSuffix
     end
 
     local DispatchKey = CompilerInstance.DispatchKey or 0
@@ -1425,51 +1375,138 @@ local function Call(ProtoId, Args, Upvalues, Env)
             local IsFake = string_sub(Entry.Name, 1, 5) == "FAKE_"
             local HandlerCode
             if IsFake then
-                local Implementation = FakeTemplates[math_random(1, #FakeTemplates)]
+                local Implementation = ObscuredFakeTemplates[math_random(1, #ObscuredFakeTemplates)]
                 local NoiseSuffix = math_random(1, 100) <= 40 and ("\n" .. GenerateNeutralNoise()) or ""
-                HandlerCode = CompactHandlerLocals(ObscureHandlerAccess(Implementation .. NoiseSuffix))
+                HandlerCode = Implementation .. NoiseSuffix
             else
                 HandlerCode = ProcessHandler(Entry.Name)
             end
-            Entries[#Entries + 1] = string_format("        [%d] = setmetatable({_fn = function()\n%s\n        end}, _HandlerMeta)", Entry.OpcodeId, HandlerCode)
+            Entries[#Entries + 1] = string_format("        [%d] = function(Registers, InstructionBuffer, WorkingSet, MicroStack, Frame)\n%s\n        end", Entry.OpcodeId, HandlerCode)
         end
         return "{\n" .. table_concat(Entries, ",\n") .. "\n    }"
     end
 
     local DispatchCode = GenerateOpcodeTable()
+    local StackRegisterUpdateCode = ""
+    if StackModeActive then
+        StackRegisterUpdateCode = [[
+        Frame.StackRegisterA = Frame.StackBase + InstructionBuffer[2]
+        Frame.StackRegisterB = Frame.StackBase + InstructionBuffer[3]
+        Frame.StackRegisterC = Frame.StackBase + InstructionBuffer[4]
+]]
+    end
 
-    -- Main dispatch loop + entry point as a single block
     if PerformanceMode then
-        Emit("local OpcodeHandlers = " .. DispatchCode .. "\n" .. [=[
+        Emit([=[
+local Call
+local ClosureRegistry = {}
+
+local function BuildBuckets(Proto)
+    local OpcodeKey = Proto.%FIELD_OPCODEKEY%
+    local Code = Proto.%FIELD_CODE%
+    local ProtoNumbers = Proto.%FIELD_NUMBERS%
+    local Strings = Proto.%FIELD_STRINGS%
+    local UpvalueRefs = Proto.%FIELD_UPVALUEREFS%
+    local CodeLength = #Code
+    local OpcodeHandlers = ]=] .. DispatchCode .. [=[
+
     local OpcodeBuckets = {}
     for BucketIndex = 1, ]=] .. tostring(DispatcherBuckets) .. [=[ do
         OpcodeBuckets[BucketIndex] = {}
     end
     for OpcodeId, OpcodeHandler in next, OpcodeHandlers do
-        local DispatchUnsigned = bit32.bxor(OpcodeId, OpcodeKey)
+        local DispatchUnsigned = BitXor(OpcodeId, OpcodeKey)
         if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
         local DispatchBucket = DispatchUnsigned % ]=] .. tostring(DispatcherBuckets) .. [=[ + 1
-        local DispatchSlot = math.floor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
+        local DispatchSlot = MathFloor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
         OpcodeBuckets[DispatchBucket][DispatchSlot] = OpcodeHandler
     end
-    while InstructionPointer <= CodeLength do
-        InstructionBuffer = FlatCode[InstructionPointer]
-        InstructionPointer = InstructionPointer + 1
-        local DispatchUnsigned = bit32.bxor(InstructionBuffer[1], OpcodeKey)
+    for InstructionIndex = 1, #Code do
+        local Instruction = Code[InstructionIndex]
+        local DispatchUnsigned = BitXor(Instruction[1], OpcodeKey)
         if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
         local DispatchBucket = DispatchUnsigned % ]=] .. tostring(DispatcherBuckets) .. [=[ + 1
-        local DispatchSlot = math.floor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
-        local OpcodeBucket = OpcodeBuckets[DispatchBucket]
-        local OpcodeHandler = OpcodeBucket and OpcodeBucket[DispatchSlot]
-        if not OpcodeHandler then 
+        local DispatchSlot = MathFloor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
+        Instruction[5] = OpcodeBuckets[DispatchBucket][DispatchSlot]
+    end
+    return true
+end
+
+function Call(ProtoId, Args, Upvalues, Env)
+    local Proto = Protos[ProtoId]
+    local Code = Proto.%FIELD_CODE%
+    local OpcodeKey = Proto.%FIELD_OPCODEKEY%
+    local UpvaluesList = Upvalues or {}
+    local UpvalueBoxes = {}
+    local RealRegisters = {}
+]=] .. RegisterSetup .. [=[
+
+    local StackBase = 0
+    local Varargs = {}
+    local MicroStack = {}
+    local FakeState = { OpcodeKey % 2147483647, ProtoId % 2147483647, 0, 1 }
+    local NumParams = Proto.%FIELD_NUMPARAMS%
+    
+    do
+        local PassedArgs = Args or {}
+        local ArgsCount = PassedArgs.n or #PassedArgs
+        for Index = 1, NumParams do 
+            Registers[Index] = PassedArgs[Index] 
         end
-        OpcodeHandler()
-        if _ReturnValues ~= nil then
+        if Proto.%FIELD_ISVARARG% then
+            for Index = NumParams + 1, ArgsCount do 
+                Varargs[Index - NumParams] = PassedArgs[Index] 
+            end
+        end
+    end
+    
+    local OpcodeHandlersReady = Proto.%FIELD_BUCKETS%
+    if not OpcodeHandlersReady then
+        Proto.%FIELD_BUCKETS% = BuildBuckets(Proto)
+    end
+
+    local WorkingSet = {
+        InstructionPointer = 1,
+        StackTop = Proto.%FIELD_NUMLOCALS% + 1,
+        MicroStackTop = 0,
+        TmpAccumulator = nil,
+        _ReturnValues = nil,
+        _ReturnSingle = nil,
+        _HasReturn = false,
+    }
+    local Frame = {
+        Registers = Registers,
+        InstructionBuffer = {0, 0, 0, 0},
+        Varargs = Varargs,
+        UpvaluesList = UpvaluesList,
+        UpvalueBoxes = UpvalueBoxes,
+        MicroStack = MicroStack,
+        StackBase = 0,
+        StackRegisterA = 0,
+        StackRegisterB = 0,
+        StackRegisterC = 0,
+        FakeState = FakeState,
+        Env = Env,
+    }
+
+    local CodeLength = #Code
+
+    while WorkingSet.InstructionPointer <= CodeLength do
+        local InstructionBuffer = Code[WorkingSet.InstructionPointer]
+        WorkingSet.InstructionPointer = WorkingSet.InstructionPointer + 1
+        Frame.InstructionBuffer = InstructionBuffer
+]=] .. StackRegisterUpdateCode .. [=[
+        local OpcodeHandler = InstructionBuffer[5]
+        OpcodeHandler(Registers, InstructionBuffer, WorkingSet, MicroStack, Frame)
+        if WorkingSet._HasReturn or WorkingSet._ReturnValues ~= nil then
             break
         end
     end
-    if _ReturnValues ~= nil then
-        return table.unpack(_ReturnValues, 1, _ReturnValues.n)
+    if WorkingSet._HasReturn then
+        return WorkingSet._ReturnSingle
+    end
+    if WorkingSet._ReturnValues ~= nil then
+        return table.unpack(WorkingSet._ReturnValues, 1, WorkingSet._ReturnValues.n)
     end
     return
 end
@@ -1481,69 +1518,146 @@ end
     return Run(...)
 ]=])
     else
-    -- Dispatch params are derived from the code blob hash at runtime, not emitted as literals.
     Emit(string.format([[
-    local CanaryAccum = 0
-    local LastCanaryClock = Clock()
-    local DispatchHashSeed = 0
-    for BlobIdx = 1, #Payload do
-        DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
-        DispatchHashSeed = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 7))
-    end
-    if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
-    local DispatchKey = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 11))
-    local DispatchSeed = bit32.bxor(DispatchHashSeed, bit32.rshift(DispatchHashSeed, 17))
-    local TmpSA = bit32.bxor(DispatchHashSeed %% 256, bit32.rshift(DispatchHashSeed, 8) %% 256)
-    TmpSA = bit32.bxor(TmpSA, bit32.lshift(TmpSA, 5))
-    local DispatchShiftA = TmpSA %% 13 + 3
-    local TmpSB = bit32.bxor(bit32.rshift(DispatchHashSeed, 12) %% 256, bit32.rshift(DispatchHashSeed, 20) %% 256)
-    TmpSB = bit32.bxor(TmpSB, bit32.lshift(TmpSB, 7))
-    local DispatchShiftB = TmpSB %% 13 + 3
-    if DispatchShiftB == DispatchShiftA then DispatchShiftB = DispatchShiftA %% 13 + 4; if DispatchShiftB > 15 then DispatchShiftB = 3; end end
+local DispatchHashSeed = 0
+for BlobIdx = 1, #Payload do
+    DispatchHashSeed = BitXor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
+    DispatchHashSeed = BitXor(DispatchHashSeed, BitLeftShift(DispatchHashSeed, 7))
+end
+if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
+local DispatchKey = BitXor(DispatchHashSeed, BitLeftShift(DispatchHashSeed, 11))
+local DispatchSeed = BitXor(DispatchHashSeed, BitRightShift(DispatchHashSeed, 17))
+local TmpSA = BitXor(DispatchHashSeed %% 256, BitRightShift(DispatchHashSeed, 8) %% 256)
+TmpSA = BitXor(TmpSA, BitLeftShift(TmpSA, 5))
+local DispatchShiftA = TmpSA %% 13 + 3
+local TmpSB = BitXor(BitRightShift(DispatchHashSeed, 12) %% 256, BitRightShift(DispatchHashSeed, 20) %% 256)
+TmpSB = BitXor(TmpSB, BitLeftShift(TmpSB, 7))
+local DispatchShiftB = TmpSB %% 13 + 3
+if DispatchShiftB == DispatchShiftA then DispatchShiftB = DispatchShiftA %% 13 + 4; if DispatchShiftB > 15 then DispatchShiftB = 3; end end
+
+local Call
+local ClosureRegistry = {}
+
+local function BuildBuckets(Proto)
+    local OpcodeKey = Proto.%%FIELD_OPCODEKEY%%
+    local Code = Proto.%%FIELD_CODE%%
+    local ProtoNumbers = Proto.%%FIELD_NUMBERS%%
+    local Strings = Proto.%%FIELD_STRINGS%%
+    local UpvalueRefs = Proto.%%FIELD_UPVALUEREFS%%
+    local CodeLength = #Code
     local OpcodeHandlers = %s
     local OpcodeBuckets = {}
     for BucketIndex = 1, %d do
         OpcodeBuckets[BucketIndex] = {}
     end
     for OpcodeId, OpcodeHandler in next, OpcodeHandlers do
-        local HandlerDispatch = bit32.bxor(OpcodeId, OpcodeKey, DispatchKey)
-        HandlerDispatch = bit32.bxor(HandlerDispatch, DispatchSeed)
-        HandlerDispatch = bit32.bxor(HandlerDispatch, bit32.lshift(HandlerDispatch, DispatchShiftA))
-        HandlerDispatch = bit32.bxor(HandlerDispatch, bit32.rshift(HandlerDispatch, DispatchShiftB))
+        local HandlerDispatch = BitXor(OpcodeId, OpcodeKey, DispatchKey)
+        HandlerDispatch = BitXor(HandlerDispatch, DispatchSeed)
+        HandlerDispatch = BitXor(HandlerDispatch, BitLeftShift(HandlerDispatch, DispatchShiftA))
+        HandlerDispatch = BitXor(HandlerDispatch, BitRightShift(HandlerDispatch, DispatchShiftB))
         if HandlerDispatch < 0 then HandlerDispatch = HandlerDispatch + 4294967296 end
         local HandlerBucket = HandlerDispatch %% %d + 1
-        local HandlerSlot = math.floor(HandlerDispatch / %d)
+        local HandlerSlot = MathFloor(HandlerDispatch / %d)
         OpcodeBuckets[HandlerBucket][HandlerSlot] = OpcodeHandler
     end
-    while InstructionPointer <= CodeLength do
-        InstructionBuffer = FlatCode[InstructionPointer]
-        InstructionPointer = InstructionPointer + 1
-        StackRegisterA = StackBase + InstructionBuffer[2]
-        StackRegisterB = StackBase + InstructionBuffer[3]
-        StackRegisterC = StackBase + InstructionBuffer[4]
-        local OpcodeValue = bit32.bxor(InstructionBuffer[1], OpcodeKey, DispatchKey)
-        local DispatchValue = bit32.bxor(OpcodeValue, DispatchSeed)
-        DispatchValue = bit32.bxor(DispatchValue, bit32.lshift(DispatchValue, DispatchShiftA))
-        DispatchValue = bit32.bxor(DispatchValue, bit32.rshift(DispatchValue, DispatchShiftB))
-        local DispatchUnsigned = DispatchValue
-        if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
-        local DispatchBucket = DispatchUnsigned %% %d + 1
-        local DispatchSlot = math.floor(DispatchUnsigned / %d)
-        local OpcodeBucket = OpcodeBuckets[DispatchBucket]
-        local OpcodeHandler = OpcodeBucket and OpcodeBucket[DispatchSlot]
-        if not OpcodeHandler then end
-        OpcodeHandler()
-        if _ReturnValues ~= nil then
+    for InstructionIndex = 1, #Code do
+        local Instruction = Code[InstructionIndex]
+        local OpcodeValue = BitXor(Instruction[1], OpcodeKey, DispatchKey)
+        local DispatchValue = BitXor(OpcodeValue, DispatchSeed)
+        DispatchValue = BitXor(DispatchValue, BitLeftShift(DispatchValue, DispatchShiftA))
+        DispatchValue = BitXor(DispatchValue, BitRightShift(DispatchValue, DispatchShiftB))
+        if DispatchValue < 0 then DispatchValue = DispatchValue + 4294967296 end
+        local DispatchBucket = DispatchValue %% %d + 1
+        local DispatchSlot = MathFloor(DispatchValue / %d)
+        Instruction[5] = OpcodeBuckets[DispatchBucket][DispatchSlot]
+    end
+    return true
+end
+
+function Call(ProtoId, Args, Upvalues, Env)
+    local Proto = Protos[ProtoId]
+    local Code = Proto.%%FIELD_CODE%%
+    local OpcodeKey = Proto.%%FIELD_OPCODEKEY%%
+    local UpvaluesList = Upvalues or {}
+    local UpvalueBoxes = {}
+    local RealRegisters = {}
+]] .. (RegisterSetup:gsub("%%", "%%%%")) .. [[
+
+    local StackBase = 0
+    local Varargs = {}
+    local MicroStack = {}
+    local FakeState = { OpcodeKey %% 2147483647, ProtoId %% 2147483647, 0, 1 }
+    local NumParams = Proto.%%FIELD_NUMPARAMS%%
+    
+    do
+        local PassedArgs = Args or {}
+        local ArgsCount = PassedArgs.n or #PassedArgs
+        for Index = 1, NumParams do 
+            Registers[Index] = PassedArgs[Index] 
+        end
+        if Proto.%%FIELD_ISVARARG%% then
+            for Index = NumParams + 1, ArgsCount do 
+                Varargs[Index - NumParams] = PassedArgs[Index] 
+            end
+        end
+    end
+    
+    local OpcodeHandlersReady = Proto.%%FIELD_BUCKETS%%
+    if not OpcodeHandlersReady then
+        Proto.%%FIELD_BUCKETS%% = BuildBuckets(Proto)
+    end
+
+    local WorkingSet = {
+        InstructionPointer = 1,
+        StackTop = Proto.%%FIELD_NUMLOCALS%% + 1,
+        MicroStackTop = 0,
+        TmpAccumulator = nil,
+        _ReturnValues = nil,
+        _ReturnSingle = nil,
+        _HasReturn = false,
+    }
+    local Frame = {
+        Registers = Registers,
+        InstructionBuffer = {0, 0, 0, 0},
+        Varargs = Varargs,
+        UpvaluesList = UpvaluesList,
+        UpvalueBoxes = UpvalueBoxes,
+        MicroStack = MicroStack,
+        StackBase = 0,
+        StackRegisterA = 0,
+        StackRegisterB = 0,
+        StackRegisterC = 0,
+        FakeState = FakeState,
+        Env = Env,
+    }
+
+    local CodeLength = #Code
+    local CanaryAccum = 0
+    local LastCanaryClock = Clock()
+    while WorkingSet.InstructionPointer <= CodeLength do
+        local InstructionBuffer = Code[WorkingSet.InstructionPointer]
+        WorkingSet.InstructionPointer = WorkingSet.InstructionPointer + 1
+        Frame.InstructionBuffer = InstructionBuffer
+%s
+        local OpcodeHandler = InstructionBuffer[5]
+        OpcodeHandler(Registers, InstructionBuffer, WorkingSet, MicroStack, Frame)
+        if WorkingSet._HasReturn or WorkingSet._ReturnValues ~= nil then
             break
         end
-        local CanaryNow = Clock()
-        CanaryAccum = bit32.bxor(CanaryAccum, bit32.band(math.floor((CanaryNow - LastCanaryClock) * 200), 0xFFFF))
-        CanaryAccum = bit32.bxor(CanaryAccum, bit32.band(FakeState[(InstructionPointer %% 4) + 1], 0xFFFF))
-        LastCanaryClock = CanaryNow
-        DecryptionKey = bit32.bxor(DecryptionKey, bit32.lshift(InstructionPointer, 13), OpcodeValue, CanaryAccum)
+        if WorkingSet.InstructionPointer %% 64 == 0 then
+            local OpcodeValue = BitXor(InstructionBuffer[1], OpcodeKey, DispatchKey)
+            local CanaryNow = Clock()
+            CanaryAccum = BitXor(CanaryAccum, BitAnd(MathFloor((CanaryNow - LastCanaryClock) * 200), 0xFFFF))
+            CanaryAccum = BitXor(CanaryAccum, BitAnd(FakeState[(WorkingSet.InstructionPointer %% 4) + 1], 0xFFFF))
+            LastCanaryClock = CanaryNow
+            DecryptionKey = BitXor(DecryptionKey, BitLeftShift(WorkingSet.InstructionPointer, 13), OpcodeValue, CanaryAccum)
+        end
     end
-    if _ReturnValues ~= nil then
-        return table.unpack(_ReturnValues, 1, _ReturnValues.n)
+    if WorkingSet._HasReturn then
+        return WorkingSet._ReturnSingle
+    end
+    if WorkingSet._ReturnValues ~= nil then
+        return table.unpack(WorkingSet._ReturnValues, 1, WorkingSet._ReturnValues.n)
     end
     return
 end
@@ -1555,29 +1669,32 @@ local function Run(...)
 end
 
 return Run(...)
-]], DispatchCode, DispatcherBuckets, DispatcherBuckets, DispatcherBuckets, DispatcherBuckets, DispatcherBuckets))
+]], DispatchCode, DispatcherBuckets, DispatcherBuckets, DispatcherBuckets, DispatcherBuckets, DispatcherBuckets, StackRegisterUpdateCode))
     end
 
     local Runtime = table_concat(Parts)
-    Runtime = string_gsub(Runtime, "%%PAYLOAD_SOURCE%%", (string_gsub(PayloadSource, "%%", "%%%%")))
-    Runtime = string_gsub(Runtime, "%%PAYLOAD_LENGTH%%", tostring(PayloadLength))
-    Runtime = string_gsub(Runtime, "%%PAYLOAD_KEY%%", tostring(PayloadKey))
-    Runtime = string_gsub(Runtime, "%%KEY_DERIV%%", GenerateKeyDerivation(CompilerInstance.BuildKey))
-    Runtime = string_gsub(Runtime, "%%INTEGRITY_CHECK%%", (string_gsub(IntegrityCheckCode, "%%", "%%%%")))
-    Runtime = string_gsub(Runtime, "%%ENVIRONMENT_CHECKS%%", (string_gsub(EnvironmentChecksCode, "%%", "%%%%")))
-    Runtime = string_gsub(Runtime, "%%TABLE_STR%%", TableXorCall)
-    Runtime = string_gsub(Runtime, "%%STR_PHASE_THRESHOLD%%", tostring(math_random(5, 10)))
-    Runtime = string_gsub(Runtime, "%%NUM_PHASE_THRESHOLD%%", tostring(math_random(3, 7)))
-
-    local FN = CompilerInstance.FieldNames
-    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "OpcodeKey", "Proto", "Upvalues", "Env"}) do
-        Runtime = string_gsub(Runtime, "%%FIELD_" .. Field:upper() .. "%%", FN[Field])
+    local Substitutions = {
+        PAYLOAD_SOURCE = PayloadSource,
+        PAYLOAD_LENGTH = tostring(PayloadLength),
+        PAYLOAD_KEY = tostring(PayloadKey),
+        KEY_DERIV = GenerateKeyDerivation(CompilerInstance.BuildKey),
+        INTEGRITY_CHECK = IntegrityCheckCode,
+        ENVIRONMENT_CHECKS = EnvironmentChecksCode,
+        TABLE_STR = TableXorCall,
+        STR_PHASE_THRESHOLD = tostring(math_random(5, 10)),
+        NUM_PHASE_THRESHOLD = tostring(math_random(3, 7)),
+    }
+    for Field, FieldName in next, CompilerInstance.FieldNames do
+        Substitutions["FIELD_" .. Field:upper()] = FieldName
     end
+    Runtime = string_gsub(Runtime, "%%([A-Z_]+)%%", function(Key)
+        return Substitutions[Key] or "%" .. Key .. "%"
+    end)
 
     return Runtime
 end
 
-function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions: table?): string
+function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions: table?, UserVmSecurity: table?): string
     local ModuleHandler = require("../ModuleHandler")
     local Config = ModuleHandler:GetModule("Config")
     local RequestedOptions = {}
@@ -1589,9 +1706,10 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions:
     end
     local CompileOptions = CompilerOptions.Normalize(RequestedOptions)
     CompilerOptions.ValidateAst(ast, CompileOptions)
-    local VmSecurity = Config:Get("DeveloperSettings/VmSecurity") or { DispatcherBuckets = 4, InjectFakeInstructions = false, EncryptBytecode = false, FakeInstructionCount = 5, OpcodeAliasCount = 2 }
+    local VmSecurity = UserVmSecurity or Config:Get("DeveloperSettings/VmSecurity") or { DispatcherBuckets = 4, InjectFakeInstructions = false, EncryptBytecode = false, FakeInstructionCount = 5, OpcodeAliasCount = 2 }
     local FakeInstructionCount = math.max(0, math.floor(tonumber(VmSecurity.FakeInstructionCount) or 5))
     local OpcodeAliasCount = math.clamp(math.floor(tonumber(VmSecurity.OpcodeAliasCount) or 2), 0, 4)
+    VmSecurity.ScaleTemplate = math.clamp(math.floor(tonumber(VmSecurity.ScaleTemplate) or 2), 0, 10)
     
     local TotalOpcodes = #StandardOpcodes * (OpcodeAliasCount + 1) + FakeInstructionCount
     local UsedIds, AvailableIds = {}, {}
@@ -1662,7 +1780,7 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions:
     self.CompileOptions = CompileOptions
     self.VmSecurity = VmSecurity
     self.BuildKey = BuildKey
-    self.StringCompression = Config:Get("DeveloperSettings/VmSecurity/StringCompression") == true
+    self.StringCompression = VmSecurity.StringCompression == true
     self.DispatchKey = DispatchKey
     self.OpcodeIdToName = OpcodeIdToName
     self.DispatcherBuckets = VmSecurity.DispatcherBuckets or 4
@@ -1670,7 +1788,7 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions:
     self.MacroMetadata = MacroMetadata or {}
     local FieldNames = {}
     local UsedFieldNames = {}
-    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "OpcodeKey", "Proto", "Upvalues", "Env"}) do
+    for _, Field in ipairs({"Code", "Numbers", "Strings", "UpvalueRefs", "Subprotos", "NumParams", "IsVararg", "NumLocals", "OpcodeKey", "RegisterProxy", "Buckets", "Proto", "Upvalues", "Env"}) do
         local Name
         repeat
             Name = GenerateIdentifer.GenerateLowercase(math_random(3, 8))
@@ -1742,6 +1860,18 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions:
         end)
     end
 
+    if Config:Get("Debug/TempFiles") then
+        pcall(function()
+            local Fs = require("@lune/fs")
+            local Serde = require("@lune/serde")
+            local NameList = {}
+            for OpcodeId, OpcodeName in next, OpcodeIdToName do
+                NameList[tostring(OpcodeId)] = OpcodeName
+            end
+            pcall(Fs.writeFile, "src/Temp/TempOpcodeMap.json", Serde.encode("json", NameList))
+        end)
+    end
+
     for Index = 0, self.NextProto - 1 do
         SerializeCode(self, self.Protos[Index])
     end
@@ -1769,3 +1899,4 @@ function VmCompiler.Compile(Source: string, UserOptions: table?): string
 end
 
 return VmCompiler
+

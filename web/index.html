@@ -2,10 +2,267 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Bias</title>
+
+    <title>Bias — Luau Obfuscator for Roblox | Protect Your Scripts</title>
+    <meta name="description" content="Bias is the most powerful Luau obfuscator for Roblox. Protect Studio scripts and executor scripts with VM bytecode virtualization, control-flow flattening, string encryption, and anti-tamper. Free tier available." />
+    <meta name="keywords" content="luau obfuscator, roblox obfuscator, roblox script protection, lua obfuscator, roblox studio script, obfuscate roblox script, luau, bytecode virtualization, control flow obfuscation, roblox executor, anti-tamper, string encryption, script protection roblox, bias obfuscator, free luau obfuscator" />
+    <meta name="author" content="Bias" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <meta name="theme-color" content="#0f0f0f" />
+    <link rel="canonical" href="https://usebias.win/" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://usebias.win/" />
+    <meta property="og:site_name" content="Bias" />
+    <meta property="og:title" content="Bias — Luau Obfuscator for Roblox | Protect Your Scripts" />
+    <meta property="og:description" content="Protect your Roblox scripts with VM-based bytecode virtualization, control-flow flattening, string encryption, and anti-tamper. The most powerful Luau obfuscator — free to start." />
+    <meta property="og:image" content="https://usebias.win/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Bias — Luau Obfuscator for Roblox" />
+    <meta property="og:locale" content="en_US" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@usebias" />
+    <meta name="twitter:title" content="Bias — Luau Obfuscator for Roblox | Protect Your Scripts" />
+    <meta name="twitter:description" content="The most powerful Luau obfuscator for Roblox. VM bytecode virtualization, control-flow flattening, string encryption, anti-tamper. Free tier available." />
+    <meta name="twitter:image" content="https://usebias.win/og-image.png" />
+
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <script type="application/ld+json">
+    [
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Bias",
+        "url": "https://usebias.win",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Web",
+        "description": "Bias is a Luau obfuscator for Roblox that protects Studio scripts and executor scripts using bytecode virtualization, control-flow flattening, string encryption, and anti-tamper technology.",
+        "screenshot": "https://usebias.win/og-image.png",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD",
+          "description": "Free tier with 15 obfuscations per month"
+        },
+        "featureList": [
+          "Bytecode virtualization — compiles Luau into a unique generated VM",
+          "Control-flow flattening — dissolves code structure with an opaque state machine",
+          "String encryption",
+          "Anti-tamper environment checks",
+          "Constant folding and dead-code elimination",
+          "Web API for CI/CD pipelines",
+          "Macro system with drop-in aliases for other obfuscators"
+        ]
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Bias",
+        "url": "https://usebias.win",
+        "description": "Luau obfuscator for Roblox — protect Studio scripts and executor scripts."
+      },
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Bias?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Bias is a Luau obfuscator built specifically for Roblox. It protects your Roblox Studio scripts and executor scripts by compiling them into a uniquely-generated virtual machine with control-flow flattening, string encryption, and anti-tamper instrumentation."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I obfuscate a Roblox script?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Create a free account at usebias.win, paste your Luau script into the Studio editor, configure your protection settings, and click Obfuscate. The protected output is ready to drop back into Roblox Studio instantly."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Bias free to use?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Bias has a free tier with 15 obfuscations per month and a 200,000-character script limit. Paid plans start at $7/month for higher limits and Web API access."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Luau obfuscation work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Bias compiles your Luau source into a custom bytecode format and generates a unique virtual machine to execute it. Combined with control-flow flattening, string encryption, and anti-tamper checks, the result is code that is extremely difficult to reverse-engineer."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Bias work with Roblox executor scripts?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Bias supports both Roblox Studio game scripts and executor scripts. The obfuscated output is valid Luau that runs in any standard Luau environment."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is Bias different from Luraph or Ironbrew?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Bias generates a unique VM per build so every output is different and cannot be targeted by static deobfuscators. It also ships a macro system for pipeline control and the only dedicated Web API in the Luau obfuscator space."
+            }
+          }
+        ]
+      }
+    ]
+    </script>
   </head>
   <body>
+    <div id="seo-prerender" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap" aria-hidden="true">
+      <header>
+        <a href="https://usebias.win/">Bias — Luau Obfuscator for Roblox</a>
+        <nav>
+          <a href="https://usebias.win/#features">Features</a>
+          <a href="https://usebias.win/#pricing">Pricing</a>
+          <a href="https://usebias.win/#faq">FAQ</a>
+        </nav>
+      </header>
+      <main>
+        <section>
+          <h1>The most powerful Luau obfuscator for Roblox</h1>
+          <p>
+            Bias protects your Roblox Studio scripts and executor scripts with VM-based bytecode
+            virtualization, control-flow flattening, string encryption, and anti-tamper
+            instrumentation. Every obfuscated build generates a unique virtual machine — no two
+            outputs are the same, making static deobfuscation impossible. Free to start.
+          </p>
+          <a href="https://usebias.win/#/auth">Get started free</a>
+          <a href="https://usebias.win/#features">See all features</a>
+        </section>
+
+        <section id="features">
+          <h2>Best-in-class Luau obfuscation features</h2>
+          <p>
+            Every protection pass is tunable. Dial in exactly the trade-off between script size,
+            runtime performance, and obfuscation strength that your Roblox project needs.
+          </p>
+          <ul>
+            <li>
+              <h3>Bytecode virtualization</h3>
+              <p>Your Luau script is compiled into a custom instruction set and executed by a
+              generated virtual machine unique to every build. The strongest protection for
+              Roblox scripts — the VM cannot be targeted by existing deobfuscators.</p>
+            </li>
+            <li>
+              <h3>Control-flow flattening</h3>
+              <p>Branches, loops, and function bodies are collapsed into a single opaque state
+              machine that destroys the logical structure of your Luau code.</p>
+            </li>
+            <li>
+              <h3>String encryption</h3>
+              <p>All string literals in your Roblox script are encrypted at rest and decrypted
+              only at runtime, preventing trivial keyword searches from exposing your logic.</p>
+            </li>
+            <li>
+              <h3>Anti-tamper environment checks</h3>
+              <p>Runtime instrumentation detects debuggers, hook injectors, and environment
+              inspection tools common in Roblox executor environments.</p>
+            </li>
+            <li>
+              <h3>Constant folding and dead-code elimination</h3>
+              <p>Bias runs an IR optimization pass before obfuscation so your protected Roblox
+              script stays lean and fast.</p>
+            </li>
+            <li>
+              <h3>Web API for automation</h3>
+              <p>Integrate Luau obfuscation directly into your CI/CD pipeline or Roblox game
+              deployment workflow via Bias's HTTP API.</p>
+            </li>
+            <li>
+              <h3>Macro system and drop-in compatibility</h3>
+              <p>Fine-tune every stage of the obfuscation pipeline. Alias macros let Bias act as
+              a drop-in replacement for other popular Luau obfuscators — no changes to your
+              existing Roblox scripts required.</p>
+            </li>
+            <li>
+              <h3>Minification</h3>
+              <p>Strip whitespace, comments, and unused symbols from your Luau code — free
+              for all users.</p>
+            </li>
+          </ul>
+        </section>
+
+        <section id="pricing">
+          <h2>Free Luau obfuscation — upgrade when you need more</h2>
+          <ul>
+            <li>
+              <h3>Free — $0/month</h3>
+              <p>15 obfuscations per month. 200,000-character Roblox script limit. Top-ups from $0.60. No credit card required.</p>
+              <a href="https://usebias.win/#/auth">Get started</a>
+            </li>
+            <li>
+              <h3>Basic — $7/month</h3>
+              <p>30 obfuscations per month. 5,000,000-character limit. Web API access. Top-ups from $0.30.</p>
+              <a href="https://usebias.win/#/auth">Get Basic</a>
+            </li>
+            <li>
+              <h3>Plus — $14/month</h3>
+              <p>80 obfuscations per month. 10,000,000-character limit. Web API access. Top-ups from $0.15. Best for teams and high-volume pipelines.</p>
+              <a href="https://usebias.win/#/auth">Get Plus</a>
+            </li>
+          </ul>
+        </section>
+
+        <section id="faq">
+          <h2>Frequently asked questions about Luau obfuscation</h2>
+          <dl>
+            <dt>What is Bias?</dt>
+            <dd>Bias is a Luau obfuscator built specifically for Roblox. It protects your Roblox
+            Studio scripts and executor scripts by compiling them into a uniquely-generated virtual
+            machine with control-flow flattening, string encryption, and anti-tamper instrumentation.</dd>
+
+            <dt>How do I obfuscate a Roblox script?</dt>
+            <dd>Create a free account at usebias.win, paste your Luau script into the Studio editor,
+            configure your protection settings, and click Obfuscate. The protected output drops
+            straight back into Roblox Studio.</dd>
+
+            <dt>Is Bias free to use?</dt>
+            <dd>Yes. Bias has a free tier with 15 obfuscations per month and a 200,000-character
+            script limit. Paid plans start at $7/month.</dd>
+
+            <dt>How does Luau obfuscation work?</dt>
+            <dd>Bias compiles your Luau source into a custom bytecode format and generates a unique
+            VM to execute it. Combined with control-flow flattening, string encryption, and
+            anti-tamper checks, the output is extremely difficult to reverse-engineer.</dd>
+
+            <dt>Does Bias work with Roblox executor scripts?</dt>
+            <dd>Yes. Bias supports both Roblox Studio game scripts and executor scripts. The
+            obfuscated output is valid Luau that runs in any standard Luau environment.</dd>
+
+            <dt>How is Bias different from Luraph or Ironbrew?</dt>
+            <dd>Bias generates a unique VM per build so every output is different and cannot be
+            targeted by static deobfuscators. It also ships a macro system for pipeline control
+            and the only dedicated Web API in the Luau obfuscator space.</dd>
+          </dl>
+        </section>
+      </main>
+      <footer>
+        <p>© 2026 Bias. All rights reserved.</p>
+        <p>Bias is a Luau obfuscator for Roblox. Protect Roblox Studio scripts, game scripts,
+        and executor scripts from reverse engineering with bytecode virtualization and
+        control-flow obfuscation.</p>
+      </footer>
+    </div>
+
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

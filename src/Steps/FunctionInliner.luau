@@ -111,6 +111,70 @@ local function count_calls(Ast: table): table
     return Counts
 end
 
+local function is_called_in_loop(Ast: table, Name: string): boolean
+    local function visit(Node: any, LoopDepth: number): boolean
+        if not is_node(Node) then
+            return false
+        end
+        if LoopDepth > 0 and is_call_to(Node, Name) then
+            return true
+        end
+
+        local ChildLoopDepth = LoopDepth
+        if Node.type == "NumericForStatement"
+            or Node.type == "ForNumericStatement"
+            or Node.type == "GenericForStatement"
+            or Node.type == "ForGenericStatement"
+            or Node.type == "WhileStatement"
+            or Node.type == "RepeatStatement" then
+            ChildLoopDepth += 1
+        end
+
+        for Key, Child in next, Node do
+            if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" and type(Child) == "table" then
+                if visit(Child, ChildLoopDepth) then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    return visit(Ast, 0)
+end
+
+local function is_simple_function(Function: table): boolean
+    local Body = Function.Function.body or {}
+    if #Body ~= 1 or Body[1].type ~= "ReturnStatement" then
+        return false
+    end
+
+    local Parameters = {}
+    for _, Parameter in next, Function.Function.parameters or {} do
+        if Parameter.type == "Identifier" then
+            Parameters[Parameter.name] = true
+        end
+    end
+
+    local HasCapturedLocal = false
+    local function inspect(Node: any)
+        if not is_node(Node) or HasCapturedLocal then
+            return
+        end
+        if Node.type == "Identifier" and Node.isLocal and not Parameters[Node.name] then
+            HasCapturedLocal = true
+            return
+        end
+        for _, Child in next, Node do
+            if type(Child) == "table" then
+                inspect(Child)
+            end
+        end
+    end
+    inspect(Body[1].arguments and Body[1].arguments[1])
+    return not HasCapturedLocal
+end
+
 local function remove_function(Function: table)
     if type(Function.Key) == "number" then
         table.remove(Function.Parent, Function.Key)
@@ -133,6 +197,42 @@ local function make_inline_call(Call: table, Function: table): table
     }
 end
 
+local function make_inline_expression(Call: table, Function: table): table
+    local ReturnStatement = Function.Function.body[1]
+    local Expression = clone(ReturnStatement.arguments[1])
+    local Parameters = Function.Function.parameters or {}
+    local Arguments = Call.arguments or {}
+
+    local function substitute(Node: any)
+        if not is_node(Node) then
+            return
+        end
+        if Node.type == "Identifier" and Node.isLocal then
+            for Index, Parameter in next, Parameters do
+                if Parameter.type == "Identifier" and Parameter.name == Node.name and Arguments[Index] then
+                    for Field in next, Node do
+                        Node[Field] = nil
+                    end
+                    local Replacement = clone(Arguments[Index])
+                    for Field, Value in next, Replacement do
+                        Node[Field] = Value
+                    end
+                    return
+                end
+            end
+        end
+        for _, Child in next, Node do
+            if type(Child) == "table" then
+                substitute(Child)
+            end
+        end
+    end
+
+    substitute(Expression)
+    Expression.loc = Call.loc
+    return Expression
+end
+
 local function replace_calls(Node: any, Function: table)
     if not is_node(Node) then
         return
@@ -141,7 +241,9 @@ local function replace_calls(Node: any, Function: table)
     for Key, Child in next, Node do
         if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" and is_node(Child) then
             if is_call_to(Child, Function.Name) then
-                Node[Key] = make_inline_call(Child, Function)
+                Node[Key] = is_simple_function(Function)
+                    and make_inline_expression(Child, Function)
+                    or make_inline_call(Child, Function)
             else
                 replace_calls(Child, Function)
             end
@@ -158,14 +260,16 @@ function FunctionInliner.process(Ast: table): table
         Function.Recursive = is_recursive(Function)
         if not Function.Recursive then
             Function.CallCount = CallCounts[Function.Name] or 0
+            Function.CalledInLoop = is_called_in_loop(Ast, Function.Name)
         else
             Function.CallCount = 0
+            Function.CalledInLoop = false
         end
     end
 
     for FunctionIndex = #Functions, 1, -1 do
         local Function = Functions[FunctionIndex]
-        if Function.CallCount > 0 then
+        if Function.CallCount == 1 and (not Function.CalledInLoop or is_simple_function(Function)) then
             remove_function(Function)
             replace_calls(Ast, Function)
         end

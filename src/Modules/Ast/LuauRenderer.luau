@@ -1,6 +1,8 @@
 local Renderer = {}
-local math_floor, math_random = math.floor, math.random
-local string_byte, string_format = string.byte, string.format
+local math_floor = math.floor
+local math_random = math.random
+local string_byte = string.byte
+local string_format = string.format
 local table_concat = table.concat
 
 local BinaryOps = { "+", "-", "*", "/", "//", "%", "^", "..", "~=", "==", "<", "<=", ">", ">=", "and", "or" }
@@ -330,6 +332,9 @@ pushExpr = function(buf, state, e)
 		pushExprWithParens(buf, state, e.left, PREC[e.operator] or 0, "left", e.operator)
 		if needSpace then buf[#buf + 1] = " " end
 		buf[#buf + 1] = op
+		if op == "-" and e.right and e.right.type == "UnaryExpression" and e.right.operator == "-" then
+			buf[#buf + 1] = " "
+		end
 		if needSpace then buf[#buf + 1] = " " end
 		pushExprWithParens(buf, state, e.right, PREC[e.operator] or 0, "right", e.operator)
 	elseif t == "UnaryExpression" then
@@ -498,8 +503,10 @@ function pushFuncExpr(buf, state, e)
 	end
 	buf[#buf + 1] = "("
 	local params = arr(e.parameters)
-	for i, p in next, params do
-		if i > 1 then buf[#buf + 1] = "," end
+	local StartIndex = state.OmitMethodSelf and e.identifier and e.identifier.type == "MemberExpression" and e.identifier.indexer == ":" and 2 or 1
+	for i = StartIndex, #params do
+		local p = params[i]
+		if i > StartIndex then buf[#buf + 1] = "," end
 		if p.name then
 			buf[#buf + 1] = p.name
 		else
@@ -642,15 +649,199 @@ local function combinedMinifyPass(ast)
 	walkAndMark(ast)
 end
 
-local function randomRenameLocals(ast)
+local function renameLocalsLexically(ast)
+	local reserved = {}
+	for _, Global in next, arr(ast.globals) do
+		reserved[Global.name] = true
+	end
+
+	local firstChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	local nextChars = firstChars .. "0123456789_"
+	local index = 0
+	local function nextName(): string
+		while true do
+			local value = index
+			index += 1
+			local name = firstChars:sub((value % #firstChars) + 1, (value % #firstChars) + 1)
+			value = math_floor(value / #firstChars)
+			while value > 0 do
+				name ..= nextChars:sub((value % #nextChars) + 1, (value % #nextChars) + 1)
+				value = math_floor(value / #nextChars)
+			end
+			if not LUA_KEYWORDS[name] and not reserved[name] then
+				reserved[name] = true
+				return name
+			end
+		end
+	end
+
+	local function newScope(Parent)
+		return { Parent = Parent, Names = {} }
+	end
+	local function resolve(Scope, Name)
+		while Scope do
+			local Renamed = Scope.Names[Name]
+			if Renamed then
+				return Renamed
+			end
+			Scope = Scope.Parent
+		end
+		return nil
+	end
+	local function declare(Scope, Identifier)
+		local Renamed = nextName()
+		Scope.Names[Identifier.name] = Renamed
+		Identifier.name = Renamed
+	end
+
+	local visitNode
+	local function visitBody(Body, Scope)
+		for _, Statement in next, arr(Body) do
+			visitNode(Statement, Scope)
+		end
+	end
+	local function visitScopedBody(Body, Scope)
+		visitBody(Body, newScope(Scope))
+	end
+
+	visitNode = function(Node, Scope)
+		if type(Node) ~= "table" then
+			return
+		end
+
+		if Node.type == "Identifier" then
+			if Node.isLocal then
+				local Renamed = resolve(Scope, Node.name)
+				if Renamed then
+					Node.name = Renamed
+				end
+			end
+			return
+		elseif Node.type == "LocalStatement" then
+			for _, Value in next, arr(Node.init) do
+				visitNode(Value, Scope)
+			end
+			for _, Identifier in next, arr(Node.variables) do
+				declare(Scope, Identifier)
+			end
+			return
+		elseif Node.type == "FunctionDeclaration" then
+			if Node.isLocal and Node.identifier and Node.identifier.type == "Identifier" then
+				declare(Scope, Node.identifier)
+			elseif Node.identifier then
+				visitNode(Node.identifier, Scope)
+			end
+			local FunctionScope = newScope(Scope)
+			local IsMethod = Node.identifier and Node.identifier.type == "MemberExpression" and Node.identifier.indexer == ":"
+			for ParameterIndex, Parameter in next, arr(Node.parameters) do
+				if Parameter.type == "Identifier" then
+					if IsMethod and ParameterIndex == 1 and Parameter.name == "self" then
+						FunctionScope.Names.self = "self"
+					else
+						declare(FunctionScope, Parameter)
+					end
+				end
+			end
+			visitBody(Node.body, FunctionScope)
+			return
+		elseif Node.type == "NumericForStatement" or Node.type == "ForNumericStatement" then
+			visitNode(Node.start, Scope)
+			visitNode(Node["end"], Scope)
+			visitNode(Node.step, Scope)
+			local LoopScope = newScope(Scope)
+			if Node.variable then
+				declare(LoopScope, Node.variable)
+			end
+			visitBody(Node.body, LoopScope)
+			return
+		elseif Node.type == "GenericForStatement" or Node.type == "ForGenericStatement" then
+			for _, Iterator in next, arr(Node.iterators) do
+				visitNode(Iterator, Scope)
+			end
+			local LoopScope = newScope(Scope)
+			for _, Identifier in next, arr(Node.variables) do
+				declare(LoopScope, Identifier)
+			end
+			visitBody(Node.body, LoopScope)
+			return
+		elseif Node.type == "IfStatement" then
+			for _, Clause in next, arr(Node.clauses) do
+				visitNode(Clause.condition, Scope)
+				visitScopedBody(Clause.body, Scope)
+			end
+			return
+		elseif Node.type == "WhileStatement" then
+			visitNode(Node.condition, Scope)
+			visitScopedBody(Node.body, Scope)
+			return
+		elseif Node.type == "RepeatStatement" then
+			local RepeatScope = newScope(Scope)
+			visitBody(Node.body, RepeatScope)
+			visitNode(Node.condition, RepeatScope)
+			return
+		elseif Node.type == "DoStatement" then
+			visitScopedBody(Node.body, Scope)
+			return
+		end
+
+		for Key, Value in next, Node do
+			if Key ~= "globals" and Key ~= "comments" and type(Value) == "table" then
+				if Value.type then
+					visitNode(Value, Scope)
+				else
+					for _, Child in next, Value do
+						visitNode(Child, Scope)
+					end
+				end
+			end
+		end
+	end
+
+	visitBody(ast.body, newScope(nil))
+end
+
+local function randomRenameLocals(ast, RenameFields: boolean?)
 	local localNameSet = {}
 	local allLocalNodes = {}
+	local localMemberNodes = {}
+	local localIndexNodes = {}
+	local localFieldNames = {}
+	local tableFieldNodes = {}
+
+	local function isRenameableField(Name)
+		return type(Name) == "string" and not Name:match("^__")
+	end
+
+	local function hasLocalBase(node)
+		if type(node) ~= "table" then return false end
+		if node.type == "Identifier" then return node.isLocal == true end
+		if node.type == "MemberExpression" or node.type == "IndexExpression" then
+			return hasLocalBase(node.base)
+		end
+		return false
+	end
 
 	local function collect(node)
 		if type(node) ~= "table" then return end
 		if node.type == "Identifier" and node.isLocal then
 			localNameSet[node.name] = true
 			allLocalNodes[#allLocalNodes + 1] = node
+		elseif RenameFields ~= false and node.type == "MemberExpression"
+			and hasLocalBase(node.base) and node.identifier and node.identifier.name then
+			if isRenameableField(node.identifier.name) then
+				localMemberNodes[#localMemberNodes + 1] = node.identifier
+				localFieldNames[node.identifier.name] = true
+			end
+		elseif RenameFields ~= false and node.type == "MemberCallExpression" and hasLocalBase(node.base)
+			and node.method and isRenameableField(node.method.name) then
+			localMemberNodes[#localMemberNodes + 1] = node.method
+			localFieldNames[node.method.name] = true
+		elseif RenameFields ~= false and node.type == "IndexExpression" and hasLocalBase(node.base)
+			and node.index and node.index.type == "StringLiteral" then
+			if isRenameableField(node.index.value) then
+				localIndexNodes[#localIndexNodes + 1] = node.index
+				localFieldNames[node.index.value] = true
+			end
 		end
 		for k, v in next, node do
 			if k ~= "globals" and k ~= "comments" then
@@ -660,6 +851,26 @@ local function randomRenameLocals(ast)
 	end
 
 	collect(ast)
+
+	local function collectTableFields(node)
+		if type(node) ~= "table" then return end
+		if node.type == "TableKeyString" or node.type == "MapValue" then
+			local key = node.key
+			if key and key.type == "Identifier" and isRenameableField(key.name) then
+				localFieldNames[key.name] = true
+				tableFieldNodes[#tableFieldNodes + 1] = key
+			end
+		end
+		for k, v in next, node do
+			if k ~= "globals" and k ~= "comments" then
+				collectTableFields(v)
+			end
+		end
+	end
+
+	if RenameFields ~= false then
+		collectTableFields(ast)
+	end
 
 	local keepName = {}
 	for _, g in next, arr(ast.globals) do
@@ -671,6 +882,9 @@ local function randomRenameLocals(ast)
 		reserved[g.name] = true
 	end
 	for n in next, localNameSet do
+		reserved[n] = true
+	end
+	for n in next, localFieldNames do
 		reserved[n] = true
 	end
 
@@ -745,6 +959,29 @@ local function randomRenameLocals(ast)
 		end
 	end
 
+	local fieldMap = {}
+	for originalName in next, localFieldNames do
+		local randomName = nextName()
+		fieldMap[originalName] = randomName
+		reserved[randomName] = true
+	end
+
+	for _, node in next, localMemberNodes do
+		if fieldMap[node.name] then
+			node.name = fieldMap[node.name]
+		end
+	end
+	for _, node in next, localIndexNodes do
+		if fieldMap[node.value] then
+			node.value = fieldMap[node.value]
+		end
+	end
+	for _, node in next, tableFieldNodes do
+		if fieldMap[node.name] then
+			node.name = fieldMap[node.name]
+		end
+	end
+
 	for orig, randomName in next, nameMap do
 		if orig ~= randomName then
 			local found = false
@@ -784,16 +1021,22 @@ local function buildHeader(ast)
 	return header
 end
 
-function Renderer.renderMinified(ast)
+function Renderer.renderMinified(ast, RenameLocals: boolean?, RenameFields: boolean?, OmitMethodSelf: boolean?)
 	combinedMinifyPass(ast)
-	randomRenameLocals(ast)
+	if RenameLocals ~= false then
+		if RenameFields == false then
+			renameLocalsLexically(ast)
+		else
+			randomRenameLocals(ast, RenameFields)
+		end
+	end
 
 	local buf = {}
 	local header = buildHeader(ast)
 	if #header > 0 then
 		buf[#buf + 1] = table_concat(header, "\n") .. "\n"
 	end
-	pushBody(buf, {}, arr(ast.body))
+	pushBody(buf, { OmitMethodSelf = OmitMethodSelf }, arr(ast.body))
 	return table_concat(buf)
 end
 

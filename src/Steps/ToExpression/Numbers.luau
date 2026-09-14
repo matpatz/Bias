@@ -1,9 +1,15 @@
-local ModuleHandler = require("../Modules/ModuleHandler")
-local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
+local ModuleHandler = require("../../Modules/ModuleHandler")
+local Parser = ModuleHandler:GetModule("Parser")
 
+local StepHandler = ModuleHandler:GetModule("StepHandler")
 local NumbersToExpressions = StepHandler:AddStep("NumbersToExpressions")
-local math_huge, math_max, math_min = math.huge, math.max, math.min
+
+local math_huge = math.huge
+local math_max = math.max
+local math_min = math.min
+
 local table_insert = table.insert
+local table_remove = table.remove
 local string_rep = string.rep
 
 local function is_node(Value: any): boolean
@@ -39,7 +45,8 @@ local function collect_literals(Node: table, Accumulator: {table})
     end
 end
 
-local math_random, math_floor = math.random, math.floor
+local math_random = math.random
+local math_floor = math.floor
 
 local function is_integer(Value: number): boolean
     return Value == math_floor(Value) and Value ~= math_huge and Value ~= -math_huge and Value == Value
@@ -178,12 +185,10 @@ function NumbersToExpressions:apply(ast: table, pipeline: table): table
 
     local Seen, UniqueValues = {}, {}
     for _, Node in next, Literals do
-        if Node.type == "NumericLiteral" then
-            local Value = tonumber(Node.value)
-            if Value ~= nil and not Seen[Value] then
-                Seen[Value] = true
-                table_insert(UniqueValues, Value)
-            end
+        local Value = tonumber(Node.value)
+        if Value ~= nil and not Seen[Value] then
+            Seen[Value] = true
+            table_insert(UniqueValues, Value)
         end
     end
 
@@ -207,24 +212,22 @@ function NumbersToExpressions:apply(ast: table, pipeline: table): table
     local Collected, ValueToId = {}, {}
 
     for _, Node in next, Literals do
-        if Node.type == "NumericLiteral" then
-            local Value = tonumber(Node.value)
-            if Value ~= nil and Transformable[Value] then
-                local Id = ValueToId[Value]
-                if not Id then
-                    Id = #Collected + 1
-                    Collected[Id] = generate_bit_expression(Value, 2)
-                    ValueToId[Value] = Id
-                end
-
-                for Key in next, Node do
-                    Node[Key] = nil
-                end
-                Node.type = "IndexExpression"
-                Node.base = { type = "Identifier", name = "Numbers", isLocal = true }
-                Node.index = { type = "NumericLiteral", value = Id, raw = tostring(Id) }
-                Node.indexer = "["
+        local Value = tonumber(Node.value)
+        if Value ~= nil and Transformable[Value] then
+            local Id = ValueToId[Value]
+            if not Id then
+                Id = #Collected + 1
+                Collected[Id] = generate_bit_expression(Value, 2)
+                ValueToId[Value] = Id
             end
+
+            for Key in next, Node do
+                Node[Key] = nil
+            end
+            Node.type = "IndexExpression"
+            Node.base = { type = "Identifier", name = "Numbers", isLocal = true }
+            Node.index = { type = "NumericLiteral", value = Id, raw = tostring(Id) }
+            Node.indexer = "["
         end
     end
 

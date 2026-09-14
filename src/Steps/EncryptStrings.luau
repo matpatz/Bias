@@ -1,13 +1,25 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
-local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
+local StepHandler = ModuleHandler:GetModule("StepHandler")
+local Parser = ModuleHandler:GetModule("Parser")
 
 local EncryptStrings = StepHandler:AddStep("EncryptStrings")
 
-local math_floor, string_byte, string_char, string_rep = math.floor, string.byte, string.char, string.rep
-local bit32_bxor, buffer_fromstring, buffer_readu8 = bit32.bxor, buffer.fromstring, buffer.readu8
-local math_random, math_randomseed, os_clock = math.random, math.randomseed, os.clock
-local string_sub, table_concat, table_create, table_insert = string.sub, table.concat, table.create, table.insert
-local utf8_char, utf8_codes = utf8.char, utf8.codes
+local math_floor = math.floor
+local string_byte = string.byte
+local string_char = string.char
+local string_rep = string.rep
+local bit32_bxor = bit32.bxor
+local buffer_fromstring = buffer.fromstring
+local buffer_readu8 = buffer.readu8
+local math_random = math.random
+local math_randomseed = math.randomseed
+local os_clock = os.clock
+local string_sub = string.sub
+local table_concat = table.concat
+local table_create = table.create
+local table_insert = table.insert
+local utf8_char = utf8.char
+local utf8_codes = utf8.codes
 
 local Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz{[|]~!#$%&*+,-./;>?@^_\`"
 do
@@ -28,6 +40,8 @@ local ByteMap = {}
 for Index = 1, #Alphabet do
     ByteMap[Index - 1] = string_byte(Alphabet, Index)
 end
+
+_G.ALPHABET = Alphabet
 
 local function encode_85(StringValue: string): (string, number)
     local Pad = (4 - #StringValue % 4) % 4

@@ -1,6 +1,7 @@
 // Bias Web API — Supabase Edge Function (Deno).
 //
-// Routes (proxied from bias.webingwme.workers.dev/api/* by the Cloudflare Worker):
+// Routes (proxied from usebias.win/api/* and bias.webingwme.workers.dev/api/*
+// by the Cloudflare Worker):
 //   GET  /account        -> account, plan, limits, today's usage
 //   POST /v2/obf         -> full obfuscation pipeline
 //   POST /v2/minify      -> pipeline optimizer only
@@ -70,6 +71,7 @@ const CONFIGURABLE_STEPS = [
 ]
 
 const ALLOWED_ORIGINS = [
+  "https://usebias.win",
   "https://bias.webingwme.workers.dev",
   "http://localhost:5173",
   "http://localhost:3000",
@@ -202,6 +204,7 @@ function buildLua(
   seed: number,
   minify: boolean,
   stepOverrides: Record<string, { enabled?: boolean; [key: string]: unknown }>,
+  securityLevel: "Fast" | "Balanced" | "Maximum",
 ): string {
   const overrides: string[] = []
   for (const [name, ov] of Object.entries(stepOverrides ?? {})) {
@@ -233,6 +236,8 @@ UserConfig.Debug.LuneCompatibility = true
 UserConfig.Steps = UserConfig.Steps or {}
 UserConfig.Steps.Minify = UserConfig.Steps.Minify or {}
 UserConfig.Steps.Minify.Enabled = ${minify}
+UserConfig.Security = UserConfig.Security or {}
+UserConfig.Security.Level = ${luaValue(securityLevel)}
 ${overrides.join("\n")}
 local ok, outputOrError = xpcall(function()
   return Obfuscator.Obfuscate(${toLongString(source)}, UserConfig)
@@ -389,9 +394,12 @@ async function handleObfuscate(request: Request, authed: Authed): Promise<Respon
       ? Math.max(1, Math.floor(body.seed))
       : Math.floor(Math.random() * 2147483646) + 1
   const minify = body.minify !== false
+  const securityLevel = options.Security?.Level === "Fast" || options.Security?.Level === "Maximum"
+    ? options.Security.Level
+    : "Balanced"
 
   recordUsage(authed.userId)
-  const code = buildLua(body.script, seed, minify, stepOverrides)
+  const code = buildLua(body.script, seed, minify, stepOverrides, securityLevel)
   const result = await runLua(code)
   if (!result.ok || !result.output) {
     return json({ error: "Obfuscation failed: " + (result.error ?? "unknown") }, 500)
@@ -430,7 +438,7 @@ async function handleMinify(request: Request, authed: Authed): Promise<Response>
   const seed = Math.floor(Math.random() * 2147483646) + 1
 
   recordUsage(authed.userId)
-  const code = buildLua(body.script, seed, true, stepOverrides)
+  const code = buildLua(body.script, seed, true, stepOverrides, false, "Balanced")
   const result = await runLua(code)
   if (!result.ok || !result.output) {
     return json({ error: "Minification failed: " + (result.error ?? "unknown") }, 500)

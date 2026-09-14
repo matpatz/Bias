@@ -1,10 +1,19 @@
-local ModuleHandler = require("../Modules/ModuleHandler")
-local StepHandler, Logger = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Logger")
+local ModuleHandler = require("../../Modules/ModuleHandler")
+local StepHandler = ModuleHandler:GetModule("StepHandler")
+local Logger = ModuleHandler:GetModule("Logger")
 
 local ControlFlowFlattening = StepHandler:AddStep("ControlFlowFlattening")
-local math_floor, math_max, math_random = math.floor, math.max, math.random
-local bit32_bxor = bit32.bxor
-local table_insert, table_remove, table_sort = table.insert, table.remove, table.sort
+local math_floor = math.floor
+local math_max = math.max
+local math_random = math.random
+
+--local bit32_bxor = bit32.bxor
+
+local table_insert 
+local table_remove
+local table_insert = table.insert
+local table_remove = table.remove
+local table_sort = table.sort
 local ExitToken = 4294967295
 
 local function is_node(Value: any): boolean
@@ -18,10 +27,7 @@ end
 local function generate_name(Prefix: string): string
 	return Prefix .. tostring(math_random(100000, 999999))
 end
-
--- ============================================================================
 -- AST node builders
--- ============================================================================
 
 local function make_identifier(Name: string): table
 	return { type = "Identifier", name = Name, isLocal = true }
@@ -87,21 +93,16 @@ local function make_comparison_expression(Op: string, Left: table, Right: table)
 	return { type = "BinaryExpression", operator = Op, left = Left, right = Right }
 end
 
--- ============================================================================
 -- Block structure:
 --   token   = random 32-bit value (the decrypted dispatch key for this block)
 --   stmts   = AST statements in this block
 --   links   = {token, ...} -- next block tokens (resolved from nextTokens)
 --   isReturn = true if this block ends with a return
--- ============================================================================
 
 local function new_block(Token: number): table
 	return { token = Token, stmts = {}, isReturn = false }
 end
-
--- ============================================================================
 -- Loop context stack for nested loops
--- ============================================================================
 
 local function push_loop(LoopStack: table, BreakToken: number, ContinueToken: number)
 	LoopStack[#LoopStack + 1] = { breakToken = BreakToken, continueToken = ContinueToken }
@@ -125,11 +126,9 @@ local function get_loop_continue_token(LoopStack: table): number?
 	return nil
 end
 
--- ============================================================================
 -- Flatten: decompose a function body into basic blocks connected by state tokens.
 -- Each block is straight-line code ending with a state transition.
 -- IfStatements are converted into conditional state assignments.
--- ============================================================================
 
 local function flatten_body(Body: table): {table}
 	local Blocks = {}
@@ -177,6 +176,39 @@ local function flatten_body(Body: table): {table}
 			end
 
 			local StmtType = Statement.type
+
+			-- Flattened blocks become clause bodies of one dispatch if-statement,
+			-- so a local declared in one block would be invisible to every other
+			-- block (and fall back to a nil global). Hoist every declaration to
+			-- the function's top scope and replace it with a plain assignment.
+			if StmtType == "LocalStatement" then
+				local Names = {}
+				for _, Variable in next, Statement.variables do
+					Names[#Names + 1] = Variable.name
+				end
+				Declarations[#Declarations + 1] = make_local_declaration(Names, {})
+				if #(Statement.init or {}) > 0 then
+					CurrentBlock.stmts[#CurrentBlock.stmts + 1] = {
+						type = "AssignmentStatement",
+						variables = Statement.variables,
+						init = Statement.init,
+					}
+				end
+				continue
+			end
+
+			if StmtType == "FunctionDeclaration" and Statement.isLocal and Statement.identifier then
+				local Name = Statement.identifier.name
+				Declarations[#Declarations + 1] = make_local_declaration({ Name }, {})
+				Statement.isLocal = false
+				Statement.identifier = nil
+				CurrentBlock.stmts[#CurrentBlock.stmts + 1] = {
+					type = "AssignmentStatement",
+					variables = { make_identifier(Name) },
+					init = { Statement },
+				}
+				continue
+			end
 
 			if StmtType == "ReturnStatement" then
 				CurrentBlock.stmts[#CurrentBlock.stmts + 1] = Statement
@@ -487,9 +519,7 @@ local function flatten_body(Body: table): {table}
 	return Blocks, Declarations
 end
 
--- ============================================================================
 -- Dummy blocks: realistic-looking dead code that routes back to the real flow
--- ============================================================================
 
 local DummyTemplates = {
 	function()
@@ -588,9 +618,7 @@ local function insert_dummy_blocks(Blocks: {table}, Strength: number): {table}
 	return Result
 end
 
--- ============================================================================
 -- Build the state machine AST
--- ============================================================================
 
 local function build_state_machine(Blocks: {table}, Declarations: {table}): {table}
 	-- Ensure all tokens are unique
@@ -689,9 +717,7 @@ local function build_state_machine(Blocks: {table}, Declarations: {table}): {tab
 	return Body
 end
 
--- ============================================================================
 -- Apply: walk AST and flatten eligible functions
--- ============================================================================
 
 function ControlFlowFlattening:apply(ast: table, pipeline: table): table
 	local Metadata = pipeline.MacroMetadata or {}
@@ -737,6 +763,21 @@ function ControlFlowFlattening:apply(ast: table, pipeline: table): table
 		return false
 	end
 
+	local function contains_nested_function(Node: any): boolean
+		if type(Node) ~= "table" then
+			return false
+		end
+		if Node.type == "FunctionDeclaration" or Node.type == "FunctionExpression" then
+			return true
+		end
+		for _, Value in next, Node do
+			if type(Value) == "table" and contains_nested_function(Value) then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function walk(Node)
 		if not is_node(Node) then
 			return
@@ -752,8 +793,9 @@ function ControlFlowFlattening:apply(ast: table, pipeline: table): table
 			local FunctionName = Node.identifier and Node.identifier.name
 			local IsRecursive = FunctionName and has_recursive_call(Node.body, FunctionName, {}) or false
 			local HasLoop = contains_loop(Node.body, {})
+			local HasNestedFunction = contains_nested_function(Node.body)
 
-			if ShouldFlatten and not IsRecursive and not HasLoop and Node.body then
+			if ShouldFlatten and not IsRecursive and not HasLoop and not HasNestedFunction and Node.body then
 				local Blocks, Declarations = flatten_body(Node.body)
 				if #Blocks > 1 then
 					if DeadCode then

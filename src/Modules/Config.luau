@@ -3,7 +3,8 @@ local ModuleHandler = require("./ModuleHandler")
 local Config = ModuleHandler:AddModule("Config")
 local string_gmatch = string.gmatch
 
-local Fs, Serde = require("@lune/fs"), require("@lune/serde")
+local Fs = require("@lune/fs")
+local Serde = require("@lune/serde")
 
 local function DecodeJson(Content: string): any
 	if Content:sub(1, 3) == "\239\187\191" then
@@ -23,6 +24,26 @@ end
 
 -- Per-user configs are bot-only (UserConfigs.json is gitignored and not shipped).
 local UserConfigs = {}
+
+local SecurityPresets = {
+	Fast = {
+		VmSecurity = { DispatcherBuckets = 1, TimingCanaries = false, InjectFakeInstructions = false, EncryptBytecode = false, FakeInstructionCount = 0, OpcodeAliasCount = 0, MicroOpcodeStream = false, StringCompression = false, ScaleTemplate = 0 },
+	},
+	Balanced = {
+		VmSecurity = { DispatcherBuckets = 4, TimingCanaries = true, InjectFakeInstructions = true, EncryptBytecode = true, FakeInstructionCount = 5, OpcodeAliasCount = 2, MicroOpcodeStream = true, StringCompression = false, ScaleTemplate = 2 },
+	},
+	Maximum = {
+		VmSecurity = { DispatcherBuckets = 8, TimingCanaries = true, InjectFakeInstructions = true, EncryptBytecode = true, FakeInstructionCount = 20, OpcodeAliasCount = 4, MicroOpcodeStream = true, StringCompression = true, ScaleTemplate = 2 },
+	},
+}
+
+local function CopyTable(Source: table): table
+	local Copy = {}
+	for Key, Value in next, Source do
+		Copy[Key] = type(Value) == "table" and CopyTable(Value) or Value
+	end
+	return Copy
+end
 
 function Config:Get(Key: string): any
     local Current = Configs
@@ -55,6 +76,12 @@ function Config:GetConfig(Id: string | number): {[string]: any}
 end
 
 function Config:FixConfig(UserConfig: table)
+	UserConfig.Security = UserConfig.Security or {}
+	local SecurityLevel = UserConfig.Security.Level
+	local SecurityPreset = SecurityPresets[SecurityLevel] or SecurityPresets.Balanced
+	UserConfig.Security.Level = SecurityPresets[SecurityLevel] and SecurityLevel or "Balanced"
+	UserConfig.DeveloperSettings = UserConfig.DeveloperSettings or {}
+	UserConfig.DeveloperSettings.VmSecurity = CopyTable(SecurityPreset.VmSecurity)
     if UserConfig.Debug and UserConfig.Debug.LuneCompatibility then
         if UserConfig.Steps and UserConfig.Steps.AntiTamper then
             UserConfig.Steps.AntiTamper.Enabled = false

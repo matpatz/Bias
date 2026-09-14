@@ -2,7 +2,8 @@ local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 
 local ProxifyLocals = StepHandler:AddStep("ProxifyLocals")
-local table_insert, table_remove = table.insert, table.remove
+local table_insert = table.insert
+local table_remove = table.remove
 
 local function is_node(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"
@@ -272,6 +273,9 @@ function ProxifyLocals:apply(ast: table, pipeline: table): table
 	-- already obfuscates its own locals).  Wrapping them again in {v=…}
 	-- only adds bloat.
 	if pipeline and pipeline.__vmRuntimeApplied then
+		return ast
+	end
+	if pipeline.__performanceNative then
 		return ast
 	end
 	push_scope()

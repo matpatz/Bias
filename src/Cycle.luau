@@ -1,4 +1,6 @@
-local Fs, Luau, ModuleHandler = require("@lune/fs"), require("@lune/luau"), require("./Modules/ModuleHandler")
+local Fs = require("@lune/fs")
+local Luau = require("@lune/luau")
+local ModuleHandler = require("./Modules/ModuleHandler")
 
 require("./Modules/Timing")
 require("./Modules/Logger")
@@ -12,11 +14,13 @@ require("./Modules/VmCompiler/Opcodes")
 require("./Modules/VmCompiler/Compiler")
 require("./Modules/VmCompiler/Main")
 
-local Timing, FileHandler = ModuleHandler:GetModule("Timing"), ModuleHandler:GetModule("FileHandler")
+local Timing = ModuleHandler:GetModule("Timing")
+local FileHandler = ModuleHandler:GetModule("FileHandler")
 
 local Cli = require("./cli")
 
-local Output, ObfuscationTime = Cli[1], Cli[2]
+local Output = Cli[1]
+local ObfuscationTime = Cli[2]
 Timing:Start("runtime", true)
 
 local Ok, Error = pcall(FileHandler:RunFile(Output))

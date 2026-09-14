@@ -1,10 +1,15 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
-local StepHandler, Logger = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Logger")
+local StepHandler = ModuleHandler:GetModule("StepHandler")
+local Logger = ModuleHandler:GetModule("Logger")
+local EncryptStrings = require("./EncryptStrings")
+local Numbers = require("./ToExpression/Numbers")
 
 local Macros = StepHandler:AddStep("Macros")
 local math_random = math.random
 local table_insert = table.insert
-local bit32_bxor, bit32_lshift, bit32_band = bit32.bxor, bit32.lshift, bit32.band
+local bit32_bxor = bit32.bxor
+local bit32_lshift = bit32.lshift
+local bit32_band = bit32.band
 
 local function hash_string(Str: string): number
 	local Hash = 5381
@@ -68,13 +73,12 @@ local function ensure_decoder(Ast: table, Pipeline: table)
 	end
 	Pipeline.Decode85Injected = true
 
-	local EncryptStringsStep = require("./EncryptStrings")
 	local ParserModule = ModuleHandler:GetModule("Parser")
 
-	if not EncryptStringsStep.CachedDecoderAst then
-		EncryptStringsStep.CachedDecoderAst = ParserModule:Parse(EncryptStringsStep.DecoderSource)
+	if not EncryptStrings.CachedDecoderAst then
+		EncryptStrings.CachedDecoderAst = ParserModule:Parse(EncryptStrings.DecoderSource)
 	end
-	local DecoderAst = EncryptStringsStep.CachedDecoderAst
+	local DecoderAst = EncryptStrings.CachedDecoderAst
 
 	for _, Global in next, DecoderAst.globals do
 		local Found = false
@@ -101,7 +105,7 @@ end
 
 local function make_decode_call(Encoded: string, Length: number): table
 	local Key = math_random(1, 255)
-	local Mojibaked = require("./EncryptStrings").Mojibake(require("./EncryptStrings").XorEncode(Encoded, Key))
+	local Mojibaked = EncryptStrings.Mojibake(EncryptStrings.XorEncode(Encoded, Key))
 	return {
 		type = "CallExpression",
 		base = { type = "Identifier", name = "Decode85", isLocal = true },
@@ -171,7 +175,7 @@ local ExpressionMacros = {
 			return Arg
 		end
 		ensure_decoder(Ast, Pipeline)
-		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
+		local Encoded, Length = EncryptStrings.Encode85(Str)
 		return make_decode_call(Encoded, Length)
 	end,
 	ENCNUM = function(Node, _)
@@ -183,7 +187,7 @@ local ExpressionMacros = {
 		if Arg.type ~= "NumericLiteral" then
 			return nil
 		end
-		return require("./NumbersToExpressions").GenBitExpr(Arg.value, 2)
+		return Numbers.GenBitExpr(Arg.value, 2)
 	end,
 	ENC_STR = function(Node, Ast, Pipeline)
 		local Arguments = Node.arguments
@@ -199,7 +203,7 @@ local ExpressionMacros = {
 			return Arg
 		end
 		ensure_decoder(Ast, Pipeline)
-		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
+		local Encoded, Length = EncryptStrings.Encode85(Str)
 		return make_decode_call(Encoded, Length)
 	end,
 	COMPRESS = function(Node, Ast, Pipeline)
@@ -216,7 +220,7 @@ local ExpressionMacros = {
 			return Arg
 		end
 		ensure_decoder(Ast, Pipeline)
-		local Encoded, Length = require("./EncryptStrings").Encode85(Str)
+		local Encoded, Length = EncryptStrings.Encode85(Str)
 		return make_decode_call(Encoded, Length)
 	end,
 	INDEX_TO_NUM = function(Node, _)

@@ -1,8 +1,10 @@
-local ModuleHandler = require("../Modules/ModuleHandler")
+local ModuleHandler = require("../../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 
 local ControlFlowScrambling = StepHandler:AddStep("ControlFlowScrambling")
-local math_max, math_min, math_random = math.max, math.min, math.random
+local math_max = math.max
+local math_min = math.min
+local math_random = math.random
 
 local function is_node(Value: any): boolean
 	return type(Value) == "table" and type(Value.type) == "string"

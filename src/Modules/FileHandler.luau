@@ -2,7 +2,8 @@ local ModuleHandler = require("./ModuleHandler")
 
 local FileHandler = ModuleHandler:AddModule("FileHandler")
 
-local Fs, Luau = require("@lune/fs"), require("@lune/luau")
+local Fs = require("@lune/fs")
+local Luau = require("@lune/luau")
 local debug_info = debug.info
 
 function FileHandler:GetFileName(Path: string, ExcludeExtension: boolean): string

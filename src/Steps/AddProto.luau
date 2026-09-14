@@ -1,9 +1,10 @@
 local ModuleHandler = require("../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
-local GlobalProxyNames = require("../Modules/GlobalProxyNames")
+local GlobalProxyNames = ModuleHandler:GetModule("GlobalProxyNames")
 
 local AddProto = StepHandler:AddStep("AddProto")
-local table_insert, table_remove = table.insert, table.remove
+local table_insert = table.insert
+local table_remove = table.remove
 
 local function is_local_statement(Statement: table, Name: string): boolean
     return Statement.type == "LocalStatement"

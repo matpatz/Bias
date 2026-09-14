@@ -4,7 +4,8 @@ local GenerateIdentifier = ModuleHandler:AddModule("GenerateIdentifer")
 
 local string_char = string.char
 local math_random = math.random
-local table_concat, table_create = table.concat, table.create
+local table_concat = table.concat
+local table_create = table.create
 
 local LuauKeywords = {
 	["and"] = true, ["break"] = true, ["do"] = true, ["else"] = true,

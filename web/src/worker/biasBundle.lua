@@ -1203,7 +1203,8 @@ return[=[
             "FakeInstructionCount": 5,
             "OpcodeAliasCount": 2,
             "MicroOpcodeStream": true,
-            "StringCompression": false
+            "StringCompression": false,
+            "ScaleTemplate": 2
         },
         "Database": {
             "HashLogged": false,
@@ -1246,7 +1247,6 @@ return[=[
     },
     "Compiler": {
         "OptimizationLevel": 2,
-        "PerformanceMode": false,
         "Strict": true,
         "DebugLevel": 0,
         "TypeInfoLevel": 0,
@@ -1254,6 +1254,10 @@ return[=[
         "FuseInstructions": true,
         "MaxRegisters": 16384,
         "MaxInstructions": 1000000
+    },
+    "Security": {
+        "Configural": true,
+        "Level": "Fast"
     },
     "Steps": {
         "Watermark": {
@@ -1359,7 +1363,30 @@ return[=[
     }
 }
 
-]=]end function __DARKLUA_BUNDLE_MODULES.d()local v=__DARKLUA_BUNDLE_MODULES.cache.d if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.d=v end return v.c end end do local function __modImpl()local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()local Config=ModuleHandler:AddModule("Config")local string_gmatch=string.gmatch local Fs,Serde=require("@lune/fs"),require("@lune/serde")local function DecodeJson(Content)if Content:sub(1,3)=="\239\187\191"then Content=Content:sub(4)end return Serde.decode("json",Content)end local ConfigJsonPath="./src/Data/Config.json"local Configs=DecodeJson(__DARKLUA_BUNDLE_MODULES.d())if Fs.isFile(ConfigJsonPath)then Configs=DecodeJson(Fs.readFile(ConfigJsonPath))end local UserConfigs={}function Config:Get(Key)local Current=Configs for Part in string_gmatch(Key,"[^/]+")do if type(Current)~="table"then return nil end Current=Current[Part]end return Current end function Config:GetConfig(Id)Id=tostring(Id)if Id=="Default"then return Configs end local UserConfig=UserConfigs[Id]if UserConfig==nil then return Configs end local Merged={}for Key,Value in next,Configs do Merged[Key]=Value end for Key,Value in next,UserConfig do Merged[Key]=Value end return Merged end function Config:FixConfig(UserConfig)if UserConfig.Debug and UserConfig.Debug.LuneCompatibility then if UserConfig.Steps and UserConfig.Steps.AntiTamper then UserConfig.Steps.AntiTamper.Enabled=false end end end return Config end function __DARKLUA_BUNDLE_MODULES.e()local v=__DARKLUA_BUNDLE_MODULES.cache.e if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.e=v end return v.c end end do local function __modImpl()return{[34]='"',[48]="O",[49]="l",[73]="l",[96]="'",[109]="rn",[124]="l",[160]=" ",[180]="'",[184]=",",[198]="AE",[215]="x",[230]="ae",[305]="i",[306]="lJ",[307]="ij",[329]="'n",[338]="OE",[339]="oe",[383]="f",[385]="'B",[388]="b",[391]="C'",[394]="'D",[397]="g",[403]="G'",[406]="l",[408]="K'",[416]="O'",[417]="o'",[420]="'P",[422]="R",[423]="2",[428]="'T",[435]="'Y",[439]="3",[444]="5",[445]="s",[448]="l",[449]="ll",[451]="!",[455]="LJ",[456]="Lj",[457]="lj",[458]="NJ",[459]="Nj",[460]="nj",[497]="DZ",[498]="Dz",[499]="dz",[540]="3",[546]="8",[547]="8",[577]="?",[593]="a",[609]="g",[611]="y",[617]="i",[618]="i",[623]="w",[651]="u",[655]="y",[660]="?",[675]="dz",[678]="ts",[682]="ls",[683]="lz",[697]="'",[698]='"',[699]="'",[700]="'",[701]="'",[702]="'",[706]="<",[707]=">",[708]="^",[710]="^",[712]="'",[714]="'",[715]="'",[720]=":",[727]="-",[731]="i",[732]="~",[733]='"',[750]='"',[756]="'",[758]='"',[760]=":",[884]="'",[890]="i",[894]=";",[895]="J",[900]="'",[913]="A",[914]="B",[917]="E",[918]="Z",[919]="H",[921]="l",[922]="K",[924]="M",[925]="N",[927]="O",
+]=]end function __DARKLUA_BUNDLE_MODULES.d()local v=__DARKLUA_BUNDLE_MODULES.cache.d if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.d=v end return v.c end end do local function __modImpl()local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()local Config=ModuleHandler:AddModule("Config")local string_gmatch=string.gmatch local Fs=require("@lune/fs")local Serde=require("@lune/serde")local function DecodeJson(Content)if Content:sub(1,3)=="\239\187\191"then Content=Content:sub(4)end return Serde.decode("json",Content)end local ConfigJsonPath="./src/Data/Config.json"local Configs=DecodeJson(__DARKLUA_BUNDLE_MODULES.d())if Fs.isFile(ConfigJsonPath)then Configs=DecodeJson(Fs.readFile(ConfigJsonPath))end local UserConfigs={}local SecurityPresets={Fast={VmSecurity={DispatcherBuckets=1,TimingCanaries=false,InjectFakeInstructions=false,EncryptBytecode=false,FakeInstructionCount=0,OpcodeAliasCount=0,MicroOpcodeStream=false,StringCompression=false,ScaleTemplate=0},},Balanced={VmSecurity={DispatcherBuckets=4,TimingCanaries=true,InjectFakeInstructions=true,EncryptBytecode=true,FakeInstructionCount=5,OpcodeAliasCount=2,MicroOpcodeStream=true,StringCompression=false,ScaleTemplate=2},},Maximum={VmSecurity={DispatcherBuckets=8,TimingCanaries=true,InjectFakeInstructions=true,EncryptBytecode=true,FakeInstructionCount=20,OpcodeAliasCount=4,MicroOpcodeStream=true,StringCompression=true,ScaleTemplate=2},},}local function CopyTable(Source)local Copy={}for Key,Value in next,Source do Copy[Key]=type(Value)=="table"and CopyTable(Value)or Value end return Copy end function Config:Get(Key)local Current=Configs for Part in string_gmatch(Key,"[^/]+")do if type(Current)~="table"then return nil end Current=Current[Part]end return Current end function Config:GetConfig(Id)Id=tostring(Id)if Id=="Default"then return Configs end local UserConfig=UserConfigs[Id]if UserConfig==nil then return Configs end local Merged={}for Key,Value in next,Configs do Merged[Key]=Value end for Key,Value in next,UserConfig do Merged[Key]=Value end return Merged end function Config:FixConfig(UserConfig)UserConfig.Security=UserConfig.Security or{}local SecurityLevel=UserConfig.Security.Level local SecurityPreset=SecurityPresets[SecurityLevel]or SecurityPresets.Balanced UserConfig.Security.Level=SecurityPresets[SecurityLevel]and SecurityLevel or"Balanced"UserConfig.DeveloperSettings=UserConfig.DeveloperSettings or{}UserConfig.DeveloperSettings.VmSecurity=CopyTable(SecurityPreset.VmSecurity)if UserConfig.Debug and UserConfig.Debug.LuneCompatibility then if UserConfig.Steps and UserConfig.Steps.AntiTamper then UserConfig.Steps.AntiTamper.Enabled=false end end end return Config end function __DARKLUA_BUNDLE_MODULES.e()local v=__DARKLUA_BUNDLE_MODULES.cache.e if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.e=v end return v.c end end do local function __modImpl()return{[34]='"',[48]="O",[49]="l",[73]="l",[96]="'",[109]="rn",[124]="l",[160]=" ",[180]="'",[184]=",",[198]="AE",[215]="x",[230]="ae",[305]="i",[306]="lJ",[307]="ij",[329]="'n",[338]="OE",[339]="oe",[383]="f",[385]="'B",[388]="b",[391]="C'",[394]="'D",[397]="g",[403]="G'",[406]="l",[408]="K'",[416]="O'",[417]="o'",[420]="'P",[422]="R",[423]="2",[428]="'T",[435]="'Y",[439]="3",[444]="5",[445]="s",[448]="l",[449]="ll",[451]="!",[455]="LJ",[456]="Lj",[457]="lj",[458]="NJ",[459]="Nj",[460]="nj",[497]="DZ",[498]="Dz",[499]="dz",[540]="3",[546]="8",[547]="8",[577]="?",[593]="a",[609]="g",[611]="y",[617]="i",[618]="i",[623]="w",[651]="u",[655]="y",[660]="?",[675]="dz",[678]="ts",[682]="ls",[683]="lz",[697]="'",[698]='"',[699]="'",[700]="'",[701]="'",[702]="'",[706]="<",[707]=">",[708]="^",[710]="^",[712]="'",[714]="'",[715]="'",[720]=":",
+[727]="-",
+[731]="i",
+[732]="~",
+[733]='"',
+[750]='"',
+[756]="'",
+[758]='"',
+[760]=":",
+[884]="'",
+[890]="i",
+[894]=";",
+[895]="J",
+[900]="'",
+[913]="A",
+[914]="B",
+[917]="E",
+[918]="Z",
+[919]="H",
+[921]="l",
+[922]="K",
+[924]="M",
+[925]="N",
+[927]="O",
 [929]="P",
 [932]="T",
 [933]="Y",
@@ -4382,13 +4409,13 @@ local buf=buffer.create(size)
 local write=0
 local i=0
 
-while i<size do local __DARKLUA_CONTINUE_13=false repeat
+while i<size do local __DARKLUA_CONTINUE_14=false repeat
 local ch=buffer.readu8(src,i)
 
 if ch~=92 then
 buffer.writeu8(buf,write,ch)
 write=write+1
-i=i+1 __DARKLUA_CONTINUE_13=true
+i=i+1 __DARKLUA_CONTINUE_14=true
 break
 end
 
@@ -4523,7 +4550,7 @@ else
 buffer.writeu8(buf,write,Escapes[escape]or escape)
 write=write+1
 end
-end __DARKLUA_CONTINUE_13=true until true if not __DARKLUA_CONTINUE_13 then break end
+end __DARKLUA_CONTINUE_14=true until true if not __DARKLUA_CONTINUE_14 then break end
 end
 
 return true,buffer.readstring(buf,0,write)
@@ -5585,7 +5612,7 @@ end
 
 
 local function fillNext()
-while true do local __DARKLUA_CONTINUE_41=false repeat
+while true do local __DARKLUA_CONTINUE_42=false repeat
 lex(not captureComments)
 
 if next_type==282 or next_type==283 or next_type==287 then
@@ -5631,11 +5658,11 @@ content=string.sub(text,2,ending),
 )
 end
 
-if next_type==287 then return end __DARKLUA_CONTINUE_41=true
+if next_type==287 then return end __DARKLUA_CONTINUE_42=true
 break
 end
 
-break until true if not __DARKLUA_CONTINUE_41 then break end
+break until true if not __DARKLUA_CONTINUE_42 then break end
 end
 end
 
@@ -8198,7 +8225,7 @@ isConst=true,
 local members={}
 local memberNames={}
 
-while token_type~=296 and token_type~=0 do local __DARKLUA_CONTINUE_66=false repeat
+while token_type~=296 and token_type~=0 do local __DARKLUA_CONTINUE_67=false repeat
 local qualifierLocation=nil
 if token_type==281 and token_string=="public"then
 qualifierLocation=snapshot()
@@ -8207,7 +8234,7 @@ end
 
 if qualifierLocation and token_type~=299 then
 local propName=parseNameOptImpl("class property name")
-if not propName then __DARKLUA_CONTINUE_66=true
+if not propName then __DARKLUA_CONTINUE_67=true
 break
 end
 
@@ -8310,7 +8337,7 @@ end
 else
 report(snapshot(),"Only class properties and functions can be declared within a class")
 nextLexeme()
-end __DARKLUA_CONTINUE_66=true until true if not __DARKLUA_CONTINUE_66 then break end
+end __DARKLUA_CONTINUE_67=true until true if not __DARKLUA_CONTINUE_67 then break end
 end
 
 local endLine,endColumn=token_end_line,token_end_col
@@ -11631,8 +11658,10 @@ CstQuotes=CstQuotes,
 }end function __DARKLUA_BUNDLE_MODULES.h()local v=__DARKLUA_BUNDLE_MODULES.cache.h if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.h=v end return v.c end end do local function __modImpl()
 
 local Renderer={}
-local math_floor,math_random=math.floor,math.random
-local string_byte,string_format=string.byte,string.format
+local math_floor=math.floor
+local math_random=math.random
+local string_byte=string.byte
+local string_format=string.format
 local table_concat=table.concat
 
 local BinaryOps={"+","-","*","/","//","%","^","..","~=","==","<","<=",">",">=","and","or"}
@@ -11962,6 +11991,9 @@ local needSpace=op=="and"or op=="or"
 pushExprWithParens(buf,state,e.left,PREC[e.operator]or 0,"left",e.operator)
 if needSpace then buf[#buf+1]=" "end
 buf[#buf+1]=op
+if op=="-"and e.right and e.right.type=="UnaryExpression"and e.right.operator=="-"then
+buf[#buf+1]=" "
+end
 if needSpace then buf[#buf+1]=" "end
 pushExprWithParens(buf,state,e.right,PREC[e.operator]or 0,"right",e.operator)
 elseif t=="UnaryExpression"then
@@ -12130,8 +12162,10 @@ pushExpr(buf,state,e.identifier)
 end
 buf[#buf+1]="("
 local params=arr(e.parameters)
-for i,p in next,params do
-if i>1 then buf[#buf+1]=","end
+local StartIndex=state.OmitMethodSelf and e.identifier and e.identifier.type=="MemberExpression"and e.identifier.indexer==":"and 2 or 1
+for i=StartIndex,#params do
+local p=params[i]
+if i>StartIndex then buf[#buf+1]=","end
 if p.name then
 buf[#buf+1]=p.name
 else
@@ -12274,15 +12308,199 @@ end
 walkAndMark(ast)
 end
 
-local function randomRenameLocals(ast)
+local function renameLocalsLexically(ast)
+local reserved={}
+for _,Global in next,arr(ast.globals)do
+reserved[Global.name]=true
+end
+
+local firstChars="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+local nextChars=firstChars.."0123456789_"
+local index=0
+local function nextName()
+while true do
+local value=index
+index=index+1
+local name=firstChars:sub((value%#firstChars)+1,(value%#firstChars)+1)
+value=math_floor(value/#firstChars)
+while value>0 do
+name=name..nextChars:sub((value%#nextChars)+1,(value%#nextChars)+1)
+value=math_floor(value/#nextChars)
+end
+if not LUA_KEYWORDS[name]and not reserved[name]then
+reserved[name]=true
+return name
+end
+end
+end
+
+local function newScope(Parent)
+return{Parent=Parent,Names={}}
+end
+local function resolve(Scope,Name)
+while Scope do
+local Renamed=Scope.Names[Name]
+if Renamed then
+return Renamed
+end
+Scope=Scope.Parent
+end
+return nil
+end
+local function declare(Scope,Identifier)
+local Renamed=nextName()
+Scope.Names[Identifier.name]=Renamed
+Identifier.name=Renamed
+end
+
+local visitNode
+local function visitBody(Body,Scope)
+for _,Statement in next,arr(Body)do
+visitNode(Statement,Scope)
+end
+end
+local function visitScopedBody(Body,Scope)
+visitBody(Body,newScope(Scope))
+end
+
+visitNode=function(Node,Scope)
+if type(Node)~="table"then
+return
+end
+
+if Node.type=="Identifier"then
+if Node.isLocal then
+local Renamed=resolve(Scope,Node.name)
+if Renamed then
+Node.name=Renamed
+end
+end
+return
+elseif Node.type=="LocalStatement"then
+for _,Value in next,arr(Node.init)do
+visitNode(Value,Scope)
+end
+for _,Identifier in next,arr(Node.variables)do
+declare(Scope,Identifier)
+end
+return
+elseif Node.type=="FunctionDeclaration"then
+if Node.isLocal and Node.identifier and Node.identifier.type=="Identifier"then
+declare(Scope,Node.identifier)
+elseif Node.identifier then
+visitNode(Node.identifier,Scope)
+end
+local FunctionScope=newScope(Scope)
+local IsMethod=Node.identifier and Node.identifier.type=="MemberExpression"and Node.identifier.indexer==":"
+for ParameterIndex,Parameter in next,arr(Node.parameters)do
+if Parameter.type=="Identifier"then
+if IsMethod and ParameterIndex==1 and Parameter.name=="self"then
+FunctionScope.Names.self="self"
+else
+declare(FunctionScope,Parameter)
+end
+end
+end
+visitBody(Node.body,FunctionScope)
+return
+elseif Node.type=="NumericForStatement"or Node.type=="ForNumericStatement"then
+visitNode(Node.start,Scope)
+visitNode(Node["end"],Scope)
+visitNode(Node.step,Scope)
+local LoopScope=newScope(Scope)
+if Node.variable then
+declare(LoopScope,Node.variable)
+end
+visitBody(Node.body,LoopScope)
+return
+elseif Node.type=="GenericForStatement"or Node.type=="ForGenericStatement"then
+for _,Iterator in next,arr(Node.iterators)do
+visitNode(Iterator,Scope)
+end
+local LoopScope=newScope(Scope)
+for _,Identifier in next,arr(Node.variables)do
+declare(LoopScope,Identifier)
+end
+visitBody(Node.body,LoopScope)
+return
+elseif Node.type=="IfStatement"then
+for _,Clause in next,arr(Node.clauses)do
+visitNode(Clause.condition,Scope)
+visitScopedBody(Clause.body,Scope)
+end
+return
+elseif Node.type=="WhileStatement"then
+visitNode(Node.condition,Scope)
+visitScopedBody(Node.body,Scope)
+return
+elseif Node.type=="RepeatStatement"then
+local RepeatScope=newScope(Scope)
+visitBody(Node.body,RepeatScope)
+visitNode(Node.condition,RepeatScope)
+return
+elseif Node.type=="DoStatement"then
+visitScopedBody(Node.body,Scope)
+return
+end
+
+for Key,Value in next,Node do
+if Key~="globals"and Key~="comments"and type(Value)=="table"then
+if Value.type then
+visitNode(Value,Scope)
+else
+for _,Child in next,Value do
+visitNode(Child,Scope)
+end
+end
+end
+end
+end
+
+visitBody(ast.body,newScope(nil))
+end
+
+local function randomRenameLocals(ast,RenameFields)
 local localNameSet={}
 local allLocalNodes={}
+local localMemberNodes={}
+local localIndexNodes={}
+local localFieldNames={}
+local tableFieldNodes={}
+
+local function isRenameableField(Name)
+return type(Name)=="string"and not Name:match("^__")
+end
+
+local function hasLocalBase(node)
+if type(node)~="table"then return false end
+if node.type=="Identifier"then return node.isLocal==true end
+if node.type=="MemberExpression"or node.type=="IndexExpression"then
+return hasLocalBase(node.base)
+end
+return false
+end
 
 local function collect(node)
 if type(node)~="table"then return end
 if node.type=="Identifier"and node.isLocal then
 localNameSet[node.name]=true
 allLocalNodes[#allLocalNodes+1]=node
+elseif RenameFields~=false and node.type=="MemberExpression"
+and hasLocalBase(node.base)and node.identifier and node.identifier.name then
+if isRenameableField(node.identifier.name)then
+localMemberNodes[#localMemberNodes+1]=node.identifier
+localFieldNames[node.identifier.name]=true
+end
+elseif RenameFields~=false and node.type=="MemberCallExpression"and hasLocalBase(node.base)
+and node.method and isRenameableField(node.method.name)then
+localMemberNodes[#localMemberNodes+1]=node.method
+localFieldNames[node.method.name]=true
+elseif RenameFields~=false and node.type=="IndexExpression"and hasLocalBase(node.base)
+and node.index and node.index.type=="StringLiteral"then
+if isRenameableField(node.index.value)then
+localIndexNodes[#localIndexNodes+1]=node.index
+localFieldNames[node.index.value]=true
+end
 end
 for k,v in next,node do
 if k~="globals"and k~="comments"then
@@ -12292,6 +12510,26 @@ end
 end
 
 collect(ast)
+
+local function collectTableFields(node)
+if type(node)~="table"then return end
+if node.type=="TableKeyString"or node.type=="MapValue"then
+local key=node.key
+if key and key.type=="Identifier"and isRenameableField(key.name)then
+localFieldNames[key.name]=true
+tableFieldNodes[#tableFieldNodes+1]=key
+end
+end
+for k,v in next,node do
+if k~="globals"and k~="comments"then
+collectTableFields(v)
+end
+end
+end
+
+if RenameFields~=false then
+collectTableFields(ast)
+end
 
 local keepName={}
 for _,g in next,arr(ast.globals)do
@@ -12303,6 +12541,9 @@ for _,g in next,arr(ast.globals)do
 reserved[g.name]=true
 end
 for n in next,localNameSet do
+reserved[n]=true
+end
+for n in next,localFieldNames do
 reserved[n]=true
 end
 
@@ -12377,6 +12618,29 @@ node.name=nameMap[node.name]
 end
 end
 
+local fieldMap={}
+for originalName in next,localFieldNames do
+local randomName=nextName()
+fieldMap[originalName]=randomName
+reserved[randomName]=true
+end
+
+for _,node in next,localMemberNodes do
+if fieldMap[node.name]then
+node.name=fieldMap[node.name]
+end
+end
+for _,node in next,localIndexNodes do
+if fieldMap[node.value]then
+node.value=fieldMap[node.value]
+end
+end
+for _,node in next,tableFieldNodes do
+if fieldMap[node.name]then
+node.name=fieldMap[node.name]
+end
+end
+
 for orig,randomName in next,nameMap do
 if orig~=randomName then
 local found=false
@@ -12416,16 +12680,22 @@ end
 return header
 end
 
-function Renderer.renderMinified(ast)
+function Renderer.renderMinified(ast,RenameLocals,RenameFields,OmitMethodSelf)
 combinedMinifyPass(ast)
-randomRenameLocals(ast)
+if RenameLocals~=false then
+if RenameFields==false then
+renameLocalsLexically(ast)
+else
+randomRenameLocals(ast,RenameFields)
+end
+end
 
 local buf={}
 local header=buildHeader(ast)
 if#header>0 then
 buf[#buf+1]=table_concat(header,"\n").."\n"
 end
-pushBody(buf,{},arr(ast.body))
+pushBody(buf,{OmitMethodSelf=OmitMethodSelf},arr(ast.body))
 return table_concat(buf)
 end
 
@@ -12536,6 +12806,178 @@ end
 return{type="IfStatement",clauses=clauses}
 end
 
+
+
+
+
+local function expr_has_side_effects(Expr)
+local T=Expr and Expr.type
+if not T then
+return false
+end
+if T=="CallExpression"or T=="MemberCallExpression"or T=="StringCallExpression"then
+return true
+end
+if T=="TableConstructorExpression"or T=="FunctionDeclaration"or T=="VarargLiteral"then
+return true
+end
+if T=="MemberExpression"then
+return expr_has_side_effects(Expr.base)or expr_has_side_effects(Expr.identifier)
+end
+if T=="IndexExpression"then
+return expr_has_side_effects(Expr.base)or expr_has_side_effects(Expr.index)
+end
+if T=="UnaryExpression"then
+return expr_has_side_effects(Expr.argument)
+end
+if T=="BinaryExpression"or T=="LogicalExpression"then
+return expr_has_side_effects(Expr.left)or expr_has_side_effects(Expr.right)
+end
+if T=="IfExpression"then
+return expr_has_side_effects(Expr.condition)or expr_has_side_effects(Expr.trueExpr)or expr_has_side_effects(Expr.falseExpr)
+end
+return false
+end
+
+local CompoundTempIndex=0
+local function compound_temp_name(Suffix)
+CompoundTempIndex=CompoundTempIndex+1
+return"_"..Suffix..CompoundTempIndex
+end
+
+local function compound_local(Name,Init)
+return{
+type="LocalStatement",
+variables={{type="Identifier",name=Name,isLocal=true}},
+init={Init},
+}
+end
+
+local function compound_identifier(Name)
+return{type="Identifier",name=Name,isLocal=true}
+end
+
+
+
+local Prefixes,Suffixes
+local function decompose_target(Expr,Prefixes,Suffixes)
+local T=Expr.type
+if T=="IndexExpression"then
+decompose_target(Expr.base,Prefixes,Suffixes)
+table_insert(Suffixes,{Kind="index",Expression=Expr.index})
+elseif T=="MemberExpression"then
+decompose_target(Expr.base,Prefixes,Suffixes)
+table_insert(Suffixes,{Kind="field",Name=Expr.identifier and Expr.identifier.name})
+else
+table_insert(Prefixes,{Node=Expr})
+end
+end
+
+local function reconstruct_target(Prefix,Suffixes)
+local Result=Prefix
+for _,Suffix in ipairs(Suffixes)do
+if Suffix.Kind=="index"then
+Result={
+type="IndexExpression",
+base=Result,
+index=Suffix.Expression,
+indexer="[",
+}
+else
+Result={
+type="MemberExpression",
+base=Result,
+identifier={type="Identifier",name=Suffix.Name,isLocal=false},
+indexer=".",
+}
+end
+end
+return Result
+end
+
+
+
+
+local function deep_copy_node(Node)
+if type(Node)~="table"then
+return Node
+end
+local Copy={}
+for Key,Value in next,Node do
+Copy[Key]=deep_copy_node(Value)
+end
+return Copy
+end
+
+local function convert_compound_assign(Target,Operator,Value)
+local Prefixes,Suffixes={},{}
+decompose_target(Target,Prefixes,Suffixes)
+
+local NeedsSingleEvaluation=false
+for _,Suffix in ipairs(Suffixes)do
+if Suffix.Kind=="index"and expr_has_side_effects(Suffix.Expression)then
+NeedsSingleEvaluation=true
+break
+end
+end
+for _,Prefix in ipairs(Prefixes)do
+if expr_has_side_effects(Prefix.Node)then
+NeedsSingleEvaluation=true
+break
+end
+end
+
+if not NeedsSingleEvaluation then
+return{
+type="AssignmentStatement",
+variables={Target},
+init={
+{
+type="BinaryExpression",
+operator=Operator,
+left=deep_copy_node(Target),
+right=Value,
+},
+},
+}
+end
+
+local Body={}
+local Root=Prefixes[1].Node
+local RootName=nil
+
+if expr_has_side_effects(Root)then
+RootName=compound_temp_name("Base")
+table_insert(Body,compound_local(RootName,Root))
+Root=nil
+end
+
+for SuffixIndex,Suffix in ipairs(Suffixes)do
+if Suffix.Kind=="index"and expr_has_side_effects(Suffix.Expression)then
+local Name=compound_temp_name("Index")
+table_insert(Body,compound_local(Name,Suffix.Expression))
+Suffix.Expression=compound_identifier(Name)
+end
+end
+
+local BuiltRoot=RootName and compound_identifier(RootName)or Root
+local NewTarget=reconstruct_target(BuiltRoot,Suffixes)
+table_insert(Body,{
+type="AssignmentStatement",
+variables={NewTarget},
+init={
+{
+type="BinaryExpression",
+operator=Operator,
+left=deep_copy_node(NewTarget),
+right=Value,
+},
+},
+})
+
+return{type="DoStatement",body=Body}
+end
+
 function convertStatInner(node)
 if not node or type(node)~="table"then return nil end
 local k=node.kind
@@ -12627,19 +13069,7 @@ inParens=false,
 elseif k=="StatCompoundAssign"then
 local opStr=CompoundOpStr[(node.op or 0)+1]
 local binOp=opStr and opStr:sub(1,-2)or"+"
-local varExpr=convertExpr(node.var)
-return{
-type="AssignmentStatement",
-variables={varExpr},
-init={
-{
-type="BinaryExpression",
-operator=binOp,
-left=varExpr,
-right=convertExpr(node.value),
-},
-},
-}
+return convert_compound_assign(convertExpr(node.var),binOp,convertExpr(node.value))
 
 elseif k=="StatTypeAlias"or k=="StatTypeFunction"or k=="StatDeclareGlobal"
 or k=="StatDeclareFunction"or k=="StatDeclareExternType"or k=="StatClass"
@@ -12890,14 +13320,14 @@ Timing:Stop(Script)
 return ast
 end
 
-function Parser:ToSource(Ast,Minify)
+function Parser:ToSource(Ast,Minify,RenameLocals,RenameFields,OmitMethodSelf)
 local Timing=ModuleHandler:GetModule("Timing")
 if Minify==nil then Minify=true end
 
 Timing:Start("Minifer",true)
 local source
 if Minify then
-source=Renderer.renderMinified(Ast)
+source=Renderer.renderMinified(Ast,RenameLocals,RenameFields,OmitMethodSelf)
 else
 source=Renderer.renderPretty(Ast)
 end
@@ -12909,15 +13339,58 @@ end
 return Parser end function __DARKLUA_BUNDLE_MODULES.j()local v=__DARKLUA_BUNDLE_MODULES.cache.j if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.j=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler,Parser=ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Parser")
+local GlobalProxyNames=ModuleHandler:AddModule("GlobalProxyNames")
+
+GlobalProxyNames.Names={
+"typeof",
+"rawequal",
+"tostring",
+"error",
+"pcall",
+"setmetatable",
+"tonumber",
+"unpack",
+"type",
+"pairs",
+"next",
+"getmetatable",
+"rawget",
+"loadstring",
+"_VERSION",
+"newproxy",
+"setfenv",
+"rawset",
+}
+
+for NameIndex=1,#GlobalProxyNames.Names do
+local Name=GlobalProxyNames.Names[NameIndex]
+GlobalProxyNames[Name]=true
+end
+
+return GlobalProxyNames end function __DARKLUA_BUNDLE_MODULES.k()local v=__DARKLUA_BUNDLE_MODULES.cache.k if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.k=v end return v.c end end do local function __modImpl()
+
+local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
+local StepHandler=ModuleHandler:GetModule("StepHandler")
+local Parser=ModuleHandler:GetModule("Parser")
 
 local EncryptStrings=StepHandler:AddStep("EncryptStrings")
 
-local math_floor,string_byte,string_char,string_rep=math.floor,string.byte,string.char,string.rep
-local bit32_bxor,buffer_fromstring,buffer_readu8=bit32.bxor,buffer.fromstring,buffer.readu8
-local math_random,math_randomseed,os_clock=math.random,math.randomseed,os.clock
-local string_sub,table_concat,table_create,table_insert=string.sub,table.concat,table.create,table.insert
-local utf8_char,utf8_codes=utf8.char,utf8.codes
+local math_floor=math.floor
+local string_byte=string.byte
+local string_char=string.char
+local string_rep=string.rep
+local bit32_bxor=bit32.bxor
+local buffer_fromstring=buffer.fromstring
+local buffer_readu8=buffer.readu8
+local math_random=math.random
+local math_randomseed=math.randomseed
+local os_clock=os.clock
+local string_sub=string.sub
+local table_concat=table.concat
+local table_create=table.create
+local table_insert=table.insert
+local utf8_char=utf8.char
+local utf8_codes=utf8.codes
 
 local Alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz{[|]~!#$%&*+,-./;>?@^_`"
 do
@@ -12938,6 +13411,8 @@ local ByteMap={}
 for Index=1,#Alphabet do
 ByteMap[Index-1]=string_byte(Alphabet,Index)
 end
+
+_G.ALPHABET=Alphabet
 
 local function encode_85(StringValue)
 local Pad=(4-#StringValue%4)%4
@@ -13330,14 +13805,20 @@ EncryptStrings.XorEncode=xor_encode
 EncryptStrings.DecoderSource=DecoderSource
 EncryptStrings.Alphabet=Alphabet
 
-return EncryptStrings end function __DARKLUA_BUNDLE_MODULES.k()local v=__DARKLUA_BUNDLE_MODULES.cache.k if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.k=v end return v.c end end do local function __modImpl()
+return EncryptStrings end function __DARKLUA_BUNDLE_MODULES.l()local v=__DARKLUA_BUNDLE_MODULES.cache.l if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.l=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler,Parser=ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Parser")
+local Parser=ModuleHandler:GetModule("Parser")
 
+local StepHandler=ModuleHandler:GetModule("StepHandler")
 local NumbersToExpressions=StepHandler:AddStep("NumbersToExpressions")
-local math_huge,math_max,math_min=math.huge,math.max,math.min
+
+local math_huge=math.huge
+local math_max=math.max
+local math_min=math.min
+
 local table_insert=table.insert
+local table_remove=table.remove
 local string_rep=string.rep
 
 local function is_node(Value)
@@ -13373,7 +13854,8 @@ end
 end
 end
 
-local math_random,math_floor=math.random,math.floor
+local math_random=math.random
+local math_floor=math.floor
 
 local function is_integer(Value)
 return Value==math_floor(Value)and Value~=math_huge and Value~=-math_huge and Value==Value
@@ -13512,12 +13994,10 @@ end
 
 local Seen,UniqueValues={},{}
 for _,Node in next,Literals do
-if Node.type=="NumericLiteral"then
 local Value=tonumber(Node.value)
 if Value~=nil and not Seen[Value]then
 Seen[Value]=true
 table_insert(UniqueValues,Value)
-end
 end
 end
 
@@ -13541,7 +14021,6 @@ end
 local Collected,ValueToId={},{}
 
 for _,Node in next,Literals do
-if Node.type=="NumericLiteral"then
 local Value=tonumber(Node.value)
 if Value~=nil and Transformable[Value]then
 local Id=ValueToId[Value]
@@ -13558,7 +14037,6 @@ Node.type="IndexExpression"
 Node.base={type="Identifier",name="Numbers",isLocal=true}
 Node.index={type="NumericLiteral",value=Id,raw=tostring(Id)}
 Node.indexer="["
-end
 end
 end
 
@@ -13595,15 +14073,20 @@ end
 
 NumbersToExpressions.GenBitExpr=generate_bit_expression
 
-return NumbersToExpressions end function __DARKLUA_BUNDLE_MODULES.l()local v=__DARKLUA_BUNDLE_MODULES.cache.l if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.l=v end return v.c end end do local function __modImpl()
+return NumbersToExpressions end function __DARKLUA_BUNDLE_MODULES.m()local v=__DARKLUA_BUNDLE_MODULES.cache.m if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.m=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler,Logger=ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Logger")
+local StepHandler=ModuleHandler:GetModule("StepHandler")
+local Logger=ModuleHandler:GetModule("Logger")
+local EncryptStrings=__DARKLUA_BUNDLE_MODULES.l()
+local Numbers=__DARKLUA_BUNDLE_MODULES.m()
 
 local Macros=StepHandler:AddStep("Macros")
 local math_random=math.random
 local table_insert=table.insert
-local bit32_bxor,bit32_lshift,bit32_band=bit32.bxor,bit32.lshift,bit32.band
+local bit32_bxor=bit32.bxor
+local bit32_lshift=bit32.lshift
+local bit32_band=bit32.band
 
 local function hash_string(Str)
 local Hash=5381
@@ -13667,13 +14150,12 @@ return
 end
 Pipeline.Decode85Injected=true
 
-local EncryptStringsStep=__DARKLUA_BUNDLE_MODULES.k()
 local ParserModule=ModuleHandler:GetModule("Parser")
 
-if not EncryptStringsStep.CachedDecoderAst then
-EncryptStringsStep.CachedDecoderAst=ParserModule:Parse(EncryptStringsStep.DecoderSource)
+if not EncryptStrings.CachedDecoderAst then
+EncryptStrings.CachedDecoderAst=ParserModule:Parse(EncryptStrings.DecoderSource)
 end
-local DecoderAst=EncryptStringsStep.CachedDecoderAst
+local DecoderAst=EncryptStrings.CachedDecoderAst
 
 for _,Global in next,DecoderAst.globals do
 local Found=false
@@ -13700,7 +14182,7 @@ end
 
 local function make_decode_call(Encoded,Length)
 local Key=math_random(1,255)
-local Mojibaked=__DARKLUA_BUNDLE_MODULES.k().Mojibake(__DARKLUA_BUNDLE_MODULES.k().XorEncode(Encoded,Key))
+local Mojibaked=EncryptStrings.Mojibake(EncryptStrings.XorEncode(Encoded,Key))
 return{
 type="CallExpression",
 base={type="Identifier",name="Decode85",isLocal=true},
@@ -13770,7 +14252,7 @@ if#Str==0 then
 return Arg
 end
 ensure_decoder(Ast,Pipeline)
-local Encoded,Length=__DARKLUA_BUNDLE_MODULES.k().Encode85(Str)
+local Encoded,Length=EncryptStrings.Encode85(Str)
 return make_decode_call(Encoded,Length)
 end,
 ENCNUM=function(Node,_)
@@ -13782,7 +14264,7 @@ local Arg=Arguments[1]
 if Arg.type~="NumericLiteral"then
 return nil
 end
-return __DARKLUA_BUNDLE_MODULES.l().GenBitExpr(Arg.value,2)
+return Numbers.GenBitExpr(Arg.value,2)
 end,
 ENC_STR=function(Node,Ast,Pipeline)
 local Arguments=Node.arguments
@@ -13798,7 +14280,7 @@ if#Str==0 then
 return Arg
 end
 ensure_decoder(Ast,Pipeline)
-local Encoded,Length=__DARKLUA_BUNDLE_MODULES.k().Encode85(Str)
+local Encoded,Length=EncryptStrings.Encode85(Str)
 return make_decode_call(Encoded,Length)
 end,
 COMPRESS=function(Node,Ast,Pipeline)
@@ -13815,7 +14297,7 @@ if#Str==0 then
 return Arg
 end
 ensure_decoder(Ast,Pipeline)
-local Encoded,Length=__DARKLUA_BUNDLE_MODULES.k().Encode85(Str)
+local Encoded,Length=EncryptStrings.Encode85(Str)
 return make_decode_call(Encoded,Length)
 end,
 INDEX_TO_NUM=function(Node,_)
@@ -14126,7 +14608,7 @@ collect_metadata(ast)
 return ast
 end
 
-return Macros end function __DARKLUA_BUNDLE_MODULES.m()local v=__DARKLUA_BUNDLE_MODULES.cache.m if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.m=v end return v.c end end do local function __modImpl()
+return Macros end function __DARKLUA_BUNDLE_MODULES.n()local v=__DARKLUA_BUNDLE_MODULES.cache.n if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.n=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -14169,7 +14651,7 @@ apply(ast)
 return ast
 end
 
-return AddVararg end function __DARKLUA_BUNDLE_MODULES.n()local v=__DARKLUA_BUNDLE_MODULES.cache.n if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.n=v end return v.c end end do local function __modImpl()
+return AddVararg end function __DARKLUA_BUNDLE_MODULES.o()local v=__DARKLUA_BUNDLE_MODULES.cache.o if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.o=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -14284,6 +14766,70 @@ end)
 return Counts
 end
 
+local function is_called_in_loop(Ast,Name)
+local function visit(Node,LoopDepth)
+if not is_node(Node)then
+return false
+end
+if LoopDepth>0 and is_call_to(Node,Name)then
+return true
+end
+
+local ChildLoopDepth=LoopDepth
+if Node.type=="NumericForStatement"
+or Node.type=="ForNumericStatement"
+or Node.type=="GenericForStatement"
+or Node.type=="ForGenericStatement"
+or Node.type=="WhileStatement"
+or Node.type=="RepeatStatement"then
+ChildLoopDepth=ChildLoopDepth+1
+end
+
+for Key,Child in next,Node do
+if Key~="globals"and Key~="comments"and Key~="loc"and type(Child)=="table"then
+if visit(Child,ChildLoopDepth)then
+return true
+end
+end
+end
+return false
+end
+
+return visit(Ast,0)
+end
+
+local function is_simple_function(Function)
+local Body=Function.Function.body or{}
+if#Body~=1 or Body[1].type~="ReturnStatement"then
+return false
+end
+
+local Parameters={}
+for _,Parameter in next,Function.Function.parameters or{}do
+if Parameter.type=="Identifier"then
+Parameters[Parameter.name]=true
+end
+end
+
+local HasCapturedLocal=false
+local function inspect(Node)
+if not is_node(Node)or HasCapturedLocal then
+return
+end
+if Node.type=="Identifier"and Node.isLocal and not Parameters[Node.name]then
+HasCapturedLocal=true
+return
+end
+for _,Child in next,Node do
+if type(Child)=="table"then
+inspect(Child)
+end
+end
+end
+inspect(Body[1].arguments and Body[1].arguments[1])
+return not HasCapturedLocal
+end
+
 local function remove_function(Function)
 if type(Function.Key)=="number"then
 table.remove(Function.Parent,Function.Key)
@@ -14306,6 +14852,42 @@ loc=Call.loc,
 }
 end
 
+local function make_inline_expression(Call,Function)
+local ReturnStatement=Function.Function.body[1]
+local Expression=clone(ReturnStatement.arguments[1])
+local Parameters=Function.Function.parameters or{}
+local Arguments=Call.arguments or{}
+
+local function substitute(Node)
+if not is_node(Node)then
+return
+end
+if Node.type=="Identifier"and Node.isLocal then
+for Index,Parameter in next,Parameters do
+if Parameter.type=="Identifier"and Parameter.name==Node.name and Arguments[Index]then
+for Field in next,Node do
+Node[Field]=nil
+end
+local Replacement=clone(Arguments[Index])
+for Field,Value in next,Replacement do
+Node[Field]=Value
+end
+return
+end
+end
+end
+for _,Child in next,Node do
+if type(Child)=="table"then
+substitute(Child)
+end
+end
+end
+
+substitute(Expression)
+Expression.loc=Call.loc
+return Expression
+end
+
 local function replace_calls(Node,Function)
 if not is_node(Node)then
 return
@@ -14314,7 +14896,9 @@ end
 for Key,Child in next,Node do
 if Key~="globals"and Key~="comments"and Key~="loc"and is_node(Child)then
 if is_call_to(Child,Function.Name)then
-Node[Key]=make_inline_call(Child,Function)
+Node[Key]=is_simple_function(Function)
+and make_inline_expression(Child,Function)
+or make_inline_call(Child,Function)
 else
 replace_calls(Child,Function)
 end
@@ -14331,14 +14915,16 @@ local Function=Functions[FunctionIndex]
 Function.Recursive=is_recursive(Function)
 if not Function.Recursive then
 Function.CallCount=CallCounts[Function.Name]or 0
+Function.CalledInLoop=is_called_in_loop(Ast,Function.Name)
 else
 Function.CallCount=0
+Function.CalledInLoop=false
 end
 end
 
 for FunctionIndex=#Functions,1,-1 do
 local Function=Functions[FunctionIndex]
-if Function.CallCount>0 then
+if Function.CallCount==1 and(not Function.CalledInLoop or is_simple_function(Function))then
 remove_function(Function)
 replace_calls(Ast,Function)
 end
@@ -14350,13 +14936,15 @@ function FunctionInliner:apply(Ast,Pipeline)
 return FunctionInliner.process(Ast)
 end
 
-return FunctionInliner end function __DARKLUA_BUNDLE_MODULES.o()local v=__DARKLUA_BUNDLE_MODULES.cache.o if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.o=v end return v.c end end do local function __modImpl()
+return FunctionInliner end function __DARKLUA_BUNDLE_MODULES.p()local v=__DARKLUA_BUNDLE_MODULES.cache.p if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.p=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
 
 local ControlFlowScrambling=StepHandler:AddStep("ControlFlowScrambling")
-local math_max,math_min,math_random=math.max,math.min,math.random
+local math_max=math.max
+local math_min=math.min
+local math_random=math.random
 
 local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
@@ -14468,15 +15056,24 @@ walk(Ast)
 return Ast
 end
 
-return ControlFlowScrambling end function __DARKLUA_BUNDLE_MODULES.p()local v=__DARKLUA_BUNDLE_MODULES.cache.p if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.p=v end return v.c end end do local function __modImpl()
+return ControlFlowScrambling end function __DARKLUA_BUNDLE_MODULES.q()local v=__DARKLUA_BUNDLE_MODULES.cache.q if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.q=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler,Logger=ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Logger")
+local StepHandler=ModuleHandler:GetModule("StepHandler")
+local Logger=ModuleHandler:GetModule("Logger")
 
 local ControlFlowFlattening=StepHandler:AddStep("ControlFlowFlattening")
-local math_floor,math_max,math_random=math.floor,math.max,math.random
-local bit32_bxor=bit32.bxor
-local table_insert,table_remove,table_sort=table.insert,table.remove,table.sort
+local math_floor=math.floor
+local math_max=math.max
+local math_random=math.random
+
+
+
+local table_insert
+local table_remove
+local table_insert=table.insert
+local table_remove=table.remove
+local table_sort=table.sort
 local ExitToken=4294967295
 
 local function is_node(Value)
@@ -14490,9 +15087,6 @@ end
 local function generate_name(Prefix)
 return Prefix..tostring(math_random(100000,999999))
 end
-
-
-
 
 
 local function make_identifier(Name)
@@ -14565,14 +15159,9 @@ end
 
 
 
-
-
 local function new_block(Token)
 return{token=Token,stmts={},isReturn=false}
 end
-
-
-
 
 
 local function push_loop(LoopStack,BreakToken,ContinueToken)
@@ -14596,8 +15185,6 @@ return LoopStack[#LoopStack].continueToken
 end
 return nil
 end
-
-
 
 
 
@@ -14643,12 +15230,45 @@ end
 
 
 local function process_statements(Statements,CurrentBlock,LoopStack)
-for _,Statement in next,Statements do local __DARKLUA_CONTINUE_188=false repeat
-if not is_node(Statement)then __DARKLUA_CONTINUE_188=true
+for _,Statement in next,Statements do local __DARKLUA_CONTINUE_221=false repeat
+if not is_node(Statement)then __DARKLUA_CONTINUE_221=true
 break
 end
 
 local StmtType=Statement.type
+
+
+
+
+
+if StmtType=="LocalStatement"then
+local Names={}
+for _,Variable in next,Statement.variables do
+Names[#Names+1]=Variable.name
+end
+Declarations[#Declarations+1]=make_local_declaration(Names,{})
+if#(Statement.init or{})>0 then
+CurrentBlock.stmts[#CurrentBlock.stmts+1]={
+type="AssignmentStatement",
+variables=Statement.variables,
+init=Statement.init,
+}
+end __DARKLUA_CONTINUE_221=true
+break
+end
+
+if StmtType=="FunctionDeclaration"and Statement.isLocal and Statement.identifier then
+local Name=Statement.identifier.name
+Declarations[#Declarations+1]=make_local_declaration({Name},{})
+Statement.isLocal=false
+Statement.identifier=nil
+CurrentBlock.stmts[#CurrentBlock.stmts+1]={
+type="AssignmentStatement",
+variables={make_identifier(Name)},
+init={Statement},
+}__DARKLUA_CONTINUE_221=true
+break
+end
 
 if StmtType=="ReturnStatement"then
 CurrentBlock.stmts[#CurrentBlock.stmts+1]=Statement
@@ -14939,7 +15559,7 @@ end
 
 else
 CurrentBlock.stmts[#CurrentBlock.stmts+1]=Statement
-end __DARKLUA_CONTINUE_188=true until true if not __DARKLUA_CONTINUE_188 then break end
+end __DARKLUA_CONTINUE_221=true until true if not __DARKLUA_CONTINUE_221 then break end
 end
 return CurrentBlock
 end
@@ -14958,8 +15578,6 @@ end
 
 return Blocks,Declarations
 end
-
-
 
 
 
@@ -15062,8 +15680,6 @@ end
 
 
 
-
-
 local function build_state_machine(Blocks,Declarations)
 
 local TokenSet={}
@@ -15163,8 +15779,6 @@ end
 
 
 
-
-
 function ControlFlowFlattening:apply(ast,pipeline)
 local Metadata=pipeline.MacroMetadata or{}
 local Strength=pipeline.Config.Steps.ControlFlowFlattening.Strength or 0
@@ -15209,6 +15823,21 @@ end
 return false
 end
 
+local function contains_nested_function(Node)
+if type(Node)~="table"then
+return false
+end
+if Node.type=="FunctionDeclaration"or Node.type=="FunctionExpression"then
+return true
+end
+for _,Value in next,Node do
+if type(Value)=="table"and contains_nested_function(Value)then
+return true
+end
+end
+return false
+end
+
 local function walk(Node)
 if not is_node(Node)then
 return
@@ -15224,8 +15853,9 @@ local ShouldFlatten=not(Meta.OMIT or Meta.OMIT_FUNCTION or Meta.OMIT_CFF)
 local FunctionName=Node.identifier and Node.identifier.name
 local IsRecursive=FunctionName and has_recursive_call(Node.body,FunctionName,{})or false
 local HasLoop=contains_loop(Node.body,{})
+local HasNestedFunction=contains_nested_function(Node.body)
 
-if ShouldFlatten and not IsRecursive and not HasLoop and Node.body then
+if ShouldFlatten and not IsRecursive and not HasLoop and not HasNestedFunction and Node.body then
 local Blocks,Declarations=flatten_body(Node.body)
 if#Blocks>1 then
 if DeadCode then
@@ -15253,7 +15883,7 @@ walk(ast)
 return ast
 end
 
-return ControlFlowFlattening end function __DARKLUA_BUNDLE_MODULES.q()local v=__DARKLUA_BUNDLE_MODULES.cache.q if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.q=v end return v.c end end do local function __modImpl()
+return ControlFlowFlattening end function __DARKLUA_BUNDLE_MODULES.r()local v=__DARKLUA_BUNDLE_MODULES.cache.r if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.r=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -15445,7 +16075,7 @@ walk_transform(ast)
 return ast
 end
 
-return ArithmeticToExpression end function __DARKLUA_BUNDLE_MODULES.r()local v=__DARKLUA_BUNDLE_MODULES.cache.r if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.r=v end return v.c end end do local function __modImpl()
+return ArithmeticToExpression end function __DARKLUA_BUNDLE_MODULES.s()local v=__DARKLUA_BUNDLE_MODULES.cache.s if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.s=v end return v.c end end do local function __modImpl()
 
 
 
@@ -15691,16 +16321,21 @@ Registered.Build(Context,CompatibleFunctions,ExpectedFunctionHash,LuneCompatibil
 end
 end
 
-return AntiTamperChecks end function __DARKLUA_BUNDLE_MODULES.s()local v=__DARKLUA_BUNDLE_MODULES.cache.s if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.s=v end return v.c end end do local function __modImpl()
+return AntiTamperChecks end function __DARKLUA_BUNDLE_MODULES.t()local v=__DARKLUA_BUNDLE_MODULES.cache.t if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.t=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler,Parser,Config,Logger,VmCompiler=
-ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Parser"),ModuleHandler:GetModule("Config"),ModuleHandler:GetModule("Logger"),ModuleHandler:GetModule("VmCompiler")
 
-local Vmify=StepHandler:AddStep("Vmify")
-local table_insert=table.insert
+local Parser=ModuleHandler:GetModule("Parser")
+local Config=ModuleHandler:GetModule("Config")
+local Logger=ModuleHandler:GetModule("Logger")
+local VmCompiler=ModuleHandler:GetModule("VmCompiler")
 
 local Renderer=__DARKLUA_BUNDLE_MODULES.i()
+
+local StepHandler=ModuleHandler:GetModule("StepHandler")
+local Vmify=StepHandler:AddStep("Vmify")
+
+local table_insert=table.insert
 
 Vmify.InjectedStatements={}
 
@@ -15757,6 +16392,51 @@ end
 function Vmify:apply(ast,Pipeline)
 Pipeline.Ast=ast
 build_macro_registry(Pipeline)
+if Pipeline.Config.Security.Level=="Fast"then
+local function captures_loop_variable(Node,Name,FunctionDepth)
+if type(Node)~="table"then
+return false
+end
+if Node.type=="Identifier"and Node.isLocal and Node.name==Name and FunctionDepth>0 then
+return true
+end
+local ChildFunctionDepth=FunctionDepth
+if Node.type=="FunctionDeclaration"or Node.type=="FunctionExpression"then
+ChildFunctionDepth=ChildFunctionDepth+1
+end
+for Key,Value in next,Node do
+if Key~="globals"and Key~="comments"then
+if captures_loop_variable(Value,Name,ChildFunctionDepth)then
+return true
+end
+end
+end
+return false
+end
+
+local function preserve_loop_captures(Node)
+if type(Node)~="table"then
+return
+end
+if(Node.type=="NumericForStatement"or Node.type=="ForNumericStatement")
+and Node.variable and captures_loop_variable(Node.body,Node.variable.name,0)then
+table.insert(Node.body,1,{
+type="LocalStatement",
+variables={{type="Identifier",name=Node.variable.name,isLocal=true}},
+init={{type="Identifier",name=Node.variable.name,isLocal=true}},
+})
+end
+for Key,Value in next,Node do
+if Key~="globals"and Key~="comments"then
+preserve_loop_captures(Value)
+end
+end
+end
+
+preserve_loop_captures(ast)
+Pipeline.__performanceNative=true
+return ast
+end
 
 
 
@@ -15851,7 +16531,7 @@ FileSystem.writeFile("src/Temp/TempVmifyAst.json",Serde.encode("json",ast,true))
 end)
 end
 
-local OutputSource=VmCompiler.CompileChunk(ast,Pipeline.MacroMetadata,Pipeline.Config.Compiler)
+local OutputSource=VmCompiler.CompileChunk(ast,Pipeline.MacroMetadata,Pipeline.Config.Compiler,Pipeline.Config.DeveloperSettings.VmSecurity)
 
 
 
@@ -15885,13 +16565,13 @@ end
 return ast
 end
 
-return Vmify end function __DARKLUA_BUNDLE_MODULES.t()local v=__DARKLUA_BUNDLE_MODULES.cache.t if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.t=v end return v.c end end do local function __modImpl()
+return Vmify end function __DARKLUA_BUNDLE_MODULES.u()local v=__DARKLUA_BUNDLE_MODULES.cache.u if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.u=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
 local VmCompiler=ModuleHandler:GetModule("VmCompiler")
-local EncryptStrings=__DARKLUA_BUNDLE_MODULES.k()
-local AntiTamperChecks=__DARKLUA_BUNDLE_MODULES.s()
+local EncryptStrings=__DARKLUA_BUNDLE_MODULES.l()
+local AntiTamperChecks=__DARKLUA_BUNDLE_MODULES.t()
 
 local AntiTamper=StepHandler:AddStep("AntiTamper")
 
@@ -15929,7 +16609,7 @@ AddCheck=AddCheck,
 
 local AllChecks=table.concat(Checks,"\n")
 if UseVm then
-local Vmify=__DARKLUA_BUNDLE_MODULES.t()
+local Vmify=__DARKLUA_BUNDLE_MODULES.u()
 Vmify:inject(AllChecks)
 else
 VmCompiler.ExtraEnvChecks[#VmCompiler.ExtraEnvChecks+1]=AllChecks
@@ -15938,7 +16618,7 @@ end
 return ast
 end
 
-return AntiTamper end function __DARKLUA_BUNDLE_MODULES.u()local v=__DARKLUA_BUNDLE_MODULES.cache.u if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.u=v end return v.c end end do local function __modImpl()
+return AntiTamper end function __DARKLUA_BUNDLE_MODULES.v()local v=__DARKLUA_BUNDLE_MODULES.cache.v if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.v=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -16092,7 +16772,7 @@ end
 return ast
 end
 
-return BoolToExpression end function __DARKLUA_BUNDLE_MODULES.v()local v=__DARKLUA_BUNDLE_MODULES.cache.v if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.v=v end return v.c end end do local function __modImpl()
+return BoolToExpression end function __DARKLUA_BUNDLE_MODULES.w()local v=__DARKLUA_BUNDLE_MODULES.cache.w if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.w=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -16172,43 +16852,14 @@ end
 return ast
 end
 
-return PadPayload end function __DARKLUA_BUNDLE_MODULES.w()local v=__DARKLUA_BUNDLE_MODULES.cache.w if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.w=v end return v.c end end do local function __modImpl()
-
-local GlobalProxyNames={
-Names={
-"typeof",
-"rawequal",
-"tostring",
-"error",
-"pcall",
-"setmetatable",
-"tonumber",
-"unpack",
-"type",
-"pairs",
-"next",
-"getmetatable",
-"rawget",
-"loadstring",
-"_VERSION",
-"newproxy",
-"setfenv",
-"rawset",
-},
-}
-
-for NameIndex=1,#GlobalProxyNames.Names do
-local Name=GlobalProxyNames.Names[NameIndex]
-GlobalProxyNames[Name]=true
-end
-
-return GlobalProxyNames end function __DARKLUA_BUNDLE_MODULES.x()local v=__DARKLUA_BUNDLE_MODULES.cache.x if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.x=v end return v.c end end do local function __modImpl()
+return PadPayload end function __DARKLUA_BUNDLE_MODULES.x()local v=__DARKLUA_BUNDLE_MODULES.cache.x if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.x=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler=ModuleHandler:GetModule("StepHandler")
-local GlobalProxyNames=__DARKLUA_BUNDLE_MODULES.x()
+local GlobalProxyNames=ModuleHandler:GetModule("GlobalProxyNames")
 
+local StepHandler=ModuleHandler:GetModule("StepHandler")
 local ConstantArray=StepHandler:AddStep("ConstantArray")
+
 local table_insert=table.insert
 
 local function is_node(Value)
@@ -16395,16 +17046,22 @@ end
 return ConstantArray end function __DARKLUA_BUNDLE_MODULES.y()local v=__DARKLUA_BUNDLE_MODULES.cache.y if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.y=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler,Parser=ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Parser")
+local StepHandler=ModuleHandler:GetModule("StepHandler")
+local Parser=ModuleHandler:GetModule("Parser")
 
 local SplitStrings=StepHandler:AddStep("SplitStrings")
+
+local math_floor=math.floor
 local math_random=math.random
+local math_max=math.max
 local string_sub=string.sub
 local table_insert=table.insert
 
-local Alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz}~!#$%&()*+,-./:;<>?@^_"
+local Alphabet=_G.ALPHABET
 
-local MinChunkLength,MaxChunkLength=2,5
+local MinChunkLength=2
+local MinChunkPercentage=10
+local MaxChunkPercentage=20
 
 local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
@@ -16542,23 +17199,24 @@ if#Eligible==0 then
 return ast
 end
 
-for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_253=false repeat
+for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_289=false repeat
 local Value=Entry.Node.value
 
 local Chunks={}
+local StringLength=#Value
 local Position=1
-while Position<=#Value do
-local Remaining=#Value-Position+1
-if Remaining<=MaxChunkLength then
+while Position<=StringLength do
+local Remaining=StringLength-Position+1
+local ChunkLength=math_max(MinChunkLength,math_floor(StringLength*math_random(MinChunkPercentage,MaxChunkPercentage)/100))
+if Remaining<=ChunkLength then
 Chunks[#Chunks+1]=string_sub(Value,Position)
 break
 end
-local ChunkLength=math_random(MinChunkLength,MaxChunkLength)
 Chunks[#Chunks+1]=string_sub(Value,Position,Position+ChunkLength-1)
 Position=Position+ChunkLength
 end
 
-if#Chunks<2 then __DARKLUA_CONTINUE_253=true
+if#Chunks<2 then __DARKLUA_CONTINUE_289=true
 break
 end
 
@@ -16583,13 +17241,10 @@ Entry.Node[Key]=nil
 end
 for Key,Value in next,Replacement do
 Entry.Node[Key]=Value
-end __DARKLUA_CONTINUE_253=true until true if not __DARKLUA_CONTINUE_253 then break end
+end __DARKLUA_CONTINUE_289=true until true if not __DARKLUA_CONTINUE_289 then break end
 end
 
-if not SplitStrings.CachedDecoderAst then
-SplitStrings.CachedDecoderAst=Parser:Parse(DecoderSource)
-end
-local DecoderAst=SplitStrings.CachedDecoderAst
+local DecoderAst=Parser:Parse(DecoderSource)
 
 for _,Global in next,DecoderAst.globals do
 local Found=false
@@ -16615,10 +17270,11 @@ return SplitStrings end function __DARKLUA_BUNDLE_MODULES.z()local v=__DARKLUA_B
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
-local GlobalProxyNames=__DARKLUA_BUNDLE_MODULES.x()
+local GlobalProxyNames=ModuleHandler:GetModule("GlobalProxyNames")
 
 local AddProto=StepHandler:AddStep("AddProto")
-local table_insert,table_remove=table.insert,table.remove
+local table_insert=table.insert
+local table_remove=table.remove
 
 local function is_local_statement(Statement,Name)
 return Statement.type=="LocalStatement"
@@ -16790,7 +17446,8 @@ local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
 
 local ProxifyLocals=StepHandler:AddStep("ProxifyLocals")
-local table_insert,table_remove=table.insert,table.remove
+local table_insert=table.insert
+local table_remove=table.remove
 
 local function is_node(Value)
 return type(Value)=="table"and type(Value.type)=="string"
@@ -17038,12 +17695,12 @@ elseif type(Child)=="table"then
 WalkProxify(Child)
 end
 end
-for Field,Value in next,Node do local __DARKLUA_CONTINUE_288=false repeat
+for Field,Value in next,Node do local __DARKLUA_CONTINUE_324=false repeat
 if type(Field)=="string"then
-if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_288=true
+if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_324=true
 break
 end
-if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_288=true
+if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_324=true
 break
 end
 if is_node(Value)then
@@ -17051,7 +17708,7 @@ WalkProxify(Value)
 elseif type(Value)=="table"then
 WalkProxify(Value)
 end
-end __DARKLUA_CONTINUE_288=true until true if not __DARKLUA_CONTINUE_288 then break end
+end __DARKLUA_CONTINUE_324=true until true if not __DARKLUA_CONTINUE_324 then break end
 end
 end
 
@@ -17060,6 +17717,9 @@ function ProxifyLocals:apply(ast,pipeline)
 
 
 if pipeline and pipeline.__vmRuntimeApplied then
+return ast
+end
+if pipeline.__performanceNative then
 return ast
 end
 push_scope()
@@ -17071,17 +17731,32 @@ end
 return ProxifyLocals end function __DARKLUA_BUNDLE_MODULES.B()local v=__DARKLUA_BUNDLE_MODULES.cache.B if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.B=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler,Parser=ModuleHandler:GetModule("StepHandler"),ModuleHandler:GetModule("Parser")
+local StepHandler=ModuleHandler:GetModule("StepHandler")
+local Parser=ModuleHandler:GetModule("Parser")
 
 local Compression=StepHandler:AddStep("Compression")
-local math_ceil,math_max=math.ceil,math.max
-local table_concat,table_sort=table.concat,table.sort
+local math_ceil=math.ceil
+local math_max=math.max
+local table_concat=table.concat
+local table_sort=table.sort
 
-local WindowSize,MinMatch,MaxMatch=4095,3,18
+local WindowSize=4095
+local MinMatch=3
+local MaxMatch=18
 
-local buffer_create,buffer_fromstring,buffer_tostring,buffer_readu8,buffer_readu32,buffer_writeu8,buffer_writeu32=buffer.create,buffer.fromstring,buffer.tostring,buffer.readu8,buffer.readu32,buffer.writeu8,buffer.writeu32
+local buffer_create=buffer.create
+local buffer_fromstring=buffer.fromstring
+local buffer_tostring=buffer.tostring
+local buffer_readu8=buffer.readu8
+local buffer_readu32=buffer.readu32
+local buffer_writeu8=buffer.writeu8
+local buffer_writeu32=buffer.writeu32
 
-local bit32_band,bit32_bor,bit32_lshift,bit32_rshift,bit32_btest=bit32.band,bit32.bor,bit32.lshift,bit32.rshift,bit32.btest
+local bit32_band=bit32.band
+local bit32_bor=bit32.bor
+local bit32_lshift=bit32.lshift
+local bit32_rshift=bit32.rshift
+local bit32_btest=bit32.btest
 
 function Compression:apply(Ast,Pipeline)
 local Source=Parser:ToSource(Ast,true)
@@ -17299,7 +17974,8 @@ end
 
 return Watermark end function __DARKLUA_BUNDLE_MODULES.D()local v=__DARKLUA_BUNDLE_MODULES.cache.D if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.D=v end return v.c end end do local function __modImpl()
 
-local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
+local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()__DARKLUA_BUNDLE_MODULES.k()
+
 
 local StepHandler=ModuleHandler:AddModule("StepHandler")
 
@@ -17319,9 +17995,9 @@ if StepsConfig and StepsConfig.Enabled==false then
 return ast
 end
 
-local Timing=ModuleHandler:GetModule("Timing")
 Timing:Start(Name,true)
-local Applied,EndTime=Step:apply(ast,pipeline),Timing:Stop(Name)
+local Applied=Step:apply(ast,pipeline)
+Timing:Stop(Name)
 
 return Applied or ast
 end
@@ -17329,19 +18005,19 @@ end
 function StepHandler:CreateDefaultSteps()
 local Steps={}
 Timing:Start("Register",true)
-Insert(Steps,__DARKLUA_BUNDLE_MODULES.m())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.n())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.o())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.p())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.q())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.r())
+Insert(Steps,__DARKLUA_BUNDLE_MODULES.s())
+Insert(Steps,__DARKLUA_BUNDLE_MODULES.v())
+Insert(Steps,__DARKLUA_BUNDLE_MODULES.m())
+Insert(Steps,__DARKLUA_BUNDLE_MODULES.w())
+Insert(Steps,__DARKLUA_BUNDLE_MODULES.x())
+
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.u())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.l())
-Insert(Steps,__DARKLUA_BUNDLE_MODULES.v())
-Insert(Steps,__DARKLUA_BUNDLE_MODULES.w())
-
-Insert(Steps,__DARKLUA_BUNDLE_MODULES.t())
-Insert(Steps,__DARKLUA_BUNDLE_MODULES.k())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.y())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.z())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.A())
@@ -17526,7 +18202,7 @@ Opcodes.Standard={
 "ADD","SUB","MUL","DIV","IDIV","MOD","POW","CONCAT",
 "EQ","NE","LT","LE",
 "UNM","BNOT","NOT","LEN",
-"CLOSURE","VARARG","SELF","CRASH",
+"CLOSURE","CLOSEUPVALUES","VARARG","SELF","CRASH",
 "LOAD_TMP","STORE_TMP",
 "IMPL_ADD","IMPL_SUB","IMPL_MUL","IMPL_DIV",
 "IMPL_MOD","IMPL_POW","IMPL_CONCAT",
@@ -17668,13 +18344,19 @@ end
 return CompilerOptions end function __DARKLUA_BUNDLE_MODULES.I()local v=__DARKLUA_BUNDLE_MODULES.cache.I if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.I=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local Scope,Proto,Opcodes=ModuleHandler:GetModule("Scope"),ModuleHandler:GetModule("Proto"),ModuleHandler:GetModule("Opcodes")
+local Scope=ModuleHandler:GetModule("Scope")
+local Proto=ModuleHandler:GetModule("Proto")
+local Opcodes=ModuleHandler:GetModule("Opcodes")
 local CompilerOptions=__DARKLUA_BUNDLE_MODULES.I()
 
 local Compiler=ModuleHandler:AddModule("Compiler")
 Compiler.__index=Compiler
-local math_floor,math_max,math_random=math.floor,math.max,math.random
-local table_create,table_insert,table_remove=table.create,table.insert,table.remove
+local math_floor=math.floor
+local math_max=math.max
+local math_random=math.random
+local table_create=table.create
+local table_insert=table.insert
+local table_remove=table.remove
 
 function Compiler.New()
 return setmetatable({
@@ -18315,6 +18997,7 @@ Protocol:PatchJump(JumpToBody,Protocol:GetInstructionCount())
 Protocol:Emit(Opcodes.MOVE,VariableSlot,BaseVal)
 self:CompileStatements(Protocol,Scope.New(ScopeData),ExpressionNode.body)
 PatchLoopContinues(Protocol)
+Protocol:Emit(Opcodes.CLOSEUPVALUES,VariableSlot)
 Protocol:Emit(Opcodes.ADD,BaseVal,BaseVal,BaseVal+2)
 Protocol:Emit(Opcodes.JUMP,0,BodyStart,0)
 PatchLoopBreaks(Protocol,JumpExit,JumpExit2)
@@ -18425,7 +19108,7 @@ while OldPosition<OriginalLen do
 OldPosition=OldPosition+1
 NewPosition=NewPosition+1
 OldToNew[OldPosition]=NewPosition
-if#FakeOpcodeIds>0 and math_random(1,10)<=2 then
+if#FakeOpcodeIds>0 and math_random(1,10)<=(self.VmSecurity.ScaleTemplate or 2)then
 local FakeOpcodeId=FakeOpcodeIds[math_random(1,#FakeOpcodeIds)]
 NewCode[NewPosition]={FakeOpcodeId,math_random(0,255),math_random(0,255),math_random(0,255)}
 NewPosition=NewPosition+1
@@ -18535,7 +19218,8 @@ local GenerateIdentifier=ModuleHandler:AddModule("GenerateIdentifer")
 
 local string_char=string.char
 local math_random=math.random
-local table_concat,table_create=table.concat,table.create
+local table_concat=table.concat
+local table_create=table.create
 
 local LuauKeywords={
 ["and"]=true,["break"]=true,["do"]=true,["else"]=true,
@@ -18579,9 +19263,11 @@ end
 
 return GenerateIdentifier end function __DARKLUA_BUNDLE_MODULES.K()local v=__DARKLUA_BUNDLE_MODULES.cache.K if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.K=v end return v.c end end do local function __modImpl()
 
-local ModuleHandler,GenerateIdentifer=__DARKLUA_BUNDLE_MODULES.a(),__DARKLUA_BUNDLE_MODULES.K()
+local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
+local GenerateIdentifer=__DARKLUA_BUNDLE_MODULES.K()
 
-local VmCompiler,EncryptStrings=ModuleHandler:AddModule("VmCompiler"),__DARKLUA_BUNDLE_MODULES.k()
+local VmCompiler=ModuleHandler:AddModule("VmCompiler")
+local EncryptStrings=__DARKLUA_BUNDLE_MODULES.l()
 local CompilerOptions=__DARKLUA_BUNDLE_MODULES.I()__DARKLUA_BUNDLE_MODULES.F()__DARKLUA_BUNDLE_MODULES.G()__DARKLUA_BUNDLE_MODULES.H()__DARKLUA_BUNDLE_MODULES.J()
 
 
@@ -18589,11 +19275,25 @@ local CompilerOptions=__DARKLUA_BUNDLE_MODULES.I()__DARKLUA_BUNDLE_MODULES.F()__
 
 
 
-local Scope,Proto,Opcodes,Compiler=ModuleHandler:GetModule("Scope"),ModuleHandler:GetModule("Proto"),ModuleHandler:GetModule("Opcodes"),ModuleHandler:GetModule("Compiler")
-local bit32_bxor,bit32_lshift,bit32_rshift=bit32.bxor,bit32.lshift,bit32.rshift
-local math_floor,math_random=math.floor,math.random
-local string_byte,string_char,string_format,string_gsub,string_sub=string.byte,string.char,string.format,string.gsub,string.sub
-local table_concat,table_create,table_sort=table.concat,table.create,table.sort
+local Scope=ModuleHandler:GetModule("Scope")
+local Proto=ModuleHandler:GetModule("Proto")
+local Opcodes=ModuleHandler:GetModule("Opcodes")
+local Compiler=ModuleHandler:GetModule("Compiler")
+local bit32_bxor=bit32.bxor
+local bit32_lshift=bit32.lshift
+local bit32_rshift=bit32.rshift
+local math_floor=math.floor
+local math_random=math.random
+local string_byte=string.byte
+local string_char=string.char
+local string_format=string.format
+local string_gsub=string.gsub
+local string_sub=string.sub
+local table_concat=table.concat
+local table_create=table.create
+local table_sort=table.sort
+local table_unpack=table.unpack
+local math_min=math.min
 
 
 
@@ -18648,11 +19348,11 @@ end
 
 local function SerializeCode(CompilerInstance,ProtocolNode)
 local InstructionCount=#ProtocolNode.Code
-local Bytes={}
+local ByteValues=table_create(InstructionCount*14)
 local ByteCount=0
 local function AppendByte(ByteValue)
 ByteCount=ByteCount+1
-Bytes[ByteCount]=string_char(ByteValue)
+ByteValues[ByteCount]=ByteValue
 end
 local function AppendValue(Value)
 Value=Value%4294967296
@@ -18695,7 +19395,12 @@ end
 AppendValue(RawValue)
 end
 end
-local RawCode=table_concat(Bytes)
+local Chunks={}
+for StartIndex=1,ByteCount,4096 do
+local EndIndex=math_min(StartIndex+4095,ByteCount)
+Chunks[#Chunks+1]=string_char(table_unpack(ByteValues,StartIndex,EndIndex))
+end
+local RawCode=table_concat(Chunks)
 local EncodedCode=RawCode
 local UncompressedLength=0
 if CompilerInstance.StringCompression then
@@ -18790,16 +19495,21 @@ return table_concat(XoredBytes),Lengths
 end
 
 local function ProtectPayload(Payload,PayloadKey)
-local ProtectedBytes={}
+local ProtectedValues=table_create(#Payload)
 local State=PayloadKey
 for Position=1,#Payload do
 State=bit32_bxor(State,bit32_lshift(Position%65536,16))
 State=bit32_bxor(State,bit32_rshift(State,13))
 State=bit32_bxor(State,bit32_lshift(State,7))%4294967296
 local Mask=bit32_bxor(PayloadKey,State)%256
-ProtectedBytes[Position]=string_char(bit32_bxor(string_byte(Payload,Position),Mask))
+ProtectedValues[Position]=bit32_bxor(string_byte(Payload,Position),Mask)
 end
-return table_concat(ProtectedBytes)
+local Chunks={}
+for StartIndex=1,#Payload,4096 do
+local EndIndex=math_min(StartIndex+4095,#Payload)
+Chunks[#Chunks+1]=string_char(table_unpack(ProtectedValues,StartIndex,EndIndex))
+end
+return table_concat(Chunks)
 end
 
 local function SerializePayload(CompilerInstance)
@@ -18845,6 +19555,19 @@ AppendPayloadValue(Bytes,ProtocolNode.NumParams)
 AppendPayloadValue(Bytes,ProtocolNode.IsVararg and 1 or 0)
 AppendPayloadValue(Bytes,(ProtocolNode.MaxSlot or ProtocolNode.Scope.NextSlot)-1)
 AppendPayloadValue(Bytes,ProtocolNode.OpcodeKey)
+local HasRegisterCaptures=false
+for _,Subproto in next,ProtocolNode.Subprotos do
+for _,Reference in next,Subproto.UpvalueReferences do
+if Reference[1]==0 then
+HasRegisterCaptures=true
+break
+end
+end
+if HasRegisterCaptures then
+break
+end
+end
+AppendPayloadValue(Bytes,HasRegisterCaptures and 1 or 0)
 end
 
 local PayloadKey=math_random(1,255)
@@ -18904,7 +19627,9 @@ return table_concat(Checks,"\n")
 end
 
 local OpcodeTemplates={
-MOVE={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]]","local RegisterValue = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = RegisterValue","if InstructionBuffer[2] ~= InstructionBuffer[3] then Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] end","local _MoveSource = InstructionBuffer[3]; Registers[InstructionBuffer[2]] = Registers[_MoveSource]","Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[2] - InstructionBuffer[2] + InstructionBuffer[3]]"},
+MOVE={
+"local SourceBox = UpvalueBoxes[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = SourceBox and SourceBox[1] or Registers[InstructionBuffer[3]]; local DestinationBox = UpvalueBoxes[InstructionBuffer[2]]; if DestinationBox then DestinationBox[1] = Registers[InstructionBuffer[2]] end",
+},
 LOADNUM={"Registers[InstructionBuffer[2]] = ProtoNumbers[InstructionBuffer[3]]","local LoadedNumber = ProtoNumbers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LoadedNumber","Registers[InstructionBuffer[2]] = ProtoNumbers[InstructionBuffer[3]]; local DiscardedRead = Registers[InstructionBuffer[2]]","local _LoadedNumberIndex = InstructionBuffer[3]; Registers[InstructionBuffer[2]] = ProtoNumbers[_LoadedNumberIndex]"},
 LOADSTR={"Registers[InstructionBuffer[2]] = Strings[InstructionBuffer[3]]","local LoadedString = Strings[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = LoadedString","local _LoadedStringIndex = InstructionBuffer[3]; Registers[InstructionBuffer[2]] = Strings[_LoadedStringIndex]"},
 LOADBOOL={"Registers[InstructionBuffer[2]] = InstructionBuffer[3] ~= 0","if InstructionBuffer[3] ~= 0 then Registers[InstructionBuffer[2]] = true else Registers[InstructionBuffer[2]] = false end","local BoolResult = InstructionBuffer[3] ~= 0; Registers[InstructionBuffer[2]] = BoolResult","Registers[InstructionBuffer[2]] = (InstructionBuffer[3] ~= 0) == true"},
@@ -18914,15 +19639,13 @@ SUPER_GETGLOBAL_CALL={
 [=[
             local SuperFunction = Env[Strings[InstructionBuffer[3]]]
             local SuperClosureData = ClosureRegistry[SuperFunction]
-            local SuperResult
             if SuperClosureData then
-                SuperResult = Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%))
+                Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)
             else
-                SuperResult = Pack(SuperFunction())
+                Registers[InstructionBuffer[2]] = SuperFunction()
             end
-            Registers[InstructionBuffer[2]] = SuperResult[1]
         ]=],
-"local SuperFunction = Env[Strings[InstructionBuffer[3]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; local SuperResult = SuperClosureData and Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)) or Pack(SuperFunction()); Registers[InstructionBuffer[2]] = SuperResult[1]",
+"local SuperFunction = Env[Strings[InstructionBuffer[3]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; if SuperClosureData then Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%) else Registers[InstructionBuffer[2]] = SuperFunction() end",
 },
 SETGLOBAL={"Env[Strings[InstructionBuffer[3]]] = Registers[InstructionBuffer[2]]","local GlobalKey = Strings[InstructionBuffer[3]]; Env[GlobalKey] = Registers[InstructionBuffer[2]]","local EnvironmentRef = Env; local ValueReference = Registers[InstructionBuffer[2]]; EnvironmentRef[Strings[InstructionBuffer[3]]] = ValueReference"},
 GETUPVAL={"Registers[InstructionBuffer[2]] = UpvaluesList[InstructionBuffer[3]][1]","local UpvalueBox = UpvaluesList[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = UpvalueBox[1]","local UpvalueIndex = InstructionBuffer[3]; local UpvalueSource = UpvaluesList[UpvalueIndex]; Registers[InstructionBuffer[2]] = UpvalueSource[1]"},
@@ -18935,15 +19658,13 @@ SUPER_GETFIELD_CALL={
             local SuperObject = Registers[InstructionBuffer[3]]
             local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]
             local SuperClosureData = ClosureRegistry[SuperFunction]
-            local SuperResult
             if SuperClosureData then
-                SuperResult = Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%))
+                Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)
             else
-                SuperResult = Pack(SuperFunction())
+                Registers[InstructionBuffer[2]] = SuperFunction()
             end
-            Registers[InstructionBuffer[2]] = SuperResult[1]
         ]=],
-"local SuperObject = Registers[InstructionBuffer[3]]; local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; local SuperResult = SuperClosureData and Pack(Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%)) or Pack(SuperFunction()); Registers[InstructionBuffer[2]] = SuperResult[1]",
+"local SuperObject = Registers[InstructionBuffer[3]]; local SuperFunction = SuperObject[Strings[InstructionBuffer[4]]]; local SuperClosureData = ClosureRegistry[SuperFunction]; if SuperClosureData then Registers[InstructionBuffer[2]] = Call(SuperClosureData.%FIELD_PROTO%, { n = 0 }, SuperClosureData.%FIELD_UPVALUES%, SuperClosureData.%FIELD_ENV%) else Registers[InstructionBuffer[2]] = SuperFunction() end",
 },
 SETFIELD={"Registers[InstructionBuffer[2]][Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]","local TableRef = Registers[InstructionBuffer[2]]; local FieldKey = Strings[InstructionBuffer[4]]; TableRef[FieldKey] = Registers[InstructionBuffer[3]]","local FieldDestination = Registers[InstructionBuffer[2]]; FieldDestination[Strings[InstructionBuffer[4]]] = Registers[InstructionBuffer[3]]"},
 NEWTABLE={"Registers[InstructionBuffer[2]] = {}","Registers[InstructionBuffer[2]] = {}","local _NewTable = {}; Registers[InstructionBuffer[2]] = _NewTable"},
@@ -18954,47 +19675,53 @@ LISTFILL={
 },
 CALL={
 [=[
-
-            while not 0_b11 do
-                break
-            end
-
             local Func = Registers[InstructionBuffer[2]]
-            local PassedArgs = {}
-            if InstructionBuffer[3] < 0 then
+            local ArgCount = InstructionBuffer[3]
+            local ResultSlot = InstructionBuffer[4]
+            local Results
+            if ArgCount < 0 then
                 local Index = InstructionBuffer[2] + 1
-                local ArgCount = 0
-                while Index < StackTop do 
-                    ArgCount = ArgCount + 1
-                    PassedArgs[ArgCount] = Registers[Index]
-                    Index = Index + 1 
+                local Count = 0
+                Results = {}
+                while Index < StackTop do
+                    Count = Count + 1
+                    Results[Count] = Registers[Index]
+                    Index = Index + 1
                 end
-                PassedArgs.n = ArgCount
+                Results.n = Count
             else
-                for Index = 1, InstructionBuffer[3] do 
-                    PassedArgs[Index] = Registers[InstructionBuffer[2] + Index] 
+                Results = { n = ArgCount }
+                for Index = 1, ArgCount do
+                    Results[Index] = Registers[InstructionBuffer[2] + Index]
                 end
-                PassedArgs.n = InstructionBuffer[3]
             end
-            
-            local Result
+
             local ClosureData = ClosureRegistry[Func]
-            if ClosureData then 
-                Result = Pack(Call(ClosureData.%FIELD_PROTO%, PassedArgs, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%))
-            else 
-                Result = Pack(Func(table.unpack(PassedArgs, 1, PassedArgs.n)))
-            end
-            
-            if InstructionBuffer[4] < 0 then
-                local Index = InstructionBuffer[2]
-                for Iter = 1, Result.n do 
-                    Registers[Index] = Result[Iter]
-                    Index = Index + 1 
+            if ResultSlot == 1 then
+                if ClosureData then
+                    Registers[InstructionBuffer[2]] = Call(ClosureData.%FIELD_PROTO%, Results, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%)
+                else
+                    Registers[InstructionBuffer[2]] = Func(table.unpack(Results, 1, Results.n))
                 end
-                StackTop = Index
             else
-                for Index = 1, InstructionBuffer[4] do 
-                    Registers[InstructionBuffer[2] + Index - 1] = Result[Index] 
+                local Values
+                if ClosureData then
+                    Values = Pack(Call(ClosureData.%FIELD_PROTO%, Results, ClosureData.%FIELD_UPVALUES%, ClosureData.%FIELD_ENV%))
+                else
+                    Values = Pack(Func(table.unpack(Results, 1, Results.n)))
+                end
+
+                if ResultSlot < 0 then
+                    local Index = InstructionBuffer[2]
+                    for Iter = 1, Values.n do
+                        Registers[Index] = Values[Iter]
+                        Index = Index + 1
+                    end
+                    StackTop = Index
+                else
+                    for Index = 1, ResultSlot do
+                        Registers[InstructionBuffer[2] + Index - 1] = Values[Index]
+                    end
                 end
             end
         ]=]
@@ -19023,22 +19750,24 @@ FORITER={
 },
 RETURN={
 [=[
-
-            if InstructionBuffer[3] < 0 then
+            if InstructionBuffer[3] == 1 then
+                _ReturnSingle = Registers[InstructionBuffer[2]]
+                _HasReturn = true
+            elseif InstructionBuffer[3] < 0 then
                 local Result = {}
                 local ResultCount = 0
                 local Index = InstructionBuffer[2]
-                while Index < StackTop do 
+                while Index < StackTop do
                     ResultCount = ResultCount + 1
                     Result[ResultCount] = Registers[Index]
-                    Index = Index + 1 
+                    Index = Index + 1
                 end
                 Result.n = ResultCount
                 _ReturnValues = Result
             else
                 local Result = {}
-                for Index = 1, InstructionBuffer[3] do 
-                    Result[Index] = Registers[InstructionBuffer[2] + Index - 1] 
+                for Index = 1, InstructionBuffer[3] do
+                    Result[Index] = Registers[InstructionBuffer[2] + Index - 1]
                 end
                 Result.n = InstructionBuffer[3]
                 _ReturnValues = Result
@@ -19052,7 +19781,7 @@ ADD={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] + Regist
 SUB={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] - Registers[InstructionBuffer[4]]","local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand - RightOperand","local _LeftSubtrahend = Registers[InstructionBuffer[3]]; local _RightSubtrahend = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftSubtrahend - _RightSubtrahend","local SubLeftOperand = Registers[InstructionBuffer[3]]; local SubRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = SubLeftOperand - SubRightOperand"},
 MUL={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] * Registers[InstructionBuffer[4]]","local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand * RightOperand","Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[2]] * Registers[InstructionBuffer[4]]","local _LeftMultiplicand = Registers[InstructionBuffer[3]]; local _RightMultiplicand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftMultiplicand * _RightMultiplicand"},
 DIV={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]]","local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand / RightOperand","local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftDividend / _RightDivisor","local DivLeftOperand = Registers[InstructionBuffer[3]]; local DivRightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DivLeftOperand / DivRightOperand"},
-IDIV={"Registers[InstructionBuffer[2]] = math.floor(Registers[InstructionBuffer[3]] / Registers[InstructionBuffer[4]])","local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(LeftOperand / RightOperand)","local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = math.floor(_LeftDividend / _RightDivisor)"},
+IDIV={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] // Registers[InstructionBuffer[4]]","local LeftOperand = Registers[InstructionBuffer[3]]; local RightOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftOperand // RightOperand","local _LeftDividend = Registers[InstructionBuffer[3]]; local _RightDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _LeftDividend // _RightDivisor"},
 MOD={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] % Registers[InstructionBuffer[4]]","local DividendValue = Registers[InstructionBuffer[3]]; local DivisorValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = DividendValue % DivisorValue","local ModuloOperand = Registers[InstructionBuffer[3]]; local ModuloDivisor = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = ModuloOperand % ModuloDivisor"},
 POW={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] ^ Registers[InstructionBuffer[4]]","local BaseValue = Registers[InstructionBuffer[3]]; local ExponentValue = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = BaseValue ^ ExponentValue","local _BaseOperand = Registers[InstructionBuffer[3]]; local _ExponentOperand = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = _BaseOperand ^ _ExponentOperand"},
 CONCAT={"Registers[InstructionBuffer[2]] = Registers[InstructionBuffer[3]] .. Registers[InstructionBuffer[4]]","local LeftString = Registers[InstructionBuffer[3]]; local RightString = Registers[InstructionBuffer[4]]; Registers[InstructionBuffer[2]] = LeftString .. RightString","local ConcatSource = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = ConcatSource .. Registers[InstructionBuffer[4]]","_CWrap._v = Registers[InstructionBuffer[3]]; Registers[InstructionBuffer[2]] = _CWrap .. Registers[InstructionBuffer[4]]"},
@@ -19090,6 +19819,7 @@ CLOSURE={
             Registers[InstructionBuffer[2]] = VmClosure
         ]=]
 },
+CLOSEUPVALUES={"local BoxKey = InstructionBuffer[2]; UpvalueBoxes[BoxKey] = nil"},
 VARARG={
 [=[
 
@@ -19231,7 +19961,7 @@ local OpcodeGroups={
 {opcodes={"UNM","BNOT","NOT","LEN"}},
 {opcodes={"LOADNUM","LOADSTR","LOADBOOL","LOADNIL"}},
 {opcodes={"GETTABLE","SETTABLE","GETFIELD","SETFIELD","NEWTABLE","GETGLOBAL","SETGLOBAL"}},
-{opcodes={"MOVE","GETUPVAL","SETUPVAL"}},
+{opcodes={"MOVE","GETUPVAL","SETUPVAL","CLOSEUPVALUES"}},
 {opcodes={"JUMP","CJTRUE","CJFALSE"}},
 {opcodes={"CALL","RETURN","CLOSURE","SELF","VARARG","CRASH","FORITER"}},
 {opcodes={"LOAD_TMP","STORE_TMP","IMPL_ADD","IMPL_SUB","IMPL_MUL","IMPL_DIV","IMPL_MOD","IMPL_POW","IMPL_CONCAT","IMPL_EQ","IMPL_NE","IMPL_LT","IMPL_LE","IMPL_UNM","IMPL_NOT","IMPL_BNOT","IMPL_LEN"}},
@@ -19243,13 +19973,13 @@ local OpcodeGroups={
 local NeutralNoise={
 function()return"local NeutralUnused"..math_random(10000,99999).." = nil"end,
 function()return"if Registers["..math_random(1000000,999999999).."] then error("..math_random(10000,99999)..") end"end,
-function()return"if "..({"Registers","StackBase","MicroStackTop"})[math_random(1,3)].." == true then error("..math_random(10000,99999)..") end"end,
+function()return"if "..({"Registers","Frame.StackBase","WorkingSet.MicroStackTop"})[math_random(1,3)].." == true then error("..math_random(10000,99999)..") end"end,
 function()return"local DiscardRegister = "..math_random(1,100).." + "..math_random(1,100).." - "..math_random(1,100)end,
-function()return"if typeof("..({"Registers","MicroStackTop","OpcodeKey"})[math_random(1,3)]..") ~= typeof("..({"true","false","0","\"\"","nil","buffer.create(0)"})[math_random(1,6)]..") then end"end,
-function()return"if "..({"InstructionPointer","StackBase","CodeLength"})[math_random(1,3)].." == "..math_random(10000,99999).." then return end"end,
+function()return"if typeof("..({"Registers","WorkingSet.MicroStackTop","OpcodeKey"})[math_random(1,3)]..") ~= "..({"true","false","Registers","WorkingSet.MicroStackTop","OpcodeKey","\"\""})[math_random(1,6)].." then end"end,
+function()return"if "..({"WorkingSet.InstructionPointer","Frame.StackBase","CodeLength"})[math_random(1,3)].." == "..math_random(10000,99999).." then return end"end,
 function()return"do local DiscardRegister"..math_random(10000,99999).." = nil end"end,
 function()return"local NeutralUnused"..math_random(10000,99999).." = "..math_random(0,255)end,
-function()return"if "..({"Registers","MicroStackTop","OpcodeKey"})[math_random(1,3)].." == true then return "..math_random(10000,99999).." end"end,
+function()return"if "..({"Registers","WorkingSet.MicroStackTop","OpcodeKey"})[math_random(1,3)].." == true then return "..math_random(10000,99999).." end"end,
 }
 
 local function GenerateNeutralNoise()
@@ -19265,6 +19995,66 @@ Used[Idx]=true
 Lines[#Lines+1]=NeutralNoise[Idx]()
 end
 return table_concat(Lines,"\n				")
+end
+
+
+
+
+local function TransformToStackMode(Code)
+Code=Code:gsub("Registers%[InstructionBuffer%[2%]%s*%+%s*(%d+)%]","Registers[StackRegisterA + %1]")
+Code=Code:gsub("Registers%[InstructionBuffer%[3%]%s*%+%s*(%d+)%]","Registers[StackRegisterB + %1]")
+Code=Code:gsub("Registers%[InstructionBuffer%[4%]%s*%+%s*(%d+)%]","Registers[StackRegisterC + %1]")
+Code=Code:gsub("Registers%[InstructionBuffer%[2%]%]","Registers[StackRegisterA]")
+Code=Code:gsub("Registers%[InstructionBuffer%[3%]%]","Registers[StackRegisterB]")
+Code=Code:gsub("Registers%[InstructionBuffer%[4%]%]","Registers[StackRegisterC]")
+Code=Code:gsub("UpvalueBoxes%[InstructionBuffer%[2%]%]","Frame.UpvalueBoxes[StackRegisterA]")
+Code=Code:gsub("UpvalueBoxes%[InstructionBuffer%[3%]%]","Frame.UpvalueBoxes[StackRegisterB]")
+Code=Code:gsub("UpvalueBoxes%[InstructionBuffer%[4%]%]","Frame.UpvalueBoxes[StackRegisterC]")
+return Code
+end
+
+local HandlerAccessRewrites={
+InstructionPointer="WorkingSet.InstructionPointer",
+StackTop="WorkingSet.StackTop",
+_ReturnSingle="WorkingSet._ReturnSingle",
+_ReturnValues="WorkingSet._ReturnValues",
+_HasReturn="WorkingSet._HasReturn",
+Varargs="Frame.Varargs",
+UpvaluesList="Frame.UpvaluesList",
+MicroStackTop="WorkingSet.MicroStackTop",
+TmpAccumulator="WorkingSet.TmpAccumulator",
+StackBase="Frame.StackBase",
+FakeState="Frame.FakeState",
+StackRegisterA="Frame.StackRegisterA",
+StackRegisterB="Frame.StackRegisterB",
+StackRegisterC="Frame.StackRegisterC",
+Env="Frame.Env",
+}
+
+local function ObscureHandlerAccess(Code)
+Code=Code:gsub("([^%.%w_])UpvalueBoxes%f[^%w_]","%1Frame.UpvalueBoxes")
+Code=Code:gsub("%f[%a_][%a_]+%f[^%w_]",function(Word)
+return HandlerAccessRewrites[Word]or Word
+end)
+return Code
+end
+
+local ObscuredOpcodeTemplates={}
+local StackModeOpcodeTemplates={}
+for OpcodeName,Variants in next,OpcodeTemplates do
+local ObscuredVariants={}
+local StackModeVariants={}
+for VariantIndex,Variant in next,Variants do
+ObscuredVariants[VariantIndex]=ObscureHandlerAccess(Variant)
+StackModeVariants[VariantIndex]=ObscureHandlerAccess(TransformToStackMode(Variant))
+end
+ObscuredOpcodeTemplates[OpcodeName]=ObscuredVariants
+StackModeOpcodeTemplates[OpcodeName]=StackModeVariants
+end
+
+local ObscuredFakeTemplates={}
+for TemplateIndex,Template in next,FakeTemplates do
+ObscuredFakeTemplates[TemplateIndex]=ObscureHandlerAccess(Template)
 end
 
 function VmCompiler.EmitRuntime(CompilerInstance,PayloadSource,PayloadLength,PayloadKey,IntegrityCheckCode,EnvironmentChecksCode)
@@ -19419,6 +20209,12 @@ setmetatable(EnvProxy, {
 })
 setfenv(1, EnvProxy)
 rawset(RealEnv, debug.info(setfenv, "n"), nil)
+
+local BitXor = bit32.bxor
+local BitLeftShift = bit32.lshift
+local BitRightShift = bit32.rshift
+local BitAnd = bit32.band
+local MathFloor = math.floor
 ]])
 Emit(EncryptStrings.DecoderSource)
 Emit([[
@@ -19550,32 +20346,20 @@ local function DecodeCode(Encoded, BuildKey, InstructionCount, EncodedOpcodeKey,
         end
     end
 
-    local InstructionOffsets = {}
-    local ScanPosition = 1
+    local CodeTable = table.create(InstructionCount)
+    local Position = 1
+    local FlatPosition = 0
     for InstructionIndex = 1, InstructionCount do
-        InstructionOffsets[InstructionIndex] = ScanPosition
-        for _ = 1, 4 do
-            local _, NextPosition = ReadValue(ScanPosition)
-            ScanPosition = NextPosition
-        end
-    end
-
-    local Cache = {}
-    local function Get(InstructionIndex)
-        if Cache[InstructionIndex] ~= nil then
-	        return Cache[InstructionIndex]
-        end
         local Instr = {}
-        local Position = InstructionOffsets[InstructionIndex]
         for FieldIndex = 1, 4 do
-            local FlatPosition = (InstructionIndex - 1) * 4 + FieldIndex
+            FlatPosition = FlatPosition + 1
             local DecodedValue
             DecodedValue, Position = ReadValue(Position)
             DecodedValue = bit32.bxor(DecodedValue, DeriveKey(BuildKey, FlatPosition))
             if FieldIndex == 1 then
                 DecodedValue = bit32.bxor(DecodedValue, DeriveOpcodeMask(OpcodeKey, InstructionIndex))
             elseif DecodedValue > 2147483647 then
-	            DecodedValue = DecodedValue - 4294967296
+                DecodedValue = DecodedValue - 4294967296
             end
             local TargetField = FieldIndex
             if FieldIndex == 2 then
@@ -19587,15 +20371,9 @@ local function DecodeCode(Encoded, BuildKey, InstructionCount, EncodedOpcodeKey,
             end
             Instr[TargetField] = DecodedValue
         end
-        Cache[InstructionIndex] = Instr
-        return Instr
+        CodeTable[InstructionIndex] = Instr
     end
-    local Proxy = {}
-    setmetatable(Proxy, {
-        __index = function(_, Key) return Get(Key) end,
-        __len = function() return InstructionCount end,
-    })
-    return Proxy
+    return CodeTable
 end
 
 local function DecodeNumbers(Encoded, Count)
@@ -19748,11 +20526,12 @@ local function DecodePayload(Encoded, EncodedLength, PayloadKey)
             Subprotos[SubprotoIndex], Position = ReadValue(Position)
         end
 
-        local NumParams, IsVararg, NumLocals, OpcodeKey
+        local NumParams, IsVararg, NumLocals, OpcodeKey, RegisterProxyFlag
         NumParams, Position = ReadValue(Position)
         IsVararg, Position = ReadValue(Position)
         NumLocals, Position = ReadValue(Position)
         OpcodeKey, Position = ReadValue(Position)
+        RegisterProxyFlag, Position = ReadValue(Position)
 
         local Proto = {}
         Proto.%FIELD_CODE% = DecodeCode(CodeBlob, BuildKey, InstructionCount, EncodedOpcodeKey, #CodeBlob, UncompressedLength)
@@ -19764,6 +20543,7 @@ local function DecodePayload(Encoded, EncodedLength, PayloadKey)
         Proto.%FIELD_ISVARARG% = IsVararg ~= 0
         Proto.%FIELD_NUMLOCALS% = NumLocals
         Proto.%FIELD_OPCODEKEY% = OpcodeKey
+        Proto.%FIELD_REGISTERPROXY% = RegisterProxyFlag ~= 0
         Protos[ProtoIndex] = Proto
     end
     return Protos
@@ -19787,7 +20567,9 @@ TableEscaped[Index]=string_format("\\%03d",string_byte(TableEncoded,Index))
 end
 local TableXorCall="XorDecode(\""..table_concat(TableEscaped).."\", "..TableKey..")"
 
-local RegisterSetup=PerformanceMode and"local Registers = RealRegisters\n"or[[local Registers = setmetatable({}, {
+local RegisterSetup=[[local Registers
+    if Proto.%FIELD_REGISTERPROXY% then
+        Registers = setmetatable({}, {
         __newindex = function(_, Key, Value)
             RealRegisters[Key] = Value
             if UpvalueBoxes[Key] then
@@ -19797,177 +20579,29 @@ local RegisterSetup=PerformanceMode and"local Registers = RealRegisters\n"or[[lo
         __index = function(_, Key)
             return RealRegisters[Key]
         end,
-    })]]
+        })
+    else
+        Registers = RealRegisters
+    end]]
 
-Emit(table_concat(BinaryOperatorLines,"\n").."\n"..table_concat(UnaryOperatorLines,"\n").."\n\n")
-
-Emit([[local _HandlerMeta = {__call = function(self) return self._fn() end}
-local _UWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
+Emit([[local _UWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
 local _BWrap = setmetatable({_v = 0}, {__bnot = function(self) return bit32.bnot(self._v) end})
 local _LWrap = setmetatable({_v = 0}, {__len = function(self) return #self._v end})
 local _CWrap = setmetatable({_v = ""}, {__concat = function(self, Other) return self._v .. Other end})
 local _FWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v end})
-]])
-
-Emit([[local ClosureRegistry = {}
 
 local function Pack(...)
-    local Result = { n = select("#", ...), ... }
-    return Result
+    return { n = select("#", ...), ... }
 end
-
-local function Call(ProtoId, Args, Upvalues, Env)
-    local Proto = Protos[ProtoId]
-    local Code = Proto.%FIELD_CODE%
-    local OpcodeKey = Proto.%FIELD_OPCODEKEY%
-    local ProtoNumbers = Proto.%FIELD_NUMBERS%
-    local Strings = Proto.%FIELD_STRINGS%
-    local UpvalueRefs = Proto.%FIELD_UPVALUEREFS%
-    local UpvaluesList = Upvalues or {}
-    local UpvalueBoxes = {}
-    local RealRegisters = {}
-]]..RegisterSetup..[[
-    local TmpAccumulator = nil
-    local MicroStack = {}
-    local MicroStackTop = 0
-    local StackBase = 0
-    local StackTop = Proto.%FIELD_NUMLOCALS% + 1
-    local Varargs = {}
-    local _ReturnValues = nil
-    local FakeState = { OpcodeKey % 2147483647, ProtoId % 2147483647, 0, 1 }
-    
-    local NumParams = Proto.%FIELD_NUMPARAMS%
-    
-    do
-        local PassedArgs = Args or {}
-        local ArgsCount = PassedArgs.n or #PassedArgs
-        for Index = 1, NumParams do 
-            Registers[Index] = PassedArgs[Index] 
-        end
-        if Proto.%FIELD_ISVARARG% then
-            for Index = NumParams + 1, ArgsCount do 
-                Varargs[Index - NumParams] = PassedArgs[Index] 
-            end
-        end
-    end
-    
-    local InstructionPointer = 1
-    local FlatCode = Code
-    local CodeLength = #FlatCode
-    local InstructionBuffer = {0, 0, 0, 0}
-    local LocalTable = {}
-    local StackRegisterA, StackRegisterB, StackRegisterC
 ]])
 
-Emit("\n")
-local LibraryFunctionNames={"bit32.bnot","table.insert","table.unpack","rawequal","typeof"}
-local GlobalAliasMap,UsedAliases={},{}
-local GlobalAliasDeclLines={}
-do
-local NeededFunctions={}
-for _,Group in next,OpcodeGroups do
-for _,OpName in next,Group.opcodes do
-local Templates=OpcodeTemplates[OpName]
-for _,Template in next,Templates do
-for _,FnName in next,LibraryFunctionNames do
-if Template:find(FnName:gsub("%.","%%.").."%(")then
-NeededFunctions[FnName]=true
-end
-end
-end
-end
-end
-for _,Template in next,FakeTemplates do
-for _,FnName in next,LibraryFunctionNames do
-if Template:find(FnName:gsub("%.","%%.").."%(")then
-NeededFunctions[FnName]=true
-end
-end
-end
-for FnName,_ in next,NeededFunctions do
-local Alias=GenerateIdentifer.GenerateAlias(UsedAliases)
-GlobalAliasMap[FnName]=Alias
-GlobalAliasDeclLines[#GlobalAliasDeclLines+1]="local "..Alias.." = "..FnName
-end
-end
-if#GlobalAliasDeclLines>0 then
-Emit(table_concat(GlobalAliasDeclLines,"\n").."\n")
-end
-
 local StackModeActive=CompilerInstance.StackMode
-local function TransformToStackMode(Code)
-Code=Code:gsub("Registers%[InstructionBuffer%[2%]%s*%+%s*(%d+)%]","Registers[StackRegisterA + %1]")
-Code=Code:gsub("Registers%[InstructionBuffer%[3%]%s*%+%s*(%d+)%]","Registers[StackRegisterB + %1]")
-Code=Code:gsub("Registers%[InstructionBuffer%[4%]%s*%+%s*(%d+)%]","Registers[StackRegisterC + %1]")
-Code=Code:gsub("Registers%[InstructionBuffer%[2%]%]","Registers[StackRegisterA]")
-Code=Code:gsub("Registers%[InstructionBuffer%[3%]%]","Registers[StackRegisterB]")
-Code=Code:gsub("Registers%[InstructionBuffer%[4%]%]","Registers[StackRegisterC]")
-Code=Code:gsub("UpvalueBoxes%[InstructionBuffer%[2%]%]","UpvalueBoxes[StackRegisterA]")
-Code=Code:gsub("UpvalueBoxes%[InstructionBuffer%[3%]%]","UpvalueBoxes[StackRegisterB]")
-Code=Code:gsub("UpvalueBoxes%[InstructionBuffer%[4%]%]","UpvalueBoxes[StackRegisterC]")
-return Code
-end
-
-local function CompactHandlerLocals(Code)
-local LocalIndexes={}
-local ReservedNames={}
-local NextIndex=1
-
-for Name in Code:gmatch("for%s+([%a_][%w_]*)%s*=")do
-ReservedNames[Name]=true
-end
-
-local function GetIndex(Name)
-local Index=LocalIndexes[Name]
-if not Index then
-Index=NextIndex
-NextIndex=NextIndex+1
-LocalIndexes[Name]=Index
-end
-return Index
-end
-
-Code=Code:gsub("local%s+([%a_][%w_]*)%s*=",function(Name)
-if ReservedNames[Name]then
-return"local "..Name.." ="
-end
-return"LocalTable["..GetIndex(Name).."] ="
-end)
-Code=Code:gsub("local%s+([%a_][%w_]*)(%s*[\n;])",function(Name,Delimiter)
-if ReservedNames[Name]then
-return"local "..Name..Delimiter
-end
-return"LocalTable["..GetIndex(Name).."] = nil"..Delimiter
-end)
-
-for Name,Index in next,LocalIndexes do
-Code=Code:gsub("%f[%a_]"..Name.."%f[^%w_]","LocalTable["..Index.."]")
-end
-return Code
-end
-
-local function ObscureHandlerAccess(Code)
-Code=Code:gsub("%f[%a_]Registers%f[^%w_]","HandlerRegisters")
-Code=Code:gsub("InstructionBuffer%[1%]","HandlerField(1)")
-Code=Code:gsub("InstructionBuffer%[2%]","HandlerField(2)")
-Code=Code:gsub("InstructionBuffer%[3%]","HandlerField(3)")
-Code=Code:gsub("InstructionBuffer%[4%]","HandlerField(4)")
-return"local HandlerRegisters = Registers\nlocal HandlerInstruction = InstructionBuffer\nlocal HandlerField = function(FieldNumber) return HandlerInstruction[FieldNumber] end\n"..Code
-end
 
 local function ProcessHandler(OpcodeName)
-local Templates=SemanticHandlerTemplates[OpcodeName]or OpcodeTemplates[OpcodeName]
+local Templates=StackModeActive and StackModeOpcodeTemplates[OpcodeName]or ObscuredOpcodeTemplates[OpcodeName]
 local Implementation=Templates[math_random(1,#Templates)]
-if StackModeActive then
-Implementation=TransformToStackMode(Implementation)
-end
 local NoiseSuffix=math_random(1,100)<=40 and("\n"..GenerateNeutralNoise())or""
-local HandlerCode=Implementation..NoiseSuffix
-for FnName,Alias in next,GlobalAliasMap do
-HandlerCode=HandlerCode:gsub(FnName:gsub("%.","%%.").."%(",Alias.."(")
-end
-HandlerCode=ObscureHandlerAccess(HandlerCode)
-return CompactHandlerLocals(HandlerCode)
+return Implementation..NoiseSuffix
 end
 
 local DispatchKey=CompilerInstance.DispatchKey or 0
@@ -19986,8 +20620,8 @@ return Hashed
 end
 
 local AllOpcodeEntries={}
-for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_373=false repeat
-if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_373=true
+for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_406=false repeat
+if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_406=true
 break
 end
 local RawId=PerformanceMode and OpcodeId or bit32_bxor(OpcodeId,DispatchKey)
@@ -19996,7 +20630,7 @@ AllOpcodeEntries[#AllOpcodeEntries+1]={
 Id=DispatchId,
 OpcodeId=OpcodeId,
 Name=OpcodeName,
-}__DARKLUA_CONTINUE_373=true until true if not __DARKLUA_CONTINUE_373 then break end
+}__DARKLUA_CONTINUE_406=true until true if not __DARKLUA_CONTINUE_406 then break end
 end
 table_sort(AllOpcodeEntries,function(A,B)return A.Id<B.Id end)
 
@@ -20006,51 +20640,138 @@ for _,Entry in next,AllOpcodeEntries do
 local IsFake=string_sub(Entry.Name,1,5)=="FAKE_"
 local HandlerCode
 if IsFake then
-local Implementation=FakeTemplates[math_random(1,#FakeTemplates)]
+local Implementation=ObscuredFakeTemplates[math_random(1,#ObscuredFakeTemplates)]
 local NoiseSuffix=math_random(1,100)<=40 and("\n"..GenerateNeutralNoise())or""
-HandlerCode=CompactHandlerLocals(ObscureHandlerAccess(Implementation..NoiseSuffix))
+HandlerCode=Implementation..NoiseSuffix
 else
 HandlerCode=ProcessHandler(Entry.Name)
 end
-Entries[#Entries+1]=string_format("        [%d] = setmetatable({_fn = function()\n%s\n        end}, _HandlerMeta)",Entry.OpcodeId,HandlerCode)
+Entries[#Entries+1]=string_format("        [%d] = function(Registers, InstructionBuffer, WorkingSet, MicroStack, Frame)\n%s\n        end",Entry.OpcodeId,HandlerCode)
 end
 return"{\n"..table_concat(Entries,",\n").."\n    }"
 end
 
 local DispatchCode=GenerateOpcodeTable()
-
+local StackRegisterUpdateCode=""
+if StackModeActive then
+StackRegisterUpdateCode=[[
+        Frame.StackRegisterA = Frame.StackBase + InstructionBuffer[2]
+        Frame.StackRegisterB = Frame.StackBase + InstructionBuffer[3]
+        Frame.StackRegisterC = Frame.StackBase + InstructionBuffer[4]
+]]
+end
 
 if PerformanceMode then
-Emit("local OpcodeHandlers = "..DispatchCode.."\n"..[=[
+Emit([=[
+local Call
+local ClosureRegistry = {}
+
+local function BuildBuckets(Proto)
+    local OpcodeKey = Proto.%FIELD_OPCODEKEY%
+    local Code = Proto.%FIELD_CODE%
+    local ProtoNumbers = Proto.%FIELD_NUMBERS%
+    local Strings = Proto.%FIELD_STRINGS%
+    local UpvalueRefs = Proto.%FIELD_UPVALUEREFS%
+    local CodeLength = #Code
+    local OpcodeHandlers = ]=]..DispatchCode..[=[
+
     local OpcodeBuckets = {}
     for BucketIndex = 1, ]=]..tostring(DispatcherBuckets)..[=[ do
         OpcodeBuckets[BucketIndex] = {}
     end
     for OpcodeId, OpcodeHandler in next, OpcodeHandlers do
-        local DispatchUnsigned = bit32.bxor(OpcodeId, OpcodeKey)
+        local DispatchUnsigned = BitXor(OpcodeId, OpcodeKey)
         if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
         local DispatchBucket = DispatchUnsigned % ]=]..tostring(DispatcherBuckets)..[=[ + 1
-        local DispatchSlot = math.floor(DispatchUnsigned / ]=]..tostring(DispatcherBuckets)..[=[)
+        local DispatchSlot = MathFloor(DispatchUnsigned / ]=]..tostring(DispatcherBuckets)..[=[)
         OpcodeBuckets[DispatchBucket][DispatchSlot] = OpcodeHandler
     end
-    while InstructionPointer <= CodeLength do
-        InstructionBuffer = FlatCode[InstructionPointer]
-        InstructionPointer = InstructionPointer + 1
-        local DispatchUnsigned = bit32.bxor(InstructionBuffer[1], OpcodeKey)
+    for InstructionIndex = 1, #Code do
+        local Instruction = Code[InstructionIndex]
+        local DispatchUnsigned = BitXor(Instruction[1], OpcodeKey)
         if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
         local DispatchBucket = DispatchUnsigned % ]=]..tostring(DispatcherBuckets)..[=[ + 1
-        local DispatchSlot = math.floor(DispatchUnsigned / ]=]..tostring(DispatcherBuckets)..[=[)
-        local OpcodeBucket = OpcodeBuckets[DispatchBucket]
-        local OpcodeHandler = OpcodeBucket and OpcodeBucket[DispatchSlot]
-        if not OpcodeHandler then 
+        local DispatchSlot = MathFloor(DispatchUnsigned / ]=]..tostring(DispatcherBuckets)..[=[)
+        Instruction[5] = OpcodeBuckets[DispatchBucket][DispatchSlot]
+    end
+    return true
+end
+
+function Call(ProtoId, Args, Upvalues, Env)
+    local Proto = Protos[ProtoId]
+    local Code = Proto.%FIELD_CODE%
+    local OpcodeKey = Proto.%FIELD_OPCODEKEY%
+    local UpvaluesList = Upvalues or {}
+    local UpvalueBoxes = {}
+    local RealRegisters = {}
+]=]..RegisterSetup..[=[
+
+    local StackBase = 0
+    local Varargs = {}
+    local MicroStack = {}
+    local FakeState = { OpcodeKey % 2147483647, ProtoId % 2147483647, 0, 1 }
+    local NumParams = Proto.%FIELD_NUMPARAMS%
+    
+    do
+        local PassedArgs = Args or {}
+        local ArgsCount = PassedArgs.n or #PassedArgs
+        for Index = 1, NumParams do 
+            Registers[Index] = PassedArgs[Index] 
         end
-        OpcodeHandler()
-        if _ReturnValues ~= nil then
+        if Proto.%FIELD_ISVARARG% then
+            for Index = NumParams + 1, ArgsCount do 
+                Varargs[Index - NumParams] = PassedArgs[Index] 
+            end
+        end
+    end
+    
+    local OpcodeHandlersReady = Proto.%FIELD_BUCKETS%
+    if not OpcodeHandlersReady then
+        Proto.%FIELD_BUCKETS% = BuildBuckets(Proto)
+    end
+
+    local WorkingSet = {
+        InstructionPointer = 1,
+        StackTop = Proto.%FIELD_NUMLOCALS% + 1,
+        MicroStackTop = 0,
+        TmpAccumulator = nil,
+        _ReturnValues = nil,
+        _ReturnSingle = nil,
+        _HasReturn = false,
+    }
+    local Frame = {
+        Registers = Registers,
+        InstructionBuffer = {0, 0, 0, 0},
+        Varargs = Varargs,
+        UpvaluesList = UpvaluesList,
+        UpvalueBoxes = UpvalueBoxes,
+        MicroStack = MicroStack,
+        StackBase = 0,
+        StackRegisterA = 0,
+        StackRegisterB = 0,
+        StackRegisterC = 0,
+        FakeState = FakeState,
+        Env = Env,
+    }
+
+    local CodeLength = #Code
+
+    while WorkingSet.InstructionPointer <= CodeLength do
+        local InstructionBuffer = Code[WorkingSet.InstructionPointer]
+        WorkingSet.InstructionPointer = WorkingSet.InstructionPointer + 1
+        Frame.InstructionBuffer = InstructionBuffer
+]=]..StackRegisterUpdateCode..[=[
+        local OpcodeHandler = InstructionBuffer[5]
+        OpcodeHandler(Registers, InstructionBuffer, WorkingSet, MicroStack, Frame)
+        if WorkingSet._HasReturn or WorkingSet._ReturnValues ~= nil then
             break
         end
     end
-    if _ReturnValues ~= nil then
-        return table.unpack(_ReturnValues, 1, _ReturnValues.n)
+    if WorkingSet._HasReturn then
+        return WorkingSet._ReturnSingle
+    end
+    if WorkingSet._ReturnValues ~= nil then
+        return table.unpack(WorkingSet._ReturnValues, 1, WorkingSet._ReturnValues.n)
     end
     return
 end
@@ -20062,69 +20783,146 @@ end
     return Run(...)
 ]=])
 else
-
 Emit(string.format([[
-    local CanaryAccum = 0
-    local LastCanaryClock = Clock()
-    local DispatchHashSeed = 0
-    for BlobIdx = 1, #Payload do
-        DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
-        DispatchHashSeed = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 7))
-    end
-    if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
-    local DispatchKey = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 11))
-    local DispatchSeed = bit32.bxor(DispatchHashSeed, bit32.rshift(DispatchHashSeed, 17))
-    local TmpSA = bit32.bxor(DispatchHashSeed %% 256, bit32.rshift(DispatchHashSeed, 8) %% 256)
-    TmpSA = bit32.bxor(TmpSA, bit32.lshift(TmpSA, 5))
-    local DispatchShiftA = TmpSA %% 13 + 3
-    local TmpSB = bit32.bxor(bit32.rshift(DispatchHashSeed, 12) %% 256, bit32.rshift(DispatchHashSeed, 20) %% 256)
-    TmpSB = bit32.bxor(TmpSB, bit32.lshift(TmpSB, 7))
-    local DispatchShiftB = TmpSB %% 13 + 3
-    if DispatchShiftB == DispatchShiftA then DispatchShiftB = DispatchShiftA %% 13 + 4; if DispatchShiftB > 15 then DispatchShiftB = 3; end end
+local DispatchHashSeed = 0
+for BlobIdx = 1, #Payload do
+    DispatchHashSeed = BitXor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
+    DispatchHashSeed = BitXor(DispatchHashSeed, BitLeftShift(DispatchHashSeed, 7))
+end
+if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
+local DispatchKey = BitXor(DispatchHashSeed, BitLeftShift(DispatchHashSeed, 11))
+local DispatchSeed = BitXor(DispatchHashSeed, BitRightShift(DispatchHashSeed, 17))
+local TmpSA = BitXor(DispatchHashSeed %% 256, BitRightShift(DispatchHashSeed, 8) %% 256)
+TmpSA = BitXor(TmpSA, BitLeftShift(TmpSA, 5))
+local DispatchShiftA = TmpSA %% 13 + 3
+local TmpSB = BitXor(BitRightShift(DispatchHashSeed, 12) %% 256, BitRightShift(DispatchHashSeed, 20) %% 256)
+TmpSB = BitXor(TmpSB, BitLeftShift(TmpSB, 7))
+local DispatchShiftB = TmpSB %% 13 + 3
+if DispatchShiftB == DispatchShiftA then DispatchShiftB = DispatchShiftA %% 13 + 4; if DispatchShiftB > 15 then DispatchShiftB = 3; end end
+
+local Call
+local ClosureRegistry = {}
+
+local function BuildBuckets(Proto)
+    local OpcodeKey = Proto.%%FIELD_OPCODEKEY%%
+    local Code = Proto.%%FIELD_CODE%%
+    local ProtoNumbers = Proto.%%FIELD_NUMBERS%%
+    local Strings = Proto.%%FIELD_STRINGS%%
+    local UpvalueRefs = Proto.%%FIELD_UPVALUEREFS%%
+    local CodeLength = #Code
     local OpcodeHandlers = %s
     local OpcodeBuckets = {}
     for BucketIndex = 1, %d do
         OpcodeBuckets[BucketIndex] = {}
     end
     for OpcodeId, OpcodeHandler in next, OpcodeHandlers do
-        local HandlerDispatch = bit32.bxor(OpcodeId, OpcodeKey, DispatchKey)
-        HandlerDispatch = bit32.bxor(HandlerDispatch, DispatchSeed)
-        HandlerDispatch = bit32.bxor(HandlerDispatch, bit32.lshift(HandlerDispatch, DispatchShiftA))
-        HandlerDispatch = bit32.bxor(HandlerDispatch, bit32.rshift(HandlerDispatch, DispatchShiftB))
+        local HandlerDispatch = BitXor(OpcodeId, OpcodeKey, DispatchKey)
+        HandlerDispatch = BitXor(HandlerDispatch, DispatchSeed)
+        HandlerDispatch = BitXor(HandlerDispatch, BitLeftShift(HandlerDispatch, DispatchShiftA))
+        HandlerDispatch = BitXor(HandlerDispatch, BitRightShift(HandlerDispatch, DispatchShiftB))
         if HandlerDispatch < 0 then HandlerDispatch = HandlerDispatch + 4294967296 end
         local HandlerBucket = HandlerDispatch %% %d + 1
-        local HandlerSlot = math.floor(HandlerDispatch / %d)
+        local HandlerSlot = MathFloor(HandlerDispatch / %d)
         OpcodeBuckets[HandlerBucket][HandlerSlot] = OpcodeHandler
     end
-    while InstructionPointer <= CodeLength do
-        InstructionBuffer = FlatCode[InstructionPointer]
-        InstructionPointer = InstructionPointer + 1
-        StackRegisterA = StackBase + InstructionBuffer[2]
-        StackRegisterB = StackBase + InstructionBuffer[3]
-        StackRegisterC = StackBase + InstructionBuffer[4]
-        local OpcodeValue = bit32.bxor(InstructionBuffer[1], OpcodeKey, DispatchKey)
-        local DispatchValue = bit32.bxor(OpcodeValue, DispatchSeed)
-        DispatchValue = bit32.bxor(DispatchValue, bit32.lshift(DispatchValue, DispatchShiftA))
-        DispatchValue = bit32.bxor(DispatchValue, bit32.rshift(DispatchValue, DispatchShiftB))
-        local DispatchUnsigned = DispatchValue
-        if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
-        local DispatchBucket = DispatchUnsigned %% %d + 1
-        local DispatchSlot = math.floor(DispatchUnsigned / %d)
-        local OpcodeBucket = OpcodeBuckets[DispatchBucket]
-        local OpcodeHandler = OpcodeBucket and OpcodeBucket[DispatchSlot]
-        if not OpcodeHandler then end
-        OpcodeHandler()
-        if _ReturnValues ~= nil then
+    for InstructionIndex = 1, #Code do
+        local Instruction = Code[InstructionIndex]
+        local OpcodeValue = BitXor(Instruction[1], OpcodeKey, DispatchKey)
+        local DispatchValue = BitXor(OpcodeValue, DispatchSeed)
+        DispatchValue = BitXor(DispatchValue, BitLeftShift(DispatchValue, DispatchShiftA))
+        DispatchValue = BitXor(DispatchValue, BitRightShift(DispatchValue, DispatchShiftB))
+        if DispatchValue < 0 then DispatchValue = DispatchValue + 4294967296 end
+        local DispatchBucket = DispatchValue %% %d + 1
+        local DispatchSlot = MathFloor(DispatchValue / %d)
+        Instruction[5] = OpcodeBuckets[DispatchBucket][DispatchSlot]
+    end
+    return true
+end
+
+function Call(ProtoId, Args, Upvalues, Env)
+    local Proto = Protos[ProtoId]
+    local Code = Proto.%%FIELD_CODE%%
+    local OpcodeKey = Proto.%%FIELD_OPCODEKEY%%
+    local UpvaluesList = Upvalues or {}
+    local UpvalueBoxes = {}
+    local RealRegisters = {}
+]]..(RegisterSetup:gsub("%%","%%%%"))..[[
+
+    local StackBase = 0
+    local Varargs = {}
+    local MicroStack = {}
+    local FakeState = { OpcodeKey %% 2147483647, ProtoId %% 2147483647, 0, 1 }
+    local NumParams = Proto.%%FIELD_NUMPARAMS%%
+    
+    do
+        local PassedArgs = Args or {}
+        local ArgsCount = PassedArgs.n or #PassedArgs
+        for Index = 1, NumParams do 
+            Registers[Index] = PassedArgs[Index] 
+        end
+        if Proto.%%FIELD_ISVARARG%% then
+            for Index = NumParams + 1, ArgsCount do 
+                Varargs[Index - NumParams] = PassedArgs[Index] 
+            end
+        end
+    end
+    
+    local OpcodeHandlersReady = Proto.%%FIELD_BUCKETS%%
+    if not OpcodeHandlersReady then
+        Proto.%%FIELD_BUCKETS%% = BuildBuckets(Proto)
+    end
+
+    local WorkingSet = {
+        InstructionPointer = 1,
+        StackTop = Proto.%%FIELD_NUMLOCALS%% + 1,
+        MicroStackTop = 0,
+        TmpAccumulator = nil,
+        _ReturnValues = nil,
+        _ReturnSingle = nil,
+        _HasReturn = false,
+    }
+    local Frame = {
+        Registers = Registers,
+        InstructionBuffer = {0, 0, 0, 0},
+        Varargs = Varargs,
+        UpvaluesList = UpvaluesList,
+        UpvalueBoxes = UpvalueBoxes,
+        MicroStack = MicroStack,
+        StackBase = 0,
+        StackRegisterA = 0,
+        StackRegisterB = 0,
+        StackRegisterC = 0,
+        FakeState = FakeState,
+        Env = Env,
+    }
+
+    local CodeLength = #Code
+    local CanaryAccum = 0
+    local LastCanaryClock = Clock()
+    while WorkingSet.InstructionPointer <= CodeLength do
+        local InstructionBuffer = Code[WorkingSet.InstructionPointer]
+        WorkingSet.InstructionPointer = WorkingSet.InstructionPointer + 1
+        Frame.InstructionBuffer = InstructionBuffer
+%s
+        local OpcodeHandler = InstructionBuffer[5]
+        OpcodeHandler(Registers, InstructionBuffer, WorkingSet, MicroStack, Frame)
+        if WorkingSet._HasReturn or WorkingSet._ReturnValues ~= nil then
             break
         end
-        local CanaryNow = Clock()
-        CanaryAccum = bit32.bxor(CanaryAccum, bit32.band(math.floor((CanaryNow - LastCanaryClock) * 200), 0xFFFF))
-        CanaryAccum = bit32.bxor(CanaryAccum, bit32.band(FakeState[(InstructionPointer %% 4) + 1], 0xFFFF))
-        LastCanaryClock = CanaryNow
-        DecryptionKey = bit32.bxor(DecryptionKey, bit32.lshift(InstructionPointer, 13), OpcodeValue, CanaryAccum)
+        if WorkingSet.InstructionPointer %% 64 == 0 then
+            local OpcodeValue = BitXor(InstructionBuffer[1], OpcodeKey, DispatchKey)
+            local CanaryNow = Clock()
+            CanaryAccum = BitXor(CanaryAccum, BitAnd(MathFloor((CanaryNow - LastCanaryClock) * 200), 0xFFFF))
+            CanaryAccum = BitXor(CanaryAccum, BitAnd(FakeState[(WorkingSet.InstructionPointer %% 4) + 1], 0xFFFF))
+            LastCanaryClock = CanaryNow
+            DecryptionKey = BitXor(DecryptionKey, BitLeftShift(WorkingSet.InstructionPointer, 13), OpcodeValue, CanaryAccum)
+        end
     end
-    if _ReturnValues ~= nil then
-        return table.unpack(_ReturnValues, 1, _ReturnValues.n)
+    if WorkingSet._HasReturn then
+        return WorkingSet._ReturnSingle
+    end
+    if WorkingSet._ReturnValues ~= nil then
+        return table.unpack(WorkingSet._ReturnValues, 1, WorkingSet._ReturnValues.n)
     end
     return
 end
@@ -20136,29 +20934,32 @@ local function Run(...)
 end
 
 return Run(...)
-]],DispatchCode,DispatcherBuckets,DispatcherBuckets,DispatcherBuckets,DispatcherBuckets,DispatcherBuckets))
+]],DispatchCode,DispatcherBuckets,DispatcherBuckets,DispatcherBuckets,DispatcherBuckets,DispatcherBuckets,StackRegisterUpdateCode))
 end
 
 local Runtime=table_concat(Parts)
-Runtime=string_gsub(Runtime,"%%PAYLOAD_SOURCE%%",(string_gsub(PayloadSource,"%%","%%%%")))
-Runtime=string_gsub(Runtime,"%%PAYLOAD_LENGTH%%",tostring(PayloadLength))
-Runtime=string_gsub(Runtime,"%%PAYLOAD_KEY%%",tostring(PayloadKey))
-Runtime=string_gsub(Runtime,"%%KEY_DERIV%%",GenerateKeyDerivation(CompilerInstance.BuildKey))
-Runtime=string_gsub(Runtime,"%%INTEGRITY_CHECK%%",(string_gsub(IntegrityCheckCode,"%%","%%%%")))
-Runtime=string_gsub(Runtime,"%%ENVIRONMENT_CHECKS%%",(string_gsub(EnvironmentChecksCode,"%%","%%%%")))
-Runtime=string_gsub(Runtime,"%%TABLE_STR%%",TableXorCall)
-Runtime=string_gsub(Runtime,"%%STR_PHASE_THRESHOLD%%",tostring(math_random(5,10)))
-Runtime=string_gsub(Runtime,"%%NUM_PHASE_THRESHOLD%%",tostring(math_random(3,7)))
-
-local FN=CompilerInstance.FieldNames
-for _,Field in ipairs({"Code","Numbers","Strings","UpvalueRefs","Subprotos","NumParams","IsVararg","NumLocals","OpcodeKey","Proto","Upvalues","Env"})do
-Runtime=string_gsub(Runtime,"%%FIELD_"..Field:upper().."%%",FN[Field])
+local Substitutions={
+PAYLOAD_SOURCE=PayloadSource,
+PAYLOAD_LENGTH=tostring(PayloadLength),
+PAYLOAD_KEY=tostring(PayloadKey),
+KEY_DERIV=GenerateKeyDerivation(CompilerInstance.BuildKey),
+INTEGRITY_CHECK=IntegrityCheckCode,
+ENVIRONMENT_CHECKS=EnvironmentChecksCode,
+TABLE_STR=TableXorCall,
+STR_PHASE_THRESHOLD=tostring(math_random(5,10)),
+NUM_PHASE_THRESHOLD=tostring(math_random(3,7)),
+}
+for Field,FieldName in next,CompilerInstance.FieldNames do
+Substitutions["FIELD_"..Field:upper()]=FieldName
 end
+Runtime=string_gsub(Runtime,"%%([A-Z_]+)%%",function(Key)
+return Substitutions[Key]or"%"..Key.."%"
+end)
 
 return Runtime
 end
 
-function VmCompiler.CompileChunk(ast,MacroMetadata,UserOptions)
+function VmCompiler.CompileChunk(ast,MacroMetadata,UserOptions,UserVmSecurity)
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local Config=ModuleHandler:GetModule("Config")
 local RequestedOptions={}
@@ -20170,9 +20971,10 @@ RequestedOptions[Name]=Value
 end
 local CompileOptions=CompilerOptions.Normalize(RequestedOptions)
 CompilerOptions.ValidateAst(ast,CompileOptions)
-local VmSecurity=Config:Get("DeveloperSettings/VmSecurity")or{DispatcherBuckets=4,InjectFakeInstructions=false,EncryptBytecode=false,FakeInstructionCount=5,OpcodeAliasCount=2}
+local VmSecurity=UserVmSecurity or Config:Get("DeveloperSettings/VmSecurity")or{DispatcherBuckets=4,InjectFakeInstructions=false,EncryptBytecode=false,FakeInstructionCount=5,OpcodeAliasCount=2}
 local FakeInstructionCount=math.max(0,math.floor(tonumber(VmSecurity.FakeInstructionCount)or 5))
 local OpcodeAliasCount=math.clamp(math.floor(tonumber(VmSecurity.OpcodeAliasCount)or 2),0,4)
+VmSecurity.ScaleTemplate=math.clamp(math.floor(tonumber(VmSecurity.ScaleTemplate)or 2),0,10)
 
 local TotalOpcodes=#StandardOpcodes*(OpcodeAliasCount+1)+FakeInstructionCount
 local UsedIds,AvailableIds={},{}
@@ -20243,7 +21045,7 @@ local self=Compiler.New()
 self.CompileOptions=CompileOptions
 self.VmSecurity=VmSecurity
 self.BuildKey=BuildKey
-self.StringCompression=Config:Get("DeveloperSettings/VmSecurity/StringCompression")==true
+self.StringCompression=VmSecurity.StringCompression==true
 self.DispatchKey=DispatchKey
 self.OpcodeIdToName=OpcodeIdToName
 self.DispatcherBuckets=VmSecurity.DispatcherBuckets or 4
@@ -20251,7 +21053,7 @@ self.StackMode=not CompileOptions.PerformanceMode and math_random(1,2)==1
 self.MacroMetadata=MacroMetadata or{}
 local FieldNames={}
 local UsedFieldNames={}
-for _,Field in ipairs({"Code","Numbers","Strings","UpvalueRefs","Subprotos","NumParams","IsVararg","NumLocals","OpcodeKey","Proto","Upvalues","Env"})do
+for _,Field in ipairs({"Code","Numbers","Strings","UpvalueRefs","Subprotos","NumParams","IsVararg","NumLocals","OpcodeKey","RegisterProxy","Buckets","Proto","Upvalues","Env"})do
 local Name
 repeat
 Name=GenerateIdentifer.GenerateLowercase(math_random(3,8))
@@ -20323,6 +21125,18 @@ if not Ok then warn("TempBytecode write failed:",Err)end
 end)
 end
 
+if Config:Get("Debug/TempFiles")then
+pcall(function()
+local Fs=require("@lune/fs")
+local Serde=require("@lune/serde")
+local NameList={}
+for OpcodeId,OpcodeName in next,OpcodeIdToName do
+NameList[tostring(OpcodeId)]=OpcodeName
+end
+pcall(Fs.writeFile,"src/Temp/TempOpcodeMap.json",Serde.encode("json",NameList))
+end)
+end
+
 for Index=0,self.NextProto-1 do
 SerializeCode(self,self.Protos[Index])
 end
@@ -20350,6 +21164,7 @@ return VmCompiler.CompileChunk(Ast,nil,UserOptions)
 end
 
 return VmCompiler end function __DARKLUA_BUNDLE_MODULES.L()local v=__DARKLUA_BUNDLE_MODULES.cache.L if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.L=v end return v.c end end do local function __modImpl()
+
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 
@@ -20398,7 +21213,8 @@ local Obfuscator={}
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local PipelineModule=__DARKLUA_BUNDLE_MODULES.M()
-local Fs,Serde
+local Fs
+local Serde
 
 Obfuscator.Obfuscate=function(Source,UserConfig)
 local Pipeline=PipelineModule:New(UserConfig)
@@ -20420,12 +21236,12 @@ pcall(function()
 Fs.writeFile("src/Temp/TempAstFinal.json",Serde.encode("json",Ast,true))
 end)
 end
-local OutputSource,EndTime=Parser:ToSource(Ast,UserConfig.Steps.Minify.Enabled),Timing:Stop("Obfuscation")
+local OutputSource,EndTime=Parser:ToSource(Ast,UserConfig.Steps.Minify.Enabled,true,not Pipeline.__performanceNative,Pipeline.__performanceNative),Timing:Stop("Obfuscation")
 
 return OutputSource
 end
 
-return Obfuscator end function __DARKLUA_BUNDLE_MODULES.N()local v=__DARKLUA_BUNDLE_MODULES.cache.N if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.N=v end return v.c end end end __DARKLUA_BUNDLE_MODULES.b()__DARKLUA_BUNDLE_MODULES.c()__DARKLUA_BUNDLE_MODULES.e()__DARKLUA_BUNDLE_MODULES.j()__DARKLUA_BUNDLE_MODULES.E()__DARKLUA_BUNDLE_MODULES.F()__DARKLUA_BUNDLE_MODULES.G()__DARKLUA_BUNDLE_MODULES.H()__DARKLUA_BUNDLE_MODULES.J()__DARKLUA_BUNDLE_MODULES.L()__DARKLUA_BUNDLE_MODULES.m()__DARKLUA_BUNDLE_MODULES.n()__DARKLUA_BUNDLE_MODULES.o()__DARKLUA_BUNDLE_MODULES.p()__DARKLUA_BUNDLE_MODULES.q()__DARKLUA_BUNDLE_MODULES.r()__DARKLUA_BUNDLE_MODULES.u()__DARKLUA_BUNDLE_MODULES.l()__DARKLUA_BUNDLE_MODULES.v()__DARKLUA_BUNDLE_MODULES.w()__DARKLUA_BUNDLE_MODULES.t()__DARKLUA_BUNDLE_MODULES.k()__DARKLUA_BUNDLE_MODULES.y()__DARKLUA_BUNDLE_MODULES.z()__DARKLUA_BUNDLE_MODULES.A()__DARKLUA_BUNDLE_MODULES.B()__DARKLUA_BUNDLE_MODULES.C()__DARKLUA_BUNDLE_MODULES.D()
+return Obfuscator end function __DARKLUA_BUNDLE_MODULES.N()local v=__DARKLUA_BUNDLE_MODULES.cache.N if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.N=v end return v.c end end end __DARKLUA_BUNDLE_MODULES.b()__DARKLUA_BUNDLE_MODULES.c()__DARKLUA_BUNDLE_MODULES.e()__DARKLUA_BUNDLE_MODULES.j()__DARKLUA_BUNDLE_MODULES.E()__DARKLUA_BUNDLE_MODULES.F()__DARKLUA_BUNDLE_MODULES.G()__DARKLUA_BUNDLE_MODULES.H()__DARKLUA_BUNDLE_MODULES.J()__DARKLUA_BUNDLE_MODULES.L()__DARKLUA_BUNDLE_MODULES.n()__DARKLUA_BUNDLE_MODULES.o()__DARKLUA_BUNDLE_MODULES.p()__DARKLUA_BUNDLE_MODULES.q()__DARKLUA_BUNDLE_MODULES.r()__DARKLUA_BUNDLE_MODULES.s()__DARKLUA_BUNDLE_MODULES.v()__DARKLUA_BUNDLE_MODULES.m()__DARKLUA_BUNDLE_MODULES.w()__DARKLUA_BUNDLE_MODULES.x()__DARKLUA_BUNDLE_MODULES.u()__DARKLUA_BUNDLE_MODULES.l()__DARKLUA_BUNDLE_MODULES.y()__DARKLUA_BUNDLE_MODULES.z()__DARKLUA_BUNDLE_MODULES.A()__DARKLUA_BUNDLE_MODULES.B()__DARKLUA_BUNDLE_MODULES.C()__DARKLUA_BUNDLE_MODULES.D()
 
 
 

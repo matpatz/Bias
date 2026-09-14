@@ -1,4 +1,4 @@
-local ModuleHandler = require("../Modules/ModuleHandler")
+local ModuleHandler = require("../../Modules/ModuleHandler")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 
 local BoolToExpression = StepHandler:AddStep("BoolToExpression")

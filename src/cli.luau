@@ -1,5 +1,9 @@
-local Fs, Process, ModuleHandler = require("@lune/fs"), require("@lune/process"), require("./Modules/ModuleHandler")
-local string_find, string_gmatch, string_sub = string.find, string.gmatch, string.sub
+local Fs = require("@lune/fs")
+local Process = require("@lune/process")
+local ModuleHandler = require("./Modules/ModuleHandler")
+local string_find = string.find
+local string_gmatch = string.gmatch
+local string_sub = string.sub
 local table_insert = table.insert
 
 require("./Modules/Timing")
@@ -17,7 +21,8 @@ require("./Modules/VmCompiler/Main")
 local Timing = ModuleHandler:GetModule("Timing")
 Timing:ResetAll()
 
-local Logger, Config = ModuleHandler:GetModule("Logger"), ModuleHandler:GetModule("Config")
+local Logger = ModuleHandler:GetModule("Logger")
+local Config = ModuleHandler:GetModule("Config")
 
 local Obfuscator = require("./Main")
 
@@ -81,7 +86,7 @@ for MacroKey, MacroValue in next, Macros do
 		for Part in string_gmatch(MacroKey, "[^%.]+") do
 			table_insert(Parts, Part)
 		end
-		local Current = Parts[1] == "Compiler" and UserConfig or UserConfig.Steps
+		local Current = (Parts[1] == "Compiler" or Parts[1] == "Security") and UserConfig or UserConfig.Steps
 		for Index = 1, #Parts - 1 do
 			if type(Current) ~= "table" then
 				break

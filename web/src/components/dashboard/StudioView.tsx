@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils"
 import type {
   BiasLog,
   BiasResult,
+  BiasCompilerOptions,
   BiasStepOverrides,
   WorkerRequest,
   WorkerResponse,
@@ -61,6 +62,7 @@ type SharePayload = {
   seed: number
   minify: boolean
   stepOverrides: BiasStepOverrides
+  compilerOptions?: BiasCompilerOptions
   outputHash: string | null
 }
 type LastObfuscation = Omit<SharePayload, "version">
@@ -178,6 +180,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
   const [source, setSource] = useState(initialSource)
   const [output, setOutput] = useState("")
   const [stepOverrides, setStepOverrides] = useState<StepOverridesState>(defaultStepOverrides)
+  const [compilerOptions, setCompilerOptions] = useState<BiasCompilerOptions>({ securityLevel: "Balanced" })
   const [showOptions, setShowOptions] = useState(false)
   const [logs, setLogs] = useState<BiasLog[]>([])
   const [activeJob, setActiveJob] = useState<ActiveJob>("idle")
@@ -324,7 +327,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
 
   async function obfuscate(override?: {
     sharedOutputHash?: string | null
-    options?: { source: string; seed: number; minify: boolean; stepOverrides: BiasStepOverrides }
+    options?: { source: string; seed: number; minify: boolean; stepOverrides: BiasStepOverrides; compilerOptions: BiasCompilerOptions }
   }) {
     if (isBusy && !override) {
       return
@@ -344,6 +347,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         seed: createSeed(),
         minify: true,
         stepOverrides,
+        compilerOptions,
       }
       if (!supabase) {
         setOutput("")
@@ -366,6 +370,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         seed: options.seed,
         minify: options.minify,
         stepOverrides: options.stepOverrides,
+        compilerOptions: options.compilerOptions,
         accessToken,
         signal: abortController.signal,
       })
@@ -382,6 +387,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
           seed: options.seed,
           minify: options.minify,
           stepOverrides: options.stepOverrides,
+          compilerOptions: options.compilerOptions,
           outputHash,
         })
         setOutput(result.output)
@@ -410,6 +416,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         seed: options.seed,
         minify: options.minify,
         stepOverrides: options.stepOverrides,
+        compilerOptions: options.compilerOptions,
         outputHash: null,
       })
       setOutput("")
@@ -435,6 +442,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
       seed: lastObfuscation.seed,
       minify: lastObfuscation.minify,
       stepOverrides: lastObfuscation.stepOverrides,
+      compilerOptions: lastObfuscation.compilerOptions,
       // The obfuscator reseeds with os.clock() (EncryptStrings), so output is
       // intentionally non-reproducible — don't embed an output hash to verify.
       outputHash: null,
@@ -556,6 +564,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
           typeof payload.seed !== "number" ||
           typeof payload.minify !== "boolean" ||
           typeof payload.stepOverrides !== "object" ||
+          (payload.compilerOptions !== undefined && typeof payload.compilerOptions !== "object") ||
           (typeof payload.outputHash !== "string" && payload.outputHash !== null) ||
           // The server hard-caps scripts at SERVER_MAX_SCRIPT_CHARS; reject
           // anything bigger client-side so we never hand it to the API.
@@ -567,6 +576,12 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
         }
         setSource(payload.source)
         setStepOverrides(payload.stepOverrides as StepOverridesState)
+        const sharedCompilerOptions: BiasCompilerOptions = {
+          securityLevel: payload.compilerOptions?.securityLevel === "Fast" || payload.compilerOptions?.securityLevel === "Maximum"
+            ? payload.compilerOptions.securityLevel
+            : "Balanced",
+        }
+        setCompilerOptions(sharedCompilerOptions)
         void obfuscate({
           sharedOutputHash: payload.outputHash,
           options: {
@@ -574,6 +589,7 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
             seed: payload.seed,
             minify: payload.minify,
             stepOverrides: payload.stepOverrides,
+            compilerOptions: sharedCompilerOptions,
           },
         })
       })()
@@ -601,7 +617,10 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
               variant="ghost"
               size="sm"
               className="text-white/60 hover:text-white"
-              onClick={() => setStepOverrides(defaultStepOverrides())}
+              onClick={() => {
+                setStepOverrides(defaultStepOverrides())
+                setCompilerOptions({ securityLevel: "Balanced" })
+              }}
             >
               <RotateCcw />
               Reset
@@ -639,6 +658,26 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
               </Button>
             </div>
             <div className="max-h-[420px] divide-y divide-white/5 overflow-y-auto">
+              <div className="flex items-start justify-between gap-4 px-4 py-3">
+                <div className="min-w-0">
+                  <Label htmlFor="security-level" className="text-sm font-medium text-white/90">
+                    Security Level
+                  </Label>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                    Fast minimizes overhead, Balanced is the default, and Maximum increases VM hardening and output size.
+                  </p>
+                </div>
+                <select
+                  id="security-level"
+                  value={compilerOptions.securityLevel}
+                  onChange={(event) => setCompilerOptions((current) => ({ ...current, securityLevel: event.target.value as BiasCompilerOptions["securityLevel"] }))}
+                  className="h-8 shrink-0 rounded-md border border-white/20 bg-background px-2 text-sm text-white"
+                >
+                  <option value="Fast">Fast</option>
+                  <option value="Balanced">Balanced</option>
+                  <option value="Maximum">Maximum</option>
+                </select>
+              </div>
               {CONFIGURABLE_STEPS.map((step) => {
                 const state = stepOverrides[step.name]
                 const enabled = state?.enabled ?? step.enabled

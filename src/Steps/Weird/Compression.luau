@@ -1,15 +1,30 @@
 local ModuleHandler = require("../../Modules/ModuleHandler")
-local StepHandler, Parser = ModuleHandler:GetModule("StepHandler"), ModuleHandler:GetModule("Parser")
+local StepHandler = ModuleHandler:GetModule("StepHandler")
+local Parser = ModuleHandler:GetModule("Parser")
 
 local Compression = StepHandler:AddStep("Compression")
-local math_ceil, math_max = math.ceil, math.max
-local table_concat, table_sort = table.concat, table.sort
+local math_ceil = math.ceil
+local math_max = math.max
+local table_concat = table.concat
+local table_sort = table.sort
 
-local WindowSize, MinMatch, MaxMatch = 4095, 3, 18
+local WindowSize = 4095
+local MinMatch = 3
+local MaxMatch = 18
 
-local buffer_create, buffer_fromstring, buffer_tostring, buffer_readu8, buffer_readu32, buffer_writeu8, buffer_writeu32 = buffer.create, buffer.fromstring, buffer.tostring, buffer.readu8, buffer.readu32, buffer.writeu8, buffer.writeu32
+local buffer_create = buffer.create
+local buffer_fromstring = buffer.fromstring
+local buffer_tostring = buffer.tostring
+local buffer_readu8 = buffer.readu8
+local buffer_readu32 = buffer.readu32
+local buffer_writeu8 = buffer.writeu8
+local buffer_writeu32 = buffer.writeu32
 
-local bit32_band, bit32_bor, bit32_lshift, bit32_rshift, bit32_btest = bit32.band, bit32.bor, bit32.lshift, bit32.rshift, bit32.btest
+local bit32_band = bit32.band
+local bit32_bor = bit32.bor
+local bit32_lshift = bit32.lshift
+local bit32_rshift = bit32.rshift
+local bit32_btest = bit32.btest
 
 function Compression:apply(Ast: table, Pipeline: table): table
 	local Source = Parser:ToSource(Ast, true)

@@ -17,7 +17,8 @@ return [=[
             "FakeInstructionCount": 5,
             "OpcodeAliasCount": 2,
             "MicroOpcodeStream": true,
-            "StringCompression": false
+            "StringCompression": false,
+            "ScaleTemplate": 2
         },
         "Database": {
             "HashLogged": false,
@@ -60,7 +61,6 @@ return [=[
     },
     "Compiler": {
         "OptimizationLevel": 2,
-        "PerformanceMode": false,
         "Strict": true,
         "DebugLevel": 0,
         "TypeInfoLevel": 0,
@@ -68,6 +68,10 @@ return [=[
         "FuseInstructions": true,
         "MaxRegisters": 16384,
         "MaxInstructions": 1000000
+    },
+    "Security": {
+        "Configural": true,
+        "Level": "Fast"
     },
     "Steps": {
         "Watermark": {

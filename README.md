@@ -55,12 +55,24 @@ lune run src/Cycle Input.luau Obfuscated.luau
 lune run src/Cycle Input.luau Obfuscated.luau --debug
 lune run src/Cycle Input.luau Obfuscated.luau Steps.Vmify.Enabled=true
 lune run src/Cycle Input.luau Obfuscated.luau Compiler.OptimizationLevel=0 Compiler.Strict=false
+lune run src/Cycle Input.luau Obfuscated.luau Performance.Enabled=true
+lune run src/Cycle Input.luau Obfuscated.luau Security.Level=Maximum
 ```
 
-`Compiler.PerformanceMode=true` enables direct opcode dispatch and plain
-register storage for non-capturing functions. It removes optional fake and
-micro-op work for faster generated output, trading some VM hardening for
-performance.
+`Performance.Enabled=true` keeps the transformed program native instead
+of virtualizing it. Use this mode for performance-sensitive code where VM
+protection is not required.
+
+`Security.Level` selects the VM hardening tradeoff only — it does not change
+which pipeline steps run:
+- `Fast` — native output (no VM): smallest output and fastest runtime.
+- `Balanced` — default VM hardening (dispatch buckets, decoy instructions,
+  bytecode encryption).
+- `Maximum` — extra opcode aliases, more decoy instructions, string
+  compression, and more dispatch buckets.
+
+All levels apply the same steps (control-flow flattening, scrambling,
+constant transforms, payload padding); only the VM emission differs.
 
 The VM uses variable-width instruction fields, prototype-specific opcode
 keys, and runtime-built grouped dispatch buckets. `DeveloperSettings.VmSecurity.DispatcherBuckets`

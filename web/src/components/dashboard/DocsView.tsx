@@ -237,7 +237,7 @@ function ApiTab() {
           <Prose>
             <p>
               The Bias API obfuscates and minifies Luau over HTTP. The base URL is{" "}
-              <code className="rounded bg-white/5 px-1.5 py-0.5 text-xs text-white/80">https://bias.webingwme.workers.dev/api</code>
+              <code className="rounded bg-white/5 px-1.5 py-0.5 text-xs text-white/80">https://usebias.win/api</code>
               , and every endpoint is versioned under <code className="rounded bg-white/5 px-1.5 py-0.5 text-xs text-white/80">/v2</code>.
             </p>
             <p>
@@ -259,7 +259,7 @@ function ApiTab() {
             <CodeBlock>{`const KEY = process.env.BIAS_KEY!;
 
 async function bias(op: string, body: object) {
-  const res = await fetch(\`https://bias.webingwme.workers.dev/api/v2/\${op}\`, {
+  const res = await fetch(\`https://usebias.win/api/v2/\${op}\`, {
     method: "POST",
     headers: {
       Authorization: \`Bearer \${KEY}\`,
@@ -304,7 +304,7 @@ async function bias(op: string, body: object) {
             </table>
           </div>
           <div className="mt-2">
-            <CodeBlock>{`const res = await fetch("https://bias.webingwme.workers.dev/api/account", {
+            <CodeBlock>{`const res = await fetch("https://usebias.win/api/account", {
   headers: { Authorization: \`Bearer \${KEY}\` },
 });
 
