@@ -2,9 +2,10 @@
 //
 // Routes (proxied from usebias.win/api/* and bias.webingwme.workers.dev/api/*
 // by the Cloudflare Worker):
-//   GET  /account        -> account, plan, limits, today's usage
-//   POST /v2/obf         -> full obfuscation pipeline
-//   POST /v2/minify      -> pipeline optimizer only
+//   GET  /account             -> account, plan, limits, today's usage
+//   POST /v2/delete-account   -> permanently delete the authenticated user
+//   POST /v2/obf              -> full obfuscation pipeline
+//   POST /v2/minify           -> pipeline optimizer only
 //
 // Auth: `Authorization: Bearer <api_key>` (api_keys table, SHA-256 hashed), or a
 // Supabase session access token (validated via /auth/v1/user) for the web Studio.
@@ -43,14 +44,14 @@ const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? ""
 
 // Script size cap. wasmoon (WASM) is fast enough for the full pipeline (incl.
-// Vmify); this just matches the free plan's 200k char limit. Very large scripts
+// Vmify); this just matches the free plan's 400k char limit. Very large scripts
 // may still hit the platform's CPU limit (546 WORKER_RESOURCE_LIMIT).
-const SERVER_MAX_SCRIPT_CHARS = 200_000
+const SERVER_MAX_SCRIPT_CHARS = 400_000
 
 const PLANS: Record<string, { monthly: number; chars: number; tokenPriceCents: number }> = {
-  free: { monthly: 15, chars: 200_000, tokenPriceCents: 60 },
-  basic: { monthly: 30, chars: 5_000_000, tokenPriceCents: 30 },
-  plus: { monthly: 80, chars: 10_000_000, tokenPriceCents: 15 },
+  free: { monthly: 31, chars: 400_000, tokenPriceCents: 80 },
+  basic: { monthly: 62, chars: 10_000_000, tokenPriceCents: 30 },
+  plus: { monthly: 80, chars: 25_000_000, tokenPriceCents: 15 },
   // Secret internal admin tier — effectively unlimited.
   admin: { monthly: 1_000_000_000, chars: 1_000_000_000, tokenPriceCents: 0 },
 }
@@ -59,6 +60,7 @@ const CONFIGURABLE_STEPS = [
   "Macros",
   "FunctionInliner",
   "ControlFlowScrambling",
+  "ControlFlowTraps",
   "ControlFlowFlattening",
   "ArithmeticToExpression",
   "SplitStrings",
@@ -135,12 +137,14 @@ function setAuthCache(key: string, userId: string | null, ttlMs: number): void {
  * Results are cached briefly (keyed on a hash of the token) so repeated
  * requests don't hammer Supabase Auth.
  */
-async function resolveSessionUserId(token: string): Promise<string | null> {
-  if (!ANON_KEY) return null
+async function resolveSessionUserId(
+  token: string,
+): Promise<{ userId: string | null; cacheKey: string }> {
   const cacheKey = await sha256Hex(token)
+  if (!ANON_KEY) return { userId: null, cacheKey }
   const cached = authCache.get(cacheKey)
   if (cached) {
-    if (cached.expiresAt > Date.now()) return cached.userId
+    if (cached.expiresAt > Date.now()) return { userId: cached.userId, cacheKey }
     authCache.delete(cacheKey)
   }
   try {
@@ -149,15 +153,15 @@ async function resolveSessionUserId(token: string): Promise<string | null> {
     })
     if (!res.ok) {
       setAuthCache(cacheKey, null, AUTH_CACHE_FAIL_TTL_MS)
-      return null
+      return { userId: null, cacheKey }
     }
     const data = (await res.json()) as { id?: string }
     const userId = typeof data.id === "string" ? data.id : null
     setAuthCache(cacheKey, userId, userId ? AUTH_CACHE_OK_TTL_MS : AUTH_CACHE_FAIL_TTL_MS)
-    return userId
+    return { userId, cacheKey }
   } catch {
     setAuthCache(cacheKey, null, AUTH_CACHE_FAIL_TTL_MS)
-    return null
+    return { userId: null, cacheKey }
   }
 }
 
@@ -279,6 +283,9 @@ type Authed = {
   plan: string
   extraObfuscations: number
   monthUsed: number
+  // Only set for Supabase session auth — lets account deletion drop the cached
+  // session lookup so the deleted user's token stops working immediately.
+  sessionCacheKey?: string
 }
 
 async function authenticate(request: Request): Promise<{ authed: Authed } | { error: Response }> {
@@ -288,6 +295,7 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
     return { error: json({ error: "Missing or invalid API key / session." }, 401) }
   }
   let userId: string
+  let sessionCacheKey: string | undefined
   if (token.startsWith("bias_")) {
     // API key (stored as a SHA-256 hash).
     const keyHash = await sha256Hex(token)
@@ -301,17 +309,18 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
       return { error: json({ error: "Missing or invalid API key / session." }, 401) }
     }
     userId = String(key.user_id)
-    void supabaseFetch(`api_keys?id=eq.${key.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ last_used_at: new Date().toISOString() }),
+    void supabaseFetch("rpc/touch_api_key", {
+      method: "POST",
+      body: JSON.stringify({ p_key_id: key.id }),
     })
   } else {
     // Supabase session token from the web playground.
-    const sessionUserId = await resolveSessionUserId(token)
-    if (!sessionUserId) {
+    const session = await resolveSessionUserId(token)
+    if (!session.userId) {
       return { error: json({ error: "Missing or invalid API key / session." }, 401) }
     }
-    userId = sessionUserId
+    userId = session.userId
+    sessionCacheKey = session.cacheKey
   }
 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
@@ -335,7 +344,7 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
     monthUsed += typeof row.request_count === "number" ? row.request_count : 0
   }
 
-  return { authed: { userId, plan, extraObfuscations, monthUsed } }
+  return { authed: { userId, plan, extraObfuscations, monthUsed, sessionCacheKey } }
 }
 
 function recordUsage(userId: string): void {
@@ -438,7 +447,7 @@ async function handleMinify(request: Request, authed: Authed): Promise<Response>
   const seed = Math.floor(Math.random() * 2147483646) + 1
 
   recordUsage(authed.userId)
-  const code = buildLua(body.script, seed, true, stepOverrides, false, "Balanced")
+  const code = buildLua(body.script, seed, true, stepOverrides, "Balanced")
   const result = await runLua(code)
   if (!result.ok || !result.output) {
     return json({ error: "Minification failed: " + (result.error ?? "unknown") }, 500)
@@ -484,6 +493,27 @@ async function handleAccount(authed: Authed): Promise<Response> {
   })
 }
 
+async function handleDeleteAccount(authed: Authed): Promise<Response> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authed.userId}`, {
+      method: "DELETE",
+      headers: { apikey: SERVICE_ROLE, Authorization: `Bearer ${SERVICE_ROLE}` },
+    })
+    if (!res.ok) {
+      console.error("delete-account failed:", res.status, await res.text())
+      return json({ error: "Failed to delete account." }, res.status >= 500 ? res.status : 500)
+    }
+    // Deleting the auth user cascades to profiles/usage/api_keys (FK on delete
+    // cascade). Drop the cached session lookup too, otherwise this now-deleted
+    // user's token would keep authenticating until the cache entry expires.
+    if (authed.sessionCacheKey) authCache.delete(authed.sessionCacheKey)
+    return json({ ok: true })
+  } catch (error) {
+    console.error("delete-account failed:", error)
+    return json({ error: "Failed to delete account." }, 500)
+  }
+}
+
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("Origin") ?? ""
   const corsOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0]
@@ -510,6 +540,9 @@ Deno.serve(async (request: Request) => {
 
     if (request.method === "GET" && path === "/account") {
       return handleAccount(auth.authed)
+    }
+    if (request.method === "POST" && path === "/v2/delete-account") {
+      return handleDeleteAccount(auth.authed)
     }
     if (request.method === "POST" && path === "/v2/obf") {
       return handleObfuscate(request, auth.authed)

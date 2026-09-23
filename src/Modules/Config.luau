@@ -27,13 +27,13 @@ local UserConfigs = {}
 
 local SecurityPresets = {
 	Fast = {
-		VmSecurity = { DispatcherBuckets = 1, TimingCanaries = false, InjectFakeInstructions = false, EncryptBytecode = false, FakeInstructionCount = 0, OpcodeAliasCount = 0, MicroOpcodeStream = false, StringCompression = false, ScaleTemplate = 0 },
+		VmSecurity = { DispatcherBuckets = 1, TimingCanaries = false, InjectFakeInstructions = false, EncryptBytecode = false, FakeInstructionCount = 0, OpcodeAliasCount = 0, MicroOpcodeStream = false, StringCompression = false, ScaleTemplate = 0, CallJumpRounds = 0 },
 	},
 	Balanced = {
-		VmSecurity = { DispatcherBuckets = 4, TimingCanaries = true, InjectFakeInstructions = true, EncryptBytecode = true, FakeInstructionCount = 5, OpcodeAliasCount = 2, MicroOpcodeStream = true, StringCompression = false, ScaleTemplate = 2 },
+		VmSecurity = { DispatcherBuckets = 4, TimingCanaries = true, InjectFakeInstructions = true, EncryptBytecode = true, FakeInstructionCount = 5, OpcodeAliasCount = 2, MicroOpcodeStream = true, StringCompression = false, ScaleTemplate = 2, CallJumpRounds = 2 },
 	},
 	Maximum = {
-		VmSecurity = { DispatcherBuckets = 8, TimingCanaries = true, InjectFakeInstructions = true, EncryptBytecode = true, FakeInstructionCount = 20, OpcodeAliasCount = 4, MicroOpcodeStream = true, StringCompression = true, ScaleTemplate = 2 },
+		VmSecurity = { DispatcherBuckets = 8, TimingCanaries = true, InjectFakeInstructions = true, EncryptBytecode = true, FakeInstructionCount = 20, OpcodeAliasCount = 4, MicroOpcodeStream = true, StringCompression = true, ScaleTemplate = 2, CallJumpRounds = 4 },
 	},
 }
 

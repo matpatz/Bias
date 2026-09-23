@@ -13,7 +13,7 @@ import type { BiasCompilerOptions, BiasLog, BiasResult, BiasStepOverrides } from
 const FALLBACK_API_BASE = "https://usebias.win/api/v2"
 const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"])
 
-function resolveApiBase(): string {
+export function resolveApiBase(): string {
   const override = import.meta.env.VITE_BIAS_API_URL as string | undefined
   if (override) return override
   const { protocol, hostname, origin } = window.location

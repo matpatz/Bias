@@ -6,6 +6,8 @@ export type ApiKeyRow = {
   key_prefix: string
   created_at: string
   last_used_at: string | null
+  /** Authenticated requests made with this key. */
+  request_count: number
   revoked: boolean
 }
 
@@ -26,7 +28,7 @@ export async function listApiKeys(userId: string): Promise<ApiKeyRow[]> {
   }
   const { data, error } = await supabase
     .from("api_keys")
-    .select("id, name, key_prefix, created_at, last_used_at, revoked")
+    .select("id, name, key_prefix, created_at, last_used_at, request_count, revoked")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
   if (error) {

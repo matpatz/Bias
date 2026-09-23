@@ -136,13 +136,13 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
       </div>
 
       {isFree ? (
-        <div className="mt-3 rounded-lg border border-white/10 bg-card px-3 py-2 text-xs text-muted-foreground">
+        <div className="mt-3 rounded-lg border border-white/10 bg-card px-2.5 py-2 text-xs text-muted-foreground">
           API keys require a <span className="text-white/80">Basic</span> or <span className="text-white/80">Plus</span>{" "}
           plan — upgrade in Billing to create one.
         </div>
       ) : null}
 
-      <div className="mt-8 overflow-hidden rounded-lg border border-white/10 bg-card">
+      <div className="mt-8 overflow-x-auto rounded-lg border border-white/10 bg-card">
         {loading ? (
           <div className="flex items-center justify-center gap-2 p-10 text-sm text-white/50">
             <Loader2 className="size-4 animate-spin" />
@@ -158,22 +158,24 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-white/10 text-left text-xs uppercase tracking-wide text-white/50">
-                <th className="px-4 py-2 font-medium">Name</th>
-                <th className="px-4 py-2 font-medium">Key</th>
-                <th className="px-4 py-2 font-medium">Created</th>
-                <th className="px-4 py-2 font-medium">Last used</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium" />
+                <th className="whitespace-nowrap px-2.5 py-2 font-medium">Name</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-medium">Key</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-medium">Created</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-medium">Last used</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-medium">Requests</th>
+                <th className="whitespace-nowrap px-2.5 py-2 font-medium">Status</th>
+                <th className="w-full px-2.5 py-2 font-medium" />
               </tr>
             </thead>
             <tbody>
               {keys.map((row) => (
                 <tr key={row.id} className="border-b border-white/5 last:border-b-0">
-                  <td className="px-4 py-2 text-white/80">{row.name}</td>
-                  <td className="px-4 py-2 font-mono text-xs text-white/60">{row.key_prefix}…</td>
-                  <td className="px-4 py-2 text-white/60">{formatDate(row.created_at)}</td>
-                  <td className="px-4 py-2 text-white/60">{formatDate(row.last_used_at)}</td>
-                  <td className="px-4 py-2">
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/80">{row.name}</td>
+                  <td className="whitespace-nowrap px-2.5 py-2 font-mono text-xs text-white/60">{row.key_prefix}…</td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/60">{formatDate(row.created_at)}</td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/60">{formatDate(row.last_used_at)}</td>
+                  <td className="whitespace-nowrap px-2.5 py-2 text-white/60">{row.request_count.toLocaleString()}</td>
+                  <td className="whitespace-nowrap px-2.5 py-2">
                     <span
                       className={
                         row.revoked
@@ -184,7 +186,7 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
                       {row.revoked ? "revoked" : "active"}
                     </span>
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="w-full whitespace-nowrap px-2.5 py-2 text-right">
                     {!row.revoked ? (
                       <div className="flex items-center justify-end gap-1">
                         <Button
@@ -224,7 +226,8 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
       <div className="mt-6 rounded-lg border border-white/10 bg-card p-4 text-sm text-muted-foreground">
         <span className="font-medium text-white/80">How it works:</span> send the key as a{" "}
         <code className="text-white/80">Bearer</code> token to the Web API. Keep keys secret — treat them like
-        passwords. You can revoke a key at any time.
+        passwords. You can revoke a key at any time. <span className="text-white/80">Requests</span> counts every
+        request authenticated with that key, so the dashboard shows how much each one is used.
       </div>
 
       <Dialog open={showCreate} onOpenChange={setShowCreate}>

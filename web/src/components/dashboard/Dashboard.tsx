@@ -6,6 +6,7 @@ import {
   KeyRound,
   LayoutDashboard,
   LogOut,
+  Settings,
   Terminal,
 } from "lucide-react"
 
@@ -19,9 +20,10 @@ import ApiKeysView from "./ApiKeysView"
 import BillingView from "./BillingView"
 import DocsView from "./DocsView"
 import OverviewView from "./OverviewView"
+import SettingsView from "./SettingsView"
 import StudioView from "./StudioView"
 
-export type DashboardView = "overview" | "studio" | "docs" | "api-keys" | "billing"
+export type DashboardView = "overview" | "studio" | "docs" | "api-keys" | "billing" | "settings"
 
 const NAV: { view: DashboardView; label: string; icon: typeof LayoutDashboard; href: string }[] = [
   { view: "overview", label: "Overview", icon: LayoutDashboard, href: "#/dashboard/overview" },
@@ -29,6 +31,7 @@ const NAV: { view: DashboardView; label: string; icon: typeof LayoutDashboard; h
   { view: "docs", label: "Docs", icon: BookText, href: "#/dashboard/docs" },
   { view: "api-keys", label: "API Keys", icon: KeyRound, href: "#/dashboard/api-keys" },
   { view: "billing", label: "Billing", icon: CreditCard, href: "#/dashboard/billing" },
+  { view: "settings", label: "Settings", icon: Settings, href: "#/dashboard/settings" },
 ]
 
 function parseView(hash: string): DashboardView {
@@ -45,6 +48,8 @@ function parseView(hash: string): DashboardView {
       return "api-keys"
     case "billing":
       return "billing"
+    case "settings":
+      return "settings"
     default:
       return "overview"
   }
@@ -62,9 +67,11 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!loading && !user) {
-      window.location.hash = "#/auth"
+      // Docs are public — send signed-out visitors to the standalone page
+      // instead of bouncing them to the login screen.
+      window.location.hash = view === "docs" ? "#/docs" : "#/auth"
     }
-  }, [user, loading])
+  }, [user, loading, view])
 
   const data = useDashboardData(user?.id ?? "")
 
@@ -137,6 +144,7 @@ export default function Dashboard() {
           {view === "docs" ? <DocsView /> : null}
           {view === "api-keys" ? <ApiKeysView data={data} /> : null}
           {view === "billing" ? <BillingView user={user} data={data} onChanged={data.reload} /> : null}
+          {view === "settings" ? <SettingsView user={user} data={data} /> : null}
         </main>
       </div>
 

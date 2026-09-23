@@ -255,6 +255,25 @@ function Compiler:CompileLogical(Protocol: table, ScopeData: table, ExpressionNo
 	error("VmCompiler: unsupported logical op: " .. tostring(OpcodeIndex))
 end
 
+-- A binary or unary operand that is a plain local variable already lives in a
+-- register, so it can be read from there instead of being copied into a scratch
+-- slot first. Expressions cannot write a local's register from inside the same
+-- proto (assignments are statements, and nested functions get their own register
+-- file), so reading the slot at operation time is equivalent to copying it up
+-- front - it just removes the copy.
+local function CompileOperandIntoPlace(self: table, Protocol: table, ScopeData: table, OperandNode: table): number
+	if type(OperandNode) == "table" and OperandNode.type == "Identifier" and OperandNode.isLocal then
+		local Slot, OwnerScope = ScopeData:GetLocal(OperandNode.name)
+		-- A name can also resolve to an enclosing function. That binding lives in
+		-- another proto's register file (it is reached through GETUPVAL), so the
+		-- slot is only reusable when the binding belongs to the current proto.
+		if Slot ~= nil and OwnerScope ~= nil and OwnerScope.Func == ScopeData.Func then
+			return Slot
+		end
+	end
+	return self:CompileExpression(Protocol, ScopeData, OperandNode, ScopeData:Allocate(1))
+end
+
 function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
 	local OpcodeIndex = ExpressionNode.operator
 	local OperatorMap = {
@@ -274,8 +293,6 @@ function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNod
 		error("VmCompiler: unsupported binary op: " .. OpcodeIndex)
 	end
 	local Swapped = (OpcodeIndex == ">" or OpcodeIndex == ">=")
-	local LeftRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.left, ScopeData:Allocate(1))
-	local RightRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.right, ScopeData:Allocate(1))
 	local MosBinOpMap = {
 		["+"]="MOS_ADD", ["-"]="MOS_SUB", ["*"]="MOS_MUL", ["/"]="MOS_DIV",
 		["%"]="MOS_MOD", ["^"]="MOS_POW", [".."]="MOS_CAT",
@@ -286,13 +303,17 @@ function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNod
 	local MosOpName = MosBinOpMap[OpcodeIndex]
 	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
 	local Roll = math_random(1, 3)
-	if MicroOpName and not self.CompileOptions.PerformanceMode and Roll == 1 then
+	local UseMicroStream = MicroOpName ~= nil and not self.CompileOptions.PerformanceMode and Roll == 1
+	local UseMicroStack = (not UseMicroStream) and MosEnabled and MosOpName ~= nil and Roll == 2
+	local LeftRegister = CompileOperandIntoPlace(self, Protocol, ScopeData, ExpressionNode.left)
+	local RightRegister = CompileOperandIntoPlace(self, Protocol, ScopeData, ExpressionNode.right)
+	if UseMicroStream then
 		local FirstOperand = Swapped and RightRegister or LeftRegister
 		local SecondOperand = Swapped and LeftRegister or RightRegister
 		Protocol:Emit(Opcodes.LOAD_TMP, 0, FirstOperand)
 		Protocol:Emit(Opcodes[MicroOpName], 0, 0, SecondOperand)
 		Protocol:Emit(Opcodes.STORE_TMP, Destination)
-	elseif MosEnabled and MosOpName and Roll == 2 then
+	elseif UseMicroStack then
 		local FirstOperand = Swapped and RightRegister or LeftRegister
 		local SecondOperand = Swapped and LeftRegister or RightRegister
 		Protocol:Emit(Opcodes.MOS_LOAD, FirstOperand)
@@ -310,7 +331,6 @@ function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNod
 end
 
 function Compiler:CompileUnary(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
-	local ArgumentRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.argument, ScopeData:Allocate(1))
 	local OpcodeIndex = ExpressionNode.operator
 	local UnaryMicroOpMap = {
 		["-"]="IMPL_UNM", ["not"]="IMPL_NOT", ["~"]="IMPL_BNOT", ["#"]="IMPL_LEN",
@@ -325,11 +345,14 @@ function Compiler:CompileUnary(Protocol: table, ScopeData: table, ExpressionNode
 	local MosOpName = MosUnaryOpMap[OpcodeIndex]
 	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
 	local Roll = math_random(1, 3)
-	if MicroOpName and not self.CompileOptions.PerformanceMode and Roll == 1 then
+	local UseMicroStream = MicroOpName ~= nil and not self.CompileOptions.PerformanceMode and Roll == 1
+	local UseMicroStack = (not UseMicroStream) and MosEnabled and MosOpName ~= nil and Roll == 2
+	local ArgumentRegister = CompileOperandIntoPlace(self, Protocol, ScopeData, ExpressionNode.argument)
+	if UseMicroStream then
 		Protocol:Emit(Opcodes.LOAD_TMP, 0, ArgumentRegister)
 		Protocol:Emit(Opcodes[MicroOpName], 0)
 		Protocol:Emit(Opcodes.STORE_TMP, Destination)
-	elseif MosEnabled and MosOpName and Roll == 2 then
+	elseif UseMicroStack then
 		Protocol:Emit(Opcodes.MOS_LOAD, ArgumentRegister)
 		Protocol:Emit(Opcodes[MosOpName])
 		Protocol:Emit(Opcodes.MOS_STORE, Destination)
@@ -620,39 +643,155 @@ function Compiler:CompileRepeat(Protocol: table, ScopeData: table, ExpressionNod
 	PatchLoopBreaks(Protocol, JumpIdx)
 end
 
+local function ReferencesLocalName(Node: any, Name: string): boolean
+	if type(Node) ~= "table" then
+		return false
+	end
+	if Node.type == "Identifier" and Node.isLocal and Node.name == Name then
+		return true
+	end
+	for Key, Value in next, Node do
+		if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" then
+			if ReferencesLocalName(Value, Name) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- The loop variable only needs its own register (plus a per-iteration copy and a
+-- CLOSEUPVALUES so closures capture a fresh value) when something actually
+-- observes it. Closures and writes are the two cases that do.
+local function InnermostFunctionCapturesName(Body: any, Name: string): boolean
+	local Captured = false
+	local function Visit(Node: any)
+		if Captured or type(Node) ~= "table" then
+			return
+		end
+		if Node.type == "FunctionDeclaration" or Node.type == "FunctionExpression" then
+			if ReferencesLocalName(Node.body, Name) then
+				Captured = true
+			end
+			return
+		end
+		for Key, Value in next, Node do
+			if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" then
+				Visit(Value)
+			end
+		end
+	end
+	for _, Statement in next, Body or {} do
+		Visit(Statement)
+	end
+	return Captured
+end
+
+local function BodyAssignsName(Body: any, Name: string): boolean
+	local Assigned = false
+	local function Visit(Node: any)
+		if Assigned or type(Node) ~= "table" then
+			return
+		end
+		if Node.type == "AssignmentStatement" then
+			for _, Variable in next, Node.variables or {} do
+				if type(Variable) == "table" and Variable.type == "Identifier" and Variable.isLocal and Variable.name == Name then
+					Assigned = true
+					return
+				end
+			end
+		end
+		if Node.type == "FunctionDeclaration" or Node.type == "FunctionExpression" then
+			return
+		end
+		for Key, Value in next, Node do
+			if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" then
+				Visit(Value)
+			end
+		end
+	end
+	for _, Statement in next, Body or {} do
+		Visit(Statement)
+	end
+	return Assigned
+end
+
+local function ConstantLoopStep(StepNode: any): number?
+	if type(StepNode) ~= "table" or StepNode.type ~= "NumericLiteral" then
+		return nil
+	end
+	local StepValue = tonumber(StepNode.value)
+	if StepValue == nil or StepValue ~= StepValue or StepValue % 1 ~= 0 or StepValue == 0 then
+		return nil
+	end
+	return StepValue
+end
+
 function Compiler:CompileForNumeric(Protocol: table, ScopeData: table, ExpressionNode: table)
 	table_insert(Protocol.Breaks, {})
 	table_insert(Protocol.Continues, {})
 	local BaseVal = ScopeData:Allocate(3)
 	self:CompileExpression(Protocol, ScopeData, ExpressionNode.start, BaseVal)
 	self:CompileExpression(Protocol, ScopeData, ExpressionNode["end"], BaseVal + 1)
+
+	-- A constant step makes the sign test loop invariant, so the loop keeps a
+	-- single bound check per iteration instead of testing the step every pass.
+	local ConstantStep = nil
 	if ExpressionNode.step then
+		ConstantStep = ConstantLoopStep(ExpressionNode.step)
 		self:CompileExpression(Protocol, ScopeData, ExpressionNode.step, BaseVal + 2)
 	else
 		Protocol:Emit(Opcodes.LOADNUM, BaseVal + 2, Protocol:AddNumber(1))
+		ConstantStep = 1
 	end
 
-	local VariableSlot = ScopeData:Declare(ExpressionNode.variable.name)
-	local ZeroTemporary = ScopeData:Allocate(1)
-	Protocol:Emit(Opcodes.LOADNUM, ZeroTemporary, Protocol:AddNumber(0))
+	local LoopName = ExpressionNode.variable.name
+	local NeedsOwnSlot = InnermostFunctionCapturesName(ExpressionNode.body, LoopName) or BodyAssignsName(ExpressionNode.body, LoopName)
+	local VariableSlot
+	if NeedsOwnSlot then
+		VariableSlot = ScopeData:Declare(LoopName)
+	else
+		VariableSlot = BaseVal
+		ScopeData.Locals[LoopName] = BaseVal
+	end
 
 	local BodyStart = Protocol:GetInstructionCount()
-	local StepNonNeg = ScopeData:Allocate(1)
-	Protocol:Emit(Opcodes.LE, StepNonNeg, ZeroTemporary, BaseVal + 2)
-	local JumpNegStep = Protocol:Emit(Opcodes.CJFALSE, StepNonNeg, 0, 0)
-	local PosBound = ScopeData:Allocate(1)
-	Protocol:Emit(Opcodes.LT, PosBound, BaseVal + 1, BaseVal)
-	local JumpExit = Protocol:Emit(Opcodes.CJTRUE, PosBound, 0, 0)
-	local JumpToBody = Protocol:Emit(Opcodes.JUMP, 0, 0, 0)
-	Protocol:PatchJump(JumpNegStep, Protocol:GetInstructionCount())
-	local NegBound = ScopeData:Allocate(1)
-	Protocol:Emit(Opcodes.LT, NegBound, BaseVal, BaseVal + 1)
-	local JumpExit2 = Protocol:Emit(Opcodes.CJTRUE, NegBound, 0, 0)
-	Protocol:PatchJump(JumpToBody, Protocol:GetInstructionCount())
-	Protocol:Emit(Opcodes.MOVE, VariableSlot, BaseVal)
+	local JumpExit, JumpExit2
+
+	if ConstantStep then
+		local Bound = ScopeData:Allocate(1)
+		if ConstantStep > 0 then
+			Protocol:Emit(Opcodes.LT, Bound, BaseVal + 1, BaseVal)
+		else
+			Protocol:Emit(Opcodes.LT, Bound, BaseVal, BaseVal + 1)
+		end
+		JumpExit = Protocol:Emit(Opcodes.CJTRUE, Bound, 0, 0)
+	else
+		local ZeroTemporary = ScopeData:Allocate(1)
+		Protocol:Emit(Opcodes.LOADNUM, ZeroTemporary, Protocol:AddNumber(0))
+
+		local StepNonNeg = ScopeData:Allocate(1)
+		Protocol:Emit(Opcodes.LE, StepNonNeg, ZeroTemporary, BaseVal + 2)
+		local JumpNegStep = Protocol:Emit(Opcodes.CJFALSE, StepNonNeg, 0, 0)
+		local PosBound = ScopeData:Allocate(1)
+		Protocol:Emit(Opcodes.LT, PosBound, BaseVal + 1, BaseVal)
+		JumpExit = Protocol:Emit(Opcodes.CJTRUE, PosBound, 0, 0)
+		local JumpToBody = Protocol:Emit(Opcodes.JUMP, 0, 0, 0)
+		Protocol:PatchJump(JumpNegStep, Protocol:GetInstructionCount())
+		local NegBound = ScopeData:Allocate(1)
+		Protocol:Emit(Opcodes.LT, NegBound, BaseVal, BaseVal + 1)
+		JumpExit2 = Protocol:Emit(Opcodes.CJTRUE, NegBound, 0, 0)
+		Protocol:PatchJump(JumpToBody, Protocol:GetInstructionCount())
+	end
+
+	if NeedsOwnSlot then
+		Protocol:Emit(Opcodes.MOVE, VariableSlot, BaseVal)
+	end
 	self:CompileStatements(Protocol, Scope.New(ScopeData), ExpressionNode.body)
 	PatchLoopContinues(Protocol)
-	Protocol:Emit(Opcodes.CLOSEUPVALUES, VariableSlot)
+	if NeedsOwnSlot then
+		Protocol:Emit(Opcodes.CLOSEUPVALUES, VariableSlot)
+	end
 	Protocol:Emit(Opcodes.ADD, BaseVal, BaseVal, BaseVal + 2)
 	Protocol:Emit(Opcodes.JUMP, 0, BodyStart, 0)
 	PatchLoopBreaks(Protocol, JumpExit, JumpExit2)
@@ -758,12 +897,42 @@ function Compiler:InjectFakeInstructions(Protocol: table)
         end
     end
 
+    -- A fake instruction costs a full dispatch every time it is reached, so in a
+    -- loop body it is charged once per iteration. Mark the ranges covered by
+    -- backward jumps (every loop body) and concentrate the noise in the
+    -- straight-line code instead, which is also where a decompiler reads it.
+    local LoopDepthDelta = {}
+    for InstructionIndex = 1, OriginalLen do
+        local Instruction = Code[InstructionIndex]
+        local OpcodeId = Instruction[1]
+        if OpcodeId == Opcodes.JUMP or OpcodeId == Opcodes.CJTRUE or OpcodeId == Opcodes.CJFALSE then
+            local Target = Instruction[3]
+            if Target >= 1 and Target <= InstructionIndex then
+                LoopDepthDelta[Target] = (LoopDepthDelta[Target] or 0) + 1
+                LoopDepthDelta[InstructionIndex + 1] = (LoopDepthDelta[InstructionIndex + 1] or 0) - 1
+            end
+        end
+    end
+    local LoopDepth, InsideLoop = 0, {}
+    for InstructionIndex = 1, OriginalLen do
+        LoopDepth = LoopDepth + (LoopDepthDelta[InstructionIndex] or 0)
+        if LoopDepth > 0 then
+            InsideLoop[InstructionIndex] = true
+        end
+    end
+
+    local ColdInjectionChance = (self.VmSecurity.ScaleTemplate or 2) * 2
+    if ColdInjectionChance > 10 then
+        ColdInjectionChance = 10
+    end
+
     local NewPosition, OldPosition = 0, 0
     while OldPosition < OriginalLen do
         OldPosition = OldPosition + 1
         NewPosition = NewPosition + 1
         OldToNew[OldPosition] = NewPosition
-		if #FakeOpcodeIds > 0 and math_random(1, 10) <= (self.VmSecurity.ScaleTemplate or 2) then
+		local InjectionChance = InsideLoop[OldPosition] and 0 or ColdInjectionChance
+		if #FakeOpcodeIds > 0 and InjectionChance > 0 and math_random(1, 10) <= InjectionChance then
 			local FakeOpcodeId = FakeOpcodeIds[math_random(1, #FakeOpcodeIds)]
 			NewCode[NewPosition] = { FakeOpcodeId, math_random(0, 255), math_random(0, 255), math_random(0, 255) }
             NewPosition = NewPosition + 1
@@ -863,6 +1032,56 @@ function Compiler:FuseInstructions(Protocol: table): number
 	end
 	Protocol.Code = NewCode
 	return FuseCount
+end
+
+-- Route every call opcode through a chain of CallJumpRounds JUMP instructions before it
+-- executes: the call site is replaced in place by a JUMP into a trampoline chain appended
+-- past the final RETURN, which hops through the remaining jumps, runs the call, then jumps
+-- back to the instruction after the original site. Original instruction positions are kept
+-- 1:1 so existing jump targets stay valid.
+function Compiler:TrampolineCalls(Protocol: table)
+	if self.CompileOptions.PerformanceMode then
+		return
+	end
+	local JumpRounds = self.VmSecurity and self.VmSecurity.CallJumpRounds or 0
+	if JumpRounds <= 0 then
+		return
+	end
+	local CallOpcodeIds = {
+		[Opcodes.CALL] = true,
+		[Opcodes.SUPER_GETGLOBAL_CALL] = true,
+		[Opcodes.SUPER_GETFIELD_CALL] = true,
+	}
+	local Code = Protocol.Code
+	local OriginalLength = #Code
+	local CallSites = {}
+	for InstructionIndex = 1, OriginalLength do
+		if CallOpcodeIds[Code[InstructionIndex][1]] then
+			table_insert(CallSites, InstructionIndex)
+		end
+	end
+	if #CallSites == 0 then
+		return
+	end
+	local NewCode = table_create(OriginalLength + #CallSites * (JumpRounds + 1))
+	for InstructionIndex = 1, OriginalLength do
+		NewCode[InstructionIndex] = Code[InstructionIndex]
+	end
+	local TrampolinePosition = OriginalLength
+	for _, CallSite in next, CallSites do
+		local CallInstruction = NewCode[CallSite]
+		local FirstTrampoline = TrampolinePosition + 1
+		NewCode[CallSite] = { Opcodes.JUMP, 0, FirstTrampoline, 0 }
+		for _ = 2, JumpRounds do
+			TrampolinePosition = TrampolinePosition + 1
+			NewCode[TrampolinePosition] = { Opcodes.JUMP, 0, TrampolinePosition + 1, 0 }
+		end
+		TrampolinePosition = TrampolinePosition + 1
+		NewCode[TrampolinePosition] = CallInstruction
+		TrampolinePosition = TrampolinePosition + 1
+		NewCode[TrampolinePosition] = { Opcodes.JUMP, 0, CallSite + 1, 0 }
+	end
+	Protocol.Code = NewCode
 end
 
 return Compiler

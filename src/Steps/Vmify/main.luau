@@ -214,13 +214,14 @@ function Vmify:apply(ast: table, Pipeline: table): table
 		OutputSource = table.concat(NativeSources, "\n") .. "\n" .. OutputSource
 	end
 
+	local NewAst = Parser:Parse(OutputSource)
+
 	if Pipeline.Config.Debug.TempFiles then
 		pcall(function()
-			require("@lune/fs").writeFile("src/Temp/CrashOutput.luau", OutputSource)
+			local PrettySource = Parser:ToSource(NewAst, false)
+			require("@lune/fs").writeFile("src/Temp/CrashOutput.luau", PrettySource)
 		end)
 	end
-
-	local NewAst = Parser:Parse(OutputSource)
 
 	-- Signal that the VM runtime has replaced the AST body so ProxifyLocals
 	-- can skip it (its locals are already obfuscated by the VM compiler).

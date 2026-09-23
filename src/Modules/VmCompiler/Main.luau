@@ -327,9 +327,9 @@ local function GenerateIntegrityCheck(ExpectedHash: number): string
 	local Lines = {
 		"local IntegrityHash = 0",
 		"local HashPosition = 0",
-		"local function HashByte(B) IntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13)) IntegrityHash = bit32.rshift(IntegrityHash, 17) IntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5)) end",
-		"for ByteIndex = 1, #Payload do HashPosition = HashPosition + 1 HashByte(string.byte(Payload, ByteIndex)) end",
-		"if IntegrityHash ~= " .. ExpectedHash .. " then DecryptionKey = bit32.bxor(DecryptionKey, 4294967295) end",
+		"local function HashByte(B)\n\tIntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition)\n\tIntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13))\n\tIntegrityHash = bit32.rshift(IntegrityHash, 17)\n\tIntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5))\nend",
+		"for ByteIndex = 1, #Payload do\n\tHashPosition = HashPosition + 1\n\tHashByte(string.byte(Payload, ByteIndex))\nend",
+		"if IntegrityHash ~= " .. ExpectedHash .. " then\n\tDecryptionKey = bit32.bxor(DecryptionKey, 4294967295)\nend",
 	}
 	return table_concat(Lines, "\n")
 end
@@ -338,20 +338,20 @@ local function GenerateEnvironmentChecks(): string
     local Checks = {}
 
     local PcallTestError, PcallCorruptKey = math_random(100000, 999999), math_random(1, 2147483647)
-    Checks[#Checks + 1] = "do local _, PcallResult = pcall(function() error(" .. PcallTestError .. ", 0) end) if _ and PcallResult ~= " .. PcallTestError .. " then DecryptionKey = bit32.bxor(DecryptionKey, " .. PcallCorruptKey .. ") end end"
+    Checks[#Checks + 1] = "do\n\tlocal _, PcallResult = pcall(function() error(" .. PcallTestError .. ", 0) end)\n\tif _ and PcallResult ~= " .. PcallTestError .. " then\n\t\tDecryptionKey = bit32.bxor(DecryptionKey, " .. PcallCorruptKey .. ")\n\tend\nend"
 
     local TestString = GenerateIdentifer.GenerateLowercase(math_random(6, 12))
     local SubStart = math_random(1, #TestString - 1)
     local SubEnd = math_random(SubStart + 1, #TestString)
     local ExpectedSub = string_sub(TestString, SubStart, SubEnd)
     local StringCorruptKey = math_random(1, 2147483647)
-    Checks[#Checks + 1] = "if string.sub(\"" .. TestString .. "\", " .. SubStart .. ", " .. SubEnd .. ") ~= \"" .. ExpectedSub .. "\" then DecryptionKey = bit32.bxor(DecryptionKey, " .. StringCorruptKey .. ") end"
+    Checks[#Checks + 1] = "if string.sub(\"" .. TestString .. "\", " .. SubStart .. ", " .. SubEnd .. ") ~= \"" .. ExpectedSub .. "\" then\n\tDecryptionKey = bit32.bxor(DecryptionKey, " .. StringCorruptKey .. ")\nend"
 
     local RawEqualCorruptKey, RawEqualTestValue = math_random(1, 2147483647), math_random(10000, 99999)
-    Checks[#Checks + 1] = "if not rawequal(" .. RawEqualTestValue .. ", " .. RawEqualTestValue .. ") then DecryptionKey = bit32.bxor(DecryptionKey," .. RawEqualCorruptKey .. ") end"
+    Checks[#Checks + 1] = "if not rawequal(" .. RawEqualTestValue .. ", " .. RawEqualTestValue .. ") then\n\tDecryptionKey = bit32.bxor(DecryptionKey, " .. RawEqualCorruptKey .. ")\nend"
 
     local UnpackTestValue, UnpackCorruptKey, UnpackKey = math_random(10000, 99999), math_random(1, 2147483647), math_random(1, 5)
-    Checks[#Checks + 1] = "if ({unpack({[" .. UnpackKey .. "]=" .. UnpackTestValue .. "})})[1] ~= " .. UnpackTestValue .. " then DecryptionKey = bit32.bxor(DecryptionKey," .. UnpackCorruptKey .. ") end"
+    Checks[#Checks + 1] = "if ({unpack({[" .. UnpackKey .. "] = " .. UnpackTestValue .. "})})[1] ~= " .. UnpackTestValue .. " then\n\tDecryptionKey = bit32.bxor(DecryptionKey, " .. UnpackCorruptKey .. ")\nend"
 
     for _, Extra in next, VmCompiler.ExtraEnvChecks do
         Checks[#Checks + 1] = Extra
@@ -945,11 +945,11 @@ setmetatable(EnvProxy, {
 setfenv(1, EnvProxy)
 rawset(RealEnv, debug.info(setfenv, "n"), nil)
 
-local BitXor = bit32.bxor
-local BitLeftShift = bit32.lshift
-local BitRightShift = bit32.rshift
-local BitAnd = bit32.band
-local MathFloor = math.floor
+
+
+
+
+
 ]])
     Emit(EncryptStrings.DecoderSource)
     Emit([[
@@ -1415,18 +1415,18 @@ local function BuildBuckets(Proto)
         OpcodeBuckets[BucketIndex] = {}
     end
     for OpcodeId, OpcodeHandler in next, OpcodeHandlers do
-        local DispatchUnsigned = BitXor(OpcodeId, OpcodeKey)
+        local DispatchUnsigned = bit32.bxor(OpcodeId, OpcodeKey)
         if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
         local DispatchBucket = DispatchUnsigned % ]=] .. tostring(DispatcherBuckets) .. [=[ + 1
-        local DispatchSlot = MathFloor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
+        local DispatchSlot = math.floor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
         OpcodeBuckets[DispatchBucket][DispatchSlot] = OpcodeHandler
     end
     for InstructionIndex = 1, #Code do
         local Instruction = Code[InstructionIndex]
-        local DispatchUnsigned = BitXor(Instruction[1], OpcodeKey)
+        local DispatchUnsigned = bit32.bxor(Instruction[1], OpcodeKey)
         if DispatchUnsigned < 0 then DispatchUnsigned = DispatchUnsigned + 4294967296 end
         local DispatchBucket = DispatchUnsigned % ]=] .. tostring(DispatcherBuckets) .. [=[ + 1
-        local DispatchSlot = MathFloor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
+        local DispatchSlot = math.floor(DispatchUnsigned / ]=] .. tostring(DispatcherBuckets) .. [=[)
         Instruction[5] = OpcodeBuckets[DispatchBucket][DispatchSlot]
     end
     return true
@@ -1521,17 +1521,17 @@ end
     Emit(string.format([[
 local DispatchHashSeed = 0
 for BlobIdx = 1, #Payload do
-    DispatchHashSeed = BitXor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
-    DispatchHashSeed = BitXor(DispatchHashSeed, BitLeftShift(DispatchHashSeed, 7))
+    DispatchHashSeed = bit32.bxor(DispatchHashSeed, string.byte(Payload, BlobIdx) + BlobIdx)
+    DispatchHashSeed = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 7))
 end
 if DispatchHashSeed == 0 then DispatchHashSeed = 2654435761 end
-local DispatchKey = BitXor(DispatchHashSeed, BitLeftShift(DispatchHashSeed, 11))
-local DispatchSeed = BitXor(DispatchHashSeed, BitRightShift(DispatchHashSeed, 17))
-local TmpSA = BitXor(DispatchHashSeed %% 256, BitRightShift(DispatchHashSeed, 8) %% 256)
-TmpSA = BitXor(TmpSA, BitLeftShift(TmpSA, 5))
+local DispatchKey = bit32.bxor(DispatchHashSeed, bit32.lshift(DispatchHashSeed, 11))
+local DispatchSeed = bit32.bxor(DispatchHashSeed, bit32.rshift(DispatchHashSeed, 17))
+local TmpSA = bit32.bxor(DispatchHashSeed %% 256, bit32.rshift(DispatchHashSeed, 8) %% 256)
+TmpSA = bit32.bxor(TmpSA, bit32.lshift(TmpSA, 5))
 local DispatchShiftA = TmpSA %% 13 + 3
-local TmpSB = BitXor(BitRightShift(DispatchHashSeed, 12) %% 256, BitRightShift(DispatchHashSeed, 20) %% 256)
-TmpSB = BitXor(TmpSB, BitLeftShift(TmpSB, 7))
+local TmpSB = bit32.bxor(bit32.rshift(DispatchHashSeed, 12) %% 256, bit32.rshift(DispatchHashSeed, 20) %% 256)
+TmpSB = bit32.bxor(TmpSB, bit32.lshift(TmpSB, 7))
 local DispatchShiftB = TmpSB %% 13 + 3
 if DispatchShiftB == DispatchShiftA then DispatchShiftB = DispatchShiftA %% 13 + 4; if DispatchShiftB > 15 then DispatchShiftB = 3; end end
 
@@ -1551,24 +1551,24 @@ local function BuildBuckets(Proto)
         OpcodeBuckets[BucketIndex] = {}
     end
     for OpcodeId, OpcodeHandler in next, OpcodeHandlers do
-        local HandlerDispatch = BitXor(OpcodeId, OpcodeKey, DispatchKey)
-        HandlerDispatch = BitXor(HandlerDispatch, DispatchSeed)
-        HandlerDispatch = BitXor(HandlerDispatch, BitLeftShift(HandlerDispatch, DispatchShiftA))
-        HandlerDispatch = BitXor(HandlerDispatch, BitRightShift(HandlerDispatch, DispatchShiftB))
+        local HandlerDispatch = bit32.bxor(OpcodeId, OpcodeKey, DispatchKey)
+        HandlerDispatch = bit32.bxor(HandlerDispatch, DispatchSeed)
+        HandlerDispatch = bit32.bxor(HandlerDispatch, bit32.lshift(HandlerDispatch, DispatchShiftA))
+        HandlerDispatch = bit32.bxor(HandlerDispatch, bit32.rshift(HandlerDispatch, DispatchShiftB))
         if HandlerDispatch < 0 then HandlerDispatch = HandlerDispatch + 4294967296 end
         local HandlerBucket = HandlerDispatch %% %d + 1
-        local HandlerSlot = MathFloor(HandlerDispatch / %d)
+        local HandlerSlot = math.floor(HandlerDispatch / %d)
         OpcodeBuckets[HandlerBucket][HandlerSlot] = OpcodeHandler
     end
     for InstructionIndex = 1, #Code do
         local Instruction = Code[InstructionIndex]
-        local OpcodeValue = BitXor(Instruction[1], OpcodeKey, DispatchKey)
-        local DispatchValue = BitXor(OpcodeValue, DispatchSeed)
-        DispatchValue = BitXor(DispatchValue, BitLeftShift(DispatchValue, DispatchShiftA))
-        DispatchValue = BitXor(DispatchValue, BitRightShift(DispatchValue, DispatchShiftB))
+        local OpcodeValue = bit32.bxor(Instruction[1], OpcodeKey, DispatchKey)
+        local DispatchValue = bit32.bxor(OpcodeValue, DispatchSeed)
+        DispatchValue = bit32.bxor(DispatchValue, bit32.lshift(DispatchValue, DispatchShiftA))
+        DispatchValue = bit32.bxor(DispatchValue, bit32.rshift(DispatchValue, DispatchShiftB))
         if DispatchValue < 0 then DispatchValue = DispatchValue + 4294967296 end
         local DispatchBucket = DispatchValue %% %d + 1
-        local DispatchSlot = MathFloor(DispatchValue / %d)
+        local DispatchSlot = math.floor(DispatchValue / %d)
         Instruction[5] = OpcodeBuckets[DispatchBucket][DispatchSlot]
     end
     return true
@@ -1645,12 +1645,12 @@ function Call(ProtoId, Args, Upvalues, Env)
             break
         end
         if WorkingSet.InstructionPointer %% 64 == 0 then
-            local OpcodeValue = BitXor(InstructionBuffer[1], OpcodeKey, DispatchKey)
+            local OpcodeValue = bit32.bxor(InstructionBuffer[1], OpcodeKey, DispatchKey)
             local CanaryNow = Clock()
-            CanaryAccum = BitXor(CanaryAccum, BitAnd(MathFloor((CanaryNow - LastCanaryClock) * 200), 0xFFFF))
-            CanaryAccum = BitXor(CanaryAccum, BitAnd(FakeState[(WorkingSet.InstructionPointer %% 4) + 1], 0xFFFF))
+            CanaryAccum = bit32.bxor(CanaryAccum, bit32.band(math.floor((CanaryNow - LastCanaryClock) * 200), 0xFFFF))
+            CanaryAccum = bit32.bxor(CanaryAccum, bit32.band(FakeState[(WorkingSet.InstructionPointer %% 4) + 1], 0xFFFF))
             LastCanaryClock = CanaryNow
-            DecryptionKey = BitXor(DecryptionKey, BitLeftShift(WorkingSet.InstructionPointer, 13), OpcodeValue, CanaryAccum)
+            DecryptionKey = bit32.bxor(DecryptionKey, bit32.lshift(WorkingSet.InstructionPointer, 13), OpcodeValue, CanaryAccum)
         end
     end
     if WorkingSet._HasReturn then
@@ -1710,6 +1710,7 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions:
     local FakeInstructionCount = math.max(0, math.floor(tonumber(VmSecurity.FakeInstructionCount) or 5))
     local OpcodeAliasCount = math.clamp(math.floor(tonumber(VmSecurity.OpcodeAliasCount) or 2), 0, 4)
     VmSecurity.ScaleTemplate = math.clamp(math.floor(tonumber(VmSecurity.ScaleTemplate) or 2), 0, 10)
+    VmSecurity.CallJumpRounds = math.clamp(math.floor(tonumber(VmSecurity.CallJumpRounds) or 0), 0, 8)
     
     local TotalOpcodes = #StandardOpcodes * (OpcodeAliasCount + 1) + FakeInstructionCount
     local UsedIds, AvailableIds = {}, {}
@@ -1806,6 +1807,12 @@ function VmCompiler.CompileChunk(ast: table, MacroMetadata: table?, UserOptions:
     if CompileOptions.FuseInstructions then
         for ProtoIndex = 0, self.NextProto - 1 do
             self:FuseInstructions(self.Protos[ProtoIndex])
+        end
+    end
+
+    if VmSecurity.CallJumpRounds > 0 then
+        for ProtoIndex = 0, self.NextProto - 1 do
+            self:TrampolineCalls(self.Protos[ProtoIndex])
         end
     end
 

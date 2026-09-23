@@ -3,10 +3,10 @@
   "Debug": {
     "ConsoleOutput": true,
     "LuneCompatibility": true,
-    "TempFiles": false
+    "TempFiles": true
   },
   "DeveloperSettings": {
-    "Watermark": "--[[This file was processed using Bias v2.2.0 Obfuscator [https://discord.gg/bSPRYhBGtf] --]]",
+    "Watermark": "--[[This file was processed using Bias v2.2.0 Obfuscator [https://usebias.win] --]]",
     "VmSecurity": {
       "DispatcherBuckets": 4,
       "TimingCanaries": true,
@@ -16,7 +16,8 @@
       "OpcodeAliasCount": 2,
       "MicroOpcodeStream": true,
       "StringCompression": false,
-      "ScaleTemplate": 2
+      "ScaleTemplate": 2,
+      "CallJumpRounds": 2
     },
     "Database": {
       "HashLogged": false,
@@ -69,7 +70,7 @@
   },
   "Security": {
     "Configural": true,
-    "Level": "Fast",
+    "Level": "Balanced",
     "Options": {
       "Fast": "",
       "Balanced": "",
@@ -112,6 +113,11 @@
       "Strength": 20
     },
     "ControlFlowScrambling": {
+      "Configural": true,
+      "Enabled": true,
+      "Strength": 100
+    },
+    "ControlFlowTraps": {
       "Configural": true,
       "Enabled": true,
       "Strength": 100

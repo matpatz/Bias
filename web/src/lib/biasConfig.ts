@@ -31,6 +31,7 @@ export const STEP_DESCRIPTIONS: Record<string, string> = {
   Macros: "Applies function-based macros (e.g. `ENCSTR`, `OMIT(fn)`) to control obfuscation.",
   FunctionInliner: "Inlines small non-recursive functions so more of the script passes through the pipeline.",
   ControlFlowScrambling: "Scrambles branch evaluation order to dissolve conditional structure.",
+  ControlFlowTraps: "Plants inert junk loops and breaks in the output to derail Lua decompilers.",
   ControlFlowFlattening: "Flattens branches and loops into an opaque state machine.",
   ArithmeticToExpression: "Rewrites arithmetic into equivalent but harder-to-read expressions.",
   SplitStrings: "Splits string literals across multiple chunks.",

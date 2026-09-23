@@ -2,9 +2,11 @@ import { useEffect, useState } from "react"
 
 import AuthPage from "./components/AuthPage"
 import Dashboard from "./components/dashboard/Dashboard"
+import DocsPage from "./components/DocsPage"
 import LandingPage from "./components/LandingPage"
+import LegalPage from "./components/LegalPage"
 
-type Route = "landing" | "dashboard" | "auth"
+type Route = "landing" | "dashboard" | "auth" | "legal" | "docs"
 
 function resolveRoute(): Route {
   const { hash, search } = window.location
@@ -13,6 +15,13 @@ function resolveRoute(): Route {
   }
   if (hash.startsWith("#/auth")) {
     return "auth"
+  }
+  if (hash.startsWith("#/legal")) {
+    return "legal"
+  }
+  // Public docs — same DocsView as the dashboard, no session required.
+  if (hash.startsWith("#/docs")) {
+    return "docs"
   }
   // Shared playground links (?share=...) keep working from a cold load.
   if (new URLSearchParams(search).has("share")) {
@@ -40,6 +49,12 @@ export default function Router() {
   }
   if (route === "auth") {
     return <AuthPage />
+  }
+  if (route === "legal") {
+    return <LegalPage />
+  }
+  if (route === "docs") {
+    return <DocsPage />
   }
   return <LandingPage />
 }

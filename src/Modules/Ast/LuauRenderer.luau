@@ -110,8 +110,9 @@ local function fmtFieldList(fields, depth)
 	return out
 end
 
-local indentCache = { "" }
+local indentCache = { [0] = "" }
 local function indent(depth)
+	if not depth or depth <= 0 then return "" end
 	if indentCache[depth] then return indentCache[depth] end
 	local s = ""
 	for _ = 1, depth do s ..= "    " end
@@ -123,13 +124,10 @@ local function fmtBody(body, depth)
 	body = arr(body)
 	if #body == 0 then return "" end
 	local lines = {}
-	local prefix = indent(depth + 1)
 	for _, stmt in next, body do
-		local s = fmtStmt(stmt, depth + 1)
+		local s = fmtStmt(stmt, depth)
 		if s ~= "" then
-			for _, part in next, s:split("\n") do
-				lines[#lines + 1] = prefix .. part
-			end
+			lines[#lines + 1] = s
 		end
 	end
 	return table_concat(lines, "\n")
@@ -175,7 +173,7 @@ function fmtExprInner(e, depth)
 	elseif t == "TableConstructorExpression" then
 		return "{" .. fmtFieldList(e.fields, depth) .. "}"
 	elseif t == "FunctionDeclaration" then
-		return fmtFuncExpr(e, depth)
+		return fmtFuncExpr(e, depth, false)
 	elseif t == "IfExpression" then
 		return "(if " .. fmtExpr(e.condition, depth) .. " then "
 			.. fmtExpr(e.trueExpr, depth) .. " else "
@@ -209,22 +207,24 @@ function fmtField(f, depth)
 	if f.type == "TableValue" then
 		return fmtExpr(f.value, depth)
 	elseif f.type == "TableKeyString" or f.type == "MapValue" then
-		return fmtExpr(f.key, depth) .. "=" .. fmtExpr(f.value, depth)
+		return fmtExpr(f.key, depth) .. " = " .. fmtExpr(f.value, depth)
 	elseif f.type == "TableKey" then
-		return "[" .. fmtExpr(f.key, depth) .. "]=" .. fmtExpr(f.value, depth)
+		return "[" .. fmtExpr(f.key, depth) .. "] = " .. fmtExpr(f.value, depth)
 	end
 	return fmtExpr(f.value, depth)
 end
 
-function fmtFuncExpr(e, depth)
-	local head = (e.inParens and "(" or "")
+function fmtFuncExpr(e, depth, isStatement: boolean?)
+	local head = (isStatement and indent(depth) or "")
+		.. (e.inParens and "(" or "")
 		.. (e.isLocal and "local " or "")
 		.. "function"
 	if e.identifier then
-		head ..= " " .. fmtExpr(e.identifier, depth + 1)
+		head ..= " " .. fmtExpr(e.identifier, depth)
 	end
-	head ..= "(" .. fmtExprList(e.parameters, depth + 1) .. ")"
-	local tail = "\n" .. fmtBody(e.body, depth + 1) .. "\n" .. indent(depth) .. "end"
+	head ..= "(" .. fmtExprList(e.parameters, depth) .. ")"
+	local bodyStr = fmtBody(e.body, depth + 1)
+	local tail = (bodyStr ~= "" and ("\n" .. bodyStr) or "") .. "\n" .. indent(depth) .. "end"
 		.. (e.inParens and ")" or "")
 	return head .. tail
 end
@@ -232,45 +232,52 @@ end
 function fmtStmt(s, depth)
 	if type(s) ~= "table" then return "" end
 	local t = s.type
+	local ind = indent(depth)
 	if t == "LocalStatement" then
 		local init = arr(s.init)
-		return "local " .. fmtNameList(s.variables)
+		return ind .. "local " .. fmtNameList(s.variables)
 			.. (#init > 0 and (" = " .. fmtExprList(init, depth)) or "")
 	elseif t == "AssignmentStatement" then
-		return fmtExprList(s.variables, depth) .. " = " .. fmtExprList(s.init, depth)
+		return ind .. fmtExprList(s.variables, depth) .. " = " .. fmtExprList(s.init, depth)
 	elseif t == "CallStatement" then
-		return fmtExpr(s.expression, depth)
+		return ind .. fmtExpr(s.expression, depth)
 	elseif t == "ReturnStatement" then
-		return "return " .. fmtExprList(s.arguments, depth)
+		local args = arr(s.arguments)
+		return ind .. "return" .. (#args > 0 and (" " .. fmtExprList(args, depth)) or "")
 	elseif t == "IfStatement" then
 		return fmtIf(s, depth)
 	elseif t == "WhileStatement" then
-		return "while " .. fmtExpr(s.condition, depth) .. " do\n"
-			.. fmtBody(s.body, depth) .. "\n" .. indent(depth) .. "end"
+		local bodyStr = fmtBody(s.body, depth + 1)
+		return ind .. "while " .. fmtExpr(s.condition, depth) .. " do\n"
+			.. (bodyStr ~= "" and (bodyStr .. "\n") or "") .. ind .. "end"
 	elseif t == "RepeatStatement" then
-		return "repeat\n" .. fmtBody(s.body, depth) .. "\n" .. indent(depth)
+		local bodyStr = fmtBody(s.body, depth + 1)
+		return ind .. "repeat\n" .. (bodyStr ~= "" and (bodyStr .. "\n") or "") .. ind
 			.. "until " .. fmtExpr(s.condition, depth)
 	elseif t == "NumericForStatement" or t == "ForNumericStatement" then
-		return "for " .. (s.variable and s.variable.name or "") .. "="
-			.. fmtExpr(s.start, depth) .. "," .. fmtExpr(s["end"], depth)
+		local bodyStr = fmtBody(s.body, depth + 1)
+		return ind .. "for " .. (s.variable and s.variable.name or "") .. " = "
+			.. fmtExpr(s.start, depth) .. ", " .. fmtExpr(s["end"], depth)
 			.. (s.step and (", " .. fmtExpr(s.step, depth)) or "")
-			.. " do\n" .. fmtBody(s.body, depth) .. "\n" .. indent(depth) .. "end"
+			.. " do\n" .. (bodyStr ~= "" and (bodyStr .. "\n") or "") .. ind .. "end"
 	elseif t == "GenericForStatement" or t == "ForGenericStatement" then
-		return "for " .. fmtNameList(s.variables) .. " in "
+		local bodyStr = fmtBody(s.body, depth + 1)
+		return ind .. "for " .. fmtNameList(s.variables) .. " in "
 			.. fmtExprList(s.iterators, depth) .. " do\n"
-			.. fmtBody(s.body, depth) .. "\n" .. indent(depth) .. "end"
+			.. (bodyStr ~= "" and (bodyStr .. "\n") or "") .. ind .. "end"
 	elseif t == "DoStatement" then
-		return "do\n" .. fmtBody(s.body, depth) .. "\n" .. indent(depth) .. "end"
+		local bodyStr = fmtBody(s.body, depth + 1)
+		return ind .. "do\n" .. (bodyStr ~= "" and (bodyStr .. "\n") or "") .. ind .. "end"
 	elseif t == "FunctionDeclaration" then
-		return fmtFuncExpr(s, depth)
+		return fmtFuncExpr(s, depth, true)
 	elseif t == "BreakStatement" then
-		return "break"
+		return ind .. "break"
 	elseif t == "ContinueStatement" then
-		return "continue"
+		return ind .. "continue"
 	elseif t == "LabelStatement" then
-		return "::" .. (s.label and s.label.name or "") .. "::"
+		return ind .. "::" .. (s.label and s.label.name or "") .. "::"
 	elseif t == "GotoStatement" then
-		return "goto " .. (s.label and s.label.name or "")
+		return ind .. "goto " .. (s.label and s.label.name or "")
 	end
 	return ""
 end
@@ -278,20 +285,25 @@ end
 function fmtIf(s, depth)
 	local clauses = arr(s.clauses)
 	if #clauses == 0 then return "" end
-	local out = ""
+	local ind = indent(depth)
+	local parts = {}
 	for ci, cl in next, clauses do
 		if ci > 1 then
 			if cl.condition then
-				out ..= "\n" .. indent(depth) .. "elseif " .. fmtExpr(cl.condition, depth) .. " then\n"
+				parts[#parts + 1] = ind .. "elseif " .. fmtExpr(cl.condition, depth) .. " then"
 			else
-				out ..= "\n" .. indent(depth) .. "else\n"
+				parts[#parts + 1] = ind .. "else"
 			end
 		else
-			out ..= "if " .. fmtExpr(cl.condition, depth) .. " then\n"
+			parts[#parts + 1] = ind .. "if " .. fmtExpr(cl.condition, depth) .. " then"
 		end
-		out ..= fmtBody(cl.body, depth)
+		local bodyStr = fmtBody(cl.body, depth + 1)
+		if bodyStr ~= "" then
+			parts[#parts + 1] = bodyStr
+		end
 	end
-	return out .. "\n" .. indent(depth) .. "end"
+	parts[#parts + 1] = ind .. "end"
+	return table_concat(parts, "\n")
 end
 
 -- Minified renderer

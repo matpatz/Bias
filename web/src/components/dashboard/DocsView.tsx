@@ -275,7 +275,8 @@ async function bias(op: string, body: object) {
             <p className="mt-3">
               Browser sessions authenticate with the <code className="text-white/80">token</code> cookie instead, which
               the dashboard handles automatically. API keys can be generated in the Dashboard in the{" "}
-              <span className="text-white/80">API Keys</span> section. Keys inherit the limits of your plan.
+              <span className="text-white/80">API Keys</span> section. Keys inherit the limits of your plan, and each
+              key tracks its own request count — the dashboard shows it next to the key's last-used time.
             </p>
           </Prose>
         </section>
@@ -368,6 +369,11 @@ const account = await res.json();`}</CodeBlock>
                   <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">ControlFlowScrambling</td>
                   <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled, Strength</td>
                   <td className="py-1.5 text-sm text-muted-foreground">Scrambles branch evaluation order.</td>
+                </tr>
+                <tr className="border-b border-white/5">
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">ControlFlowTraps</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled, Strength</td>
+                  <td className="py-1.5 text-sm text-muted-foreground">Plants inert junk loops and breaks to derail Lua decompilers.</td>
                 </tr>
                 <tr className="border-b border-white/5">
                   <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">Macros</td>
@@ -468,9 +474,9 @@ const account = await res.json();`}</CodeBlock>
           <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
             <table className="w-full text-left">
               <tbody>
-                <ApiRow k="Free" v="15 obfuscations / month · 200,000 character limit" />
-                <ApiRow k="Basic" v="30 obfuscations / month · 5,000,000 character limit" />
-                <ApiRow k="Plus" v="80 obfuscations / month · 10,000,000 character limit" />
+                <ApiRow k="Free" v="31 obfuscations / month · 400,000 character limit" />
+                <ApiRow k="Basic" v="62 obfuscations / month · 10,000,000 character limit" />
+                <ApiRow k="Plus" v="80 obfuscations / month · 25,000,000 character limit" />
               </tbody>
             </table>
           </div>

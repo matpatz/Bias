@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button"
 import { useAuth } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 
-const docsHref = "#/dashboard/docs"
+const docsHref = "#/docs"
 
 const NAV_LINKS = [
   { label: "Features", href: "#features" },
@@ -96,14 +96,14 @@ const PLANS: Plan[] = [
     name: "Free",
     price: 0,
     tagline: "Make an account and get started",
-    features: ["15 obfuscations / month", "200,000 character limit", "Top-ups from $0.60"],
+    features: ["31 obfuscations / month", "400,000 character limit", "Top-ups from $0.80"],
     cta: "Get started",
   },
   {
     name: "Basic",
     price: 7,
     tagline: "Perfect for hobbyists and small teams",
-    features: ["Web API", "30 obfuscations / month", "5,000,000 character limit", "Top-ups from $0.30"],
+    features: ["Web API", "62 obfuscations / month", "10,000,000 character limit", "Top-ups from $0.30"],
     cta: "Get Basic",
     highlight: true,
   },
@@ -111,7 +111,7 @@ const PLANS: Plan[] = [
     name: "Plus",
     price: 14,
     tagline: "For high usage users and large teams",
-    features: ["Web API", "80 obfuscations / month", "10,000,000 character limit", "Top-ups from $0.15"],
+    features: ["Web API", "80 obfuscations / month", "25,000,000 character limit", "Top-ups from $0.15"],
     cta: "Get Plus",
   },
 ]
@@ -397,17 +397,17 @@ export default function LandingPage() {
               <h4 className="text-sm font-semibold text-white">Legal</h4>
               <ul className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">
                 <li>
-                  <a href="#/dashboard/docs?tab=legal" className="transition-colors hover:text-white">
+                  <a href="#/legal" className="transition-colors hover:text-white">
                     Terms of Service
                   </a>
                 </li>
                 <li>
-                  <a href="#/dashboard/docs?tab=legal" className="transition-colors hover:text-white">
+                  <a href="#/legal" className="transition-colors hover:text-white">
                     Privacy Policy
                   </a>
                 </li>
                 <li>
-                  <a href="#/dashboard/docs?tab=legal" className="transition-colors hover:text-white">
+                  <a href="#/legal" className="transition-colors hover:text-white">
                     Acceptable Use
                   </a>
                 </li>

@@ -38,7 +38,6 @@ function StepHandler:CreateDefaultSteps(): {any}
     Insert(Steps, require("../Steps/AntiTamper/main"))
     Insert(Steps, require("../Steps/ToExpression/Numbers"))
     Insert(Steps, require("../Steps/ToExpression/Bool"))
-    Insert(Steps, require("../Steps/PadPayload"))
 
     Insert(Steps, require("../Steps/Vmify/main"))
     Insert(Steps, require("../Steps/EncryptStrings"))
@@ -47,6 +46,8 @@ function StepHandler:CreateDefaultSteps(): {any}
     Insert(Steps, require("../Steps/AddProto"))
     Insert(Steps, require("../Steps/ProxifyLocals"))
 
+    Insert(Steps, require("../Steps/ControlFlow/Traps"))
+    Insert(Steps, require("../Steps/PadPayload"))
     Insert(Steps, require("../Steps/Weird/Compression"))
     Insert(Steps, require("../Steps/Watermark"))
     Timing:Stop("Register")

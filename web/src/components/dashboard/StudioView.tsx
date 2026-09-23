@@ -46,9 +46,9 @@ const NO_HIGHLIGHT_LIMIT = 200_000
 
 // The edge function enforces this server-side; mirror it on the client so we
 // never download/parse an unbounded shared-link payload.
-const SERVER_MAX_SCRIPT_CHARS = 200_000
+const SERVER_MAX_SCRIPT_CHARS = 400_000
 // Raw JSON overhead (wrapper fields + JSON escaping) on top of the script cap.
-const SHARED_PAYLOAD_MAX_CHARS = 300_000
+const SHARED_PAYLOAD_MAX_CHARS = 500_000
 
 const PASTEFY_API_URL = "https://pastefy.app/api/v2"
 

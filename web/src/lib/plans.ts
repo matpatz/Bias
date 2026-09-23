@@ -16,9 +16,9 @@ export type PlanInfo = {
 export const UNLIMITED = 1_000_000_000
 
 export const PLANS: Record<PlanName, PlanInfo> = {
-  free: { label: "Free", monthlyObfuscations: 15, charLimit: 200_000, priceCents: 0, tokenPriceCents: 60 },
-  basic: { label: "Basic", monthlyObfuscations: 30, charLimit: 5_000_000, priceCents: 700, tokenPriceCents: 30 },
-  plus: { label: "Plus", monthlyObfuscations: 80, charLimit: 10_000_000, priceCents: 1400, tokenPriceCents: 15 },
+  free: { label: "Free", monthlyObfuscations: 31, charLimit: 400_000, priceCents: 0, tokenPriceCents: 80 },
+  basic: { label: "Basic", monthlyObfuscations: 62, charLimit: 10_000_000, priceCents: 700, tokenPriceCents: 30 },
+  plus: { label: "Plus", monthlyObfuscations: 80, charLimit: 25_000_000, priceCents: 1400, tokenPriceCents: 15 },
   // Secret internal tier — never listed on pricing/landing/Billing.
   admin: { label: "Admin", monthlyObfuscations: UNLIMITED, charLimit: UNLIMITED, priceCents: 0, tokenPriceCents: 0 },
 }
