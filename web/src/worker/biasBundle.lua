@@ -16788,86 +16788,6 @@ end
 return BoolToExpression end function __DARKLUA_BUNDLE_MODULES.w()local v=__DARKLUA_BUNDLE_MODULES.cache.w if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.w=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local StepHandler=ModuleHandler:GetModule("StepHandler")
-
-local PadPayload=StepHandler:AddStep("PadPayload")
-local math_random=math.random
-local table_insert=table.insert
-
-local function dummy_if()
-local RandomValue=math_random(1,1000)
-return{
-type="IfStatement",
-clauses={
-{
-type="IfClause",
-condition={
-type="BinaryExpression",
-operator="==",
-left={type="Identifier",name="Globals",isLocal=true},
-right={type="BooleanLiteral",value=true,raw="true"}
-},
-body={
-{
-type="LocalStatement",
-variables={{type="Identifier",name="pad"..RandomValue,isLocal=true}},
-init={{type="NumericLiteral",value=RandomValue,raw=tostring(RandomValue)}}
-}
-}
-}
-}
-}
-end
-
-local function collect_blocks(Node,Blocks)
-if type(Node)~="table"then
-return
-end
-if Node.type=="Chunk"or Node.type=="DoStatement"or Node.type=="WhileStatement"or Node.type=="RepeatStatement"or Node.type=="FunctionDeclaration"then
-if Node.body and type(Node.body)=="table"then
-table_insert(Blocks,Node.body)
-end
-elseif Node.type=="IfStatement"then
-for _,Clause in next,Node.clauses or{}do
-if Clause.body and type(Clause.body)=="table"then
-table_insert(Blocks,Clause.body)
-end
-end
-end
-for Index=1,#Node do
-local Child=Node[Index]
-if type(Child)=="table"then
-collect_blocks(Child,Blocks)
-end
-end
-end
-
-function PadPayload:apply(ast,pipeline)
-if pipeline.Config.Steps.PadPayload==nil or not pipeline.Config.Steps.PadPayload.Enabled then
-return ast
-end
-
-local Blocks={}
-collect_blocks(ast,Blocks)
-
-if#Blocks==0 then
-table_insert(Blocks,ast.body)
-end
-
-local Count=pipeline.Config.Steps.PadPayload.Count or 10
-
-for Index=1,Count do
-local TargetBlock=Blocks[math_random(1,#Blocks)]
-local InsertIndex=math_random(1,#TargetBlock+1)
-table_insert(TargetBlock,InsertIndex,dummy_if())
-end
-
-return ast
-end
-
-return PadPayload end function __DARKLUA_BUNDLE_MODULES.x()local v=__DARKLUA_BUNDLE_MODULES.cache.x if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.x=v end return v.c end end do local function __modImpl()
-
-local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local GlobalProxyNames=ModuleHandler:GetModule("GlobalProxyNames")
 
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -17056,7 +16976,7 @@ table_insert(pipeline.Tables,1,"Globals")
 return ast
 end
 
-return ConstantArray end function __DARKLUA_BUNDLE_MODULES.y()local v=__DARKLUA_BUNDLE_MODULES.cache.y if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.y=v end return v.c end end do local function __modImpl()
+return ConstantArray end function __DARKLUA_BUNDLE_MODULES.x()local v=__DARKLUA_BUNDLE_MODULES.cache.x if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.x=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -17212,7 +17132,7 @@ if#Eligible==0 then
 return ast
 end
 
-for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_288=false repeat
+for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_285=false repeat
 local Value=Entry.Node.value
 
 local Chunks={}
@@ -17229,7 +17149,7 @@ Chunks[#Chunks+1]=string_sub(Value,Position,Position+ChunkLength-1)
 Position=Position+ChunkLength
 end
 
-if#Chunks<2 then __DARKLUA_CONTINUE_288=true
+if#Chunks<2 then __DARKLUA_CONTINUE_285=true
 break
 end
 
@@ -17254,7 +17174,7 @@ Entry.Node[Key]=nil
 end
 for Key,Value in next,Replacement do
 Entry.Node[Key]=Value
-end __DARKLUA_CONTINUE_288=true until true if not __DARKLUA_CONTINUE_288 then break end
+end __DARKLUA_CONTINUE_285=true until true if not __DARKLUA_CONTINUE_285 then break end
 end
 
 local DecoderAst=Parser:Parse(DecoderSource)
@@ -17279,7 +17199,7 @@ end
 return ast
 end
 
-return SplitStrings end function __DARKLUA_BUNDLE_MODULES.z()local v=__DARKLUA_BUNDLE_MODULES.cache.z if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.z=v end return v.c end end do local function __modImpl()
+return SplitStrings end function __DARKLUA_BUNDLE_MODULES.y()local v=__DARKLUA_BUNDLE_MODULES.cache.y if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.y=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -17453,7 +17373,7 @@ end
 return Ast
 end
 
-return AddProto end function __DARKLUA_BUNDLE_MODULES.A()local v=__DARKLUA_BUNDLE_MODULES.cache.A if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.A=v end return v.c end end do local function __modImpl()
+return AddProto end function __DARKLUA_BUNDLE_MODULES.z()local v=__DARKLUA_BUNDLE_MODULES.cache.z if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.z=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -17708,12 +17628,12 @@ elseif type(Child)=="table"then
 WalkProxify(Child)
 end
 end
-for Field,Value in next,Node do local __DARKLUA_CONTINUE_323=false repeat
+for Field,Value in next,Node do local __DARKLUA_CONTINUE_320=false repeat
 if type(Field)=="string"then
-if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_323=true
+if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_320=true
 break
 end
-if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_323=true
+if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_320=true
 break
 end
 if is_node(Value)then
@@ -17721,7 +17641,7 @@ WalkProxify(Value)
 elseif type(Value)=="table"then
 WalkProxify(Value)
 end
-end __DARKLUA_CONTINUE_323=true until true if not __DARKLUA_CONTINUE_323 then break end
+end __DARKLUA_CONTINUE_320=true until true if not __DARKLUA_CONTINUE_320 then break end
 end
 end
 
@@ -17741,7 +17661,7 @@ pop_scope()
 return ast
 end
 
-return ProxifyLocals end function __DARKLUA_BUNDLE_MODULES.B()local v=__DARKLUA_BUNDLE_MODULES.cache.B if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.B=v end return v.c end end do local function __modImpl()
+return ProxifyLocals end function __DARKLUA_BUNDLE_MODULES.A()local v=__DARKLUA_BUNDLE_MODULES.cache.A if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.A=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 
@@ -17792,10 +17712,10 @@ UsedNames[Alias]=true
 return Alias
 end
 
-return GenerateIdentifier end function __DARKLUA_BUNDLE_MODULES.C()local v=__DARKLUA_BUNDLE_MODULES.cache.C if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.C=v end return v.c end end do local function __modImpl()
+return GenerateIdentifier end function __DARKLUA_BUNDLE_MODULES.B()local v=__DARKLUA_BUNDLE_MODULES.cache.B if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.B=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local GenerateIdentifer=__DARKLUA_BUNDLE_MODULES.C()
+local GenerateIdentifer=__DARKLUA_BUNDLE_MODULES.B()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
 
 local ControlFlowTraps=StepHandler:AddStep("ControlFlowTraps")
@@ -17986,7 +17906,399 @@ walk_body(Ast.body)
 return Ast
 end
 
-return ControlFlowTraps end function __DARKLUA_BUNDLE_MODULES.D()local v=__DARKLUA_BUNDLE_MODULES.cache.D if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.D=v end return v.c end end do local function __modImpl()
+return ControlFlowTraps end function __DARKLUA_BUNDLE_MODULES.C()local v=__DARKLUA_BUNDLE_MODULES.cache.C if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.C=v end return v.c end end do local function __modImpl()
+
+local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
+local GenerateIdentifer=__DARKLUA_BUNDLE_MODULES.B()
+local StepHandler=ModuleHandler:GetModule("StepHandler")
+
+
+
+
+
+
+local PadPayload=StepHandler:AddStep("PadPayload")
+
+local math_random=math.random
+local string_format=string.format
+local string_sub=string.sub
+local table_concat=table.concat
+local table_insert=table.insert
+
+local MinLiteralValue=2
+local MaxLiteralValue=4096
+local MinLetterLength=3
+local MaxLetterLength=10
+local DefaultPadCount=10
+
+local ComparisonOperators={"==","~=","<",">","<=",">="}
+local ArithmeticOperators={"+","-","*"}
+local LetterAlphabet="abcdefghijklmnopqrstuvwxyz"
+
+local build_padding
+
+local function pick_random(List)
+return List[math_random(1,#List)]
+end
+
+local function make_identifier(Name)
+return{type="Identifier",name=Name,isLocal=true}
+end
+
+local function make_global(Name)
+return{type="Identifier",name=Name,isLocal=false}
+end
+
+local function make_number(Value)
+local Number=Value~=nil and Value or math_random(MinLiteralValue,MaxLiteralValue)
+return{type="NumericLiteral",value=Number,raw=tostring(Number)}
+end
+
+local function make_letters()
+local Length=math_random(MinLetterLength,MaxLetterLength)
+local Letters={}
+for Index=1,Length do
+local Position=math_random(1,#LetterAlphabet)
+Letters[Index]=string_sub(LetterAlphabet,Position,Position)
+end
+local Value=table_concat(Letters)
+return{type="StringLiteral",value=Value,raw=string_format("%q",Value)}
+end
+
+local function make_value()
+if math_random(1,2)==1 then
+return make_letters()
+end
+return make_number()
+end
+
+
+
+local function make_equality_operand()
+local Kind=math_random(1,3)
+if Kind==1 then
+return make_letters()
+elseif Kind==2 then
+local Value=math_random(1,2)==1
+return{type="BooleanLiteral",value=Value,raw=tostring(Value)}
+end
+return make_number()
+end
+
+local function make_table(FieldCount)
+local Fields={}
+for Index=1,FieldCount do
+Fields[Index]={type="TableValue",value=make_value()}
+end
+return{type="TableConstructorExpression",fields=Fields}
+end
+
+local function make_binary(Operator,Left,Right)
+return{type="BinaryExpression",operator=Operator,left=Left,right=Right,inParens=true}
+end
+
+local function make_local(Name,Value)
+return{type="LocalStatement",variables={make_identifier(Name)},init={Value}}
+end
+
+local function make_conditional(Condition,Body)
+return{
+type="IfStatement",
+clauses={
+{
+type="IfClause",
+condition=Condition,
+body=Body,
+},
+},
+}
+end
+
+local function make_condition(Name)
+local Operator=pick_random(ComparisonOperators)
+if Operator=="=="or Operator=="~="then
+return make_binary(Operator,make_identifier(Name),make_equality_operand())
+end
+return make_binary(Operator,make_identifier(Name),make_number())
+end
+
+
+
+
+local function build_locals(UsedNames,Count)
+local Statements={}
+local PreviousName=nil
+local PreviousIsNumber=false
+
+for Index=1,Count do
+local Name=GenerateIdentifer.GenerateAlias(UsedNames)
+local Value
+if PreviousIsNumber and math_random(1,2)==1 then
+Value=make_binary(pick_random(ArithmeticOperators),make_identifier(PreviousName),make_number())
+else
+Value=make_value()
+end
+table_insert(Statements,make_local(Name,Value))
+PreviousName=Name
+PreviousIsNumber=Value.type=="NumericLiteral"or Value.type=="BinaryExpression"
+end
+
+return Statements
+end
+
+local function build_body(UsedNames,Depth)
+if Depth>0 then
+return build_padding(UsedNames,Depth-1)
+end
+return build_locals(UsedNames,math_random(1,2))
+end
+
+local function build_guarded_scope(UsedNames,Depth)
+local Name=GenerateIdentifer.GenerateAlias(UsedNames)
+return{
+make_local(Name,make_number()),
+make_conditional(make_condition(Name),build_body(UsedNames,Depth)),
+}
+end
+
+local function build_negated_scope(UsedNames,Depth)
+local Name=GenerateIdentifer.GenerateAlias(UsedNames)
+local Condition={
+type="UnaryExpression",
+operator="not",
+argument=make_condition(Name),
+}
+return{
+make_local(Name,make_number()),
+make_conditional(Condition,build_body(UsedNames,Depth)),
+}
+end
+
+local function build_nested_scope(UsedNames,Depth)
+local OuterName=GenerateIdentifer.GenerateAlias(UsedNames)
+local InnerName=GenerateIdentifer.GenerateAlias(UsedNames)
+local InnerCondition=make_binary(pick_random(ComparisonOperators),make_identifier(InnerName),make_number())
+return{
+make_local(OuterName,make_number()),
+make_local(InnerName,make_number()),
+make_conditional(
+make_binary(pick_random(ComparisonOperators),make_identifier(OuterName),make_identifier(InnerName)),
+{make_conditional(InnerCondition,build_body(UsedNames,Depth))}
+),
+}
+end
+
+local function build_joined_scope(UsedNames,Depth)
+local LeftName=GenerateIdentifer.GenerateAlias(UsedNames)
+local RightName=GenerateIdentifer.GenerateAlias(UsedNames)
+local Condition={
+type="LogicalExpression",
+operator=pick_random({"and","or"}),
+left=make_condition(LeftName),
+right=make_condition(RightName),
+inParens=true,
+}
+return{
+make_local(LeftName,make_number()),
+make_local(RightName,make_number()),
+{
+type="IfStatement",
+clauses={
+{type="IfClause",condition=Condition,body=build_body(UsedNames,Depth)},
+{type="ElseClause",body=build_locals(UsedNames,1)},
+},
+},
+}
+end
+
+local function build_lookup_scope(UsedNames,Depth)
+local TableName=GenerateIdentifer.GenerateAlias(UsedNames)
+local IndexName=GenerateIdentifer.GenerateAlias(UsedNames)
+local Lookup={
+type="IndexExpression",
+base=make_identifier(TableName),
+index=make_identifier(IndexName),
+}
+local Condition=make_binary("~=",Lookup,{type="NilLiteral",value=nil,raw="nil"})
+return{
+make_local(TableName,make_table(math_random(1,3))),
+make_local(IndexName,make_number()),
+make_conditional(Condition,build_body(UsedNames,Depth)),
+}
+end
+
+local function build_typed_scope(UsedNames,Depth)
+local Name=GenerateIdentifer.GenerateAlias(UsedNames)
+local TypeCall={
+type="CallExpression",
+base=make_global("type"),
+arguments={make_identifier(Name)},
+}
+return{
+make_local(Name,make_number()),
+make_conditional(make_binary("==",TypeCall,make_letters()),build_body(UsedNames,Depth)),
+}
+end
+
+local function build_scoped_block(UsedNames)
+return{
+{
+type="DoStatement",
+body=build_locals(UsedNames,math_random(1,3)),
+},
+}
+end
+
+local function build_table_scope(UsedNames)
+local TableName=GenerateIdentifer.GenerateAlias(UsedNames)
+local Length={
+type="UnaryExpression",
+operator="#",
+argument=make_identifier(TableName),
+}
+return{
+make_local(TableName,make_table(math_random(1,3))),
+make_local(GenerateIdentifer.GenerateAlias(UsedNames),make_binary("+",Length,make_number())),
+}
+end
+
+local function build_string_scope(UsedNames)
+local SourceName=GenerateIdentifer.GenerateAlias(UsedNames)
+local Length={
+type="UnaryExpression",
+operator="#",
+argument=make_identifier(SourceName),
+}
+return{
+make_local(SourceName,make_binary("..",make_letters(),make_letters())),
+make_local(GenerateIdentifer.GenerateAlias(UsedNames),make_binary("-",Length,make_number())),
+}
+end
+
+local function build_conditional_value(UsedNames)
+local Name=GenerateIdentifer.GenerateAlias(UsedNames)
+return{
+make_local(Name,{
+type="IfExpression",
+condition=make_binary(pick_random(ComparisonOperators),make_number(),make_number()),
+trueExpr=make_value(),
+falseExpr=make_value(),
+}),
+}
+end
+
+local function build_local_function(UsedNames)
+local Name=GenerateIdentifer.GenerateAlias(UsedNames)
+local LeftParameter=GenerateIdentifer.GenerateAlias(UsedNames)
+local RightParameter=GenerateIdentifer.GenerateAlias(UsedNames)
+return{
+{
+type="FunctionDeclaration",
+identifier=make_identifier(Name),
+parameters={make_identifier(LeftParameter),make_identifier(RightParameter)},
+body={
+{
+type="ReturnStatement",
+arguments={
+make_binary(pick_random(ArithmeticOperators),make_identifier(LeftParameter),make_identifier(RightParameter)),
+},
+},
+},
+isLocal=true,
+inParens=false,
+},
+}
+end
+
+local PaddingBuilders={
+build_guarded_scope,
+build_negated_scope,
+build_nested_scope,
+build_joined_scope,
+build_lookup_scope,
+build_typed_scope,
+build_scoped_block,
+build_table_scope,
+build_string_scope,
+build_conditional_value,
+build_local_function,
+}
+
+build_padding=function(UsedNames,Depth)
+return pick_random(PaddingBuilders)(UsedNames,Depth)
+end
+
+
+
+
+
+local function collect_insert_blocks(ast)
+local Blocks={}
+if ast.body then
+table_insert(Blocks,ast.body)
+end
+
+for _,Statement in next,ast.body or{}do
+if Statement.type=="ReturnStatement"then
+local EntryCall=Statement.arguments and Statement.arguments[1]
+local EntryFunction=EntryCall and EntryCall.base
+if EntryFunction and EntryFunction.type=="FunctionDeclaration"and EntryFunction.body then
+table_insert(Blocks,EntryFunction.body)
+end
+end
+end
+
+return Blocks
+end
+
+
+
+local function collect_insert_points(Block)
+local InsertPoints={}
+for Index=1,#Block+1 do
+local Previous=Block[Index-1]
+if Previous==nil or Previous.type~="ReturnStatement"then
+table_insert(InsertPoints,Index)
+end
+end
+return InsertPoints
+end
+
+function PadPayload:apply(ast,pipeline)
+local StepConfig=pipeline.Config.Steps.PadPayload
+if StepConfig==nil or not StepConfig.Enabled then
+return ast
+end
+
+local Blocks=collect_insert_blocks(ast)
+
+if#Blocks==0 then
+table_insert(Blocks,ast.body)
+end
+
+local Count=StepConfig.Count or DefaultPadCount
+local InsertPoints={}
+for _,Block in next,Blocks do
+for _,Point in next,collect_insert_points(Block)do
+table_insert(InsertPoints,{Block=Block,Index=Point})
+end
+end
+
+local UsedNames={}
+for _=1,Count do
+local Chosen=InsertPoints[math_random(1,#InsertPoints)]
+local Padding=build_padding(UsedNames,math_random(0,1))
+
+for Offset,Statement in next,Padding do
+table_insert(Chosen.Block,Chosen.Index+Offset-1,Statement)
+end
+Chosen.Index=Chosen.Index+#Padding
+end
+
+return ast
+end
+
+return PadPayload end function __DARKLUA_BUNDLE_MODULES.D()local v=__DARKLUA_BUNDLE_MODULES.cache.D if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.D=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
 local StepHandler=ModuleHandler:GetModule("StepHandler")
@@ -18272,15 +18584,15 @@ Insert(Steps,__DARKLUA_BUNDLE_MODULES.s())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.v())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.m())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.w())
-Insert(Steps,__DARKLUA_BUNDLE_MODULES.x())
 
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.u())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.l())
+Insert(Steps,__DARKLUA_BUNDLE_MODULES.x())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.y())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.z())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.A())
-Insert(Steps,__DARKLUA_BUNDLE_MODULES.B())
 
+Insert(Steps,__DARKLUA_BUNDLE_MODULES.C())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.D())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.E())
 Insert(Steps,__DARKLUA_BUNDLE_MODULES.F())
@@ -18859,6 +19171,25 @@ end
 error("VmCompiler: unsupported logical op: "..tostring(OpcodeIndex))
 end
 
+
+
+
+
+
+
+local function CompileOperandIntoPlace(self,Protocol,ScopeData,OperandNode)
+if type(OperandNode)=="table"and OperandNode.type=="Identifier"and OperandNode.isLocal then
+local Slot,OwnerScope=ScopeData:GetLocal(OperandNode.name)
+
+
+
+if Slot~=nil and OwnerScope~=nil and OwnerScope.Func==ScopeData.Func then
+return Slot
+end
+end
+return self:CompileExpression(Protocol,ScopeData,OperandNode,ScopeData:Allocate(1))
+end
+
 function Compiler:CompileBinary(Protocol,ScopeData,ExpressionNode,Destination)
 local OpcodeIndex=ExpressionNode.operator
 local OperatorMap={
@@ -18878,8 +19209,6 @@ if not OpcodeMapped then
 error("VmCompiler: unsupported binary op: "..OpcodeIndex)
 end
 local Swapped=(OpcodeIndex==">"or OpcodeIndex==">=")
-local LeftRegister=self:CompileExpression(Protocol,ScopeData,ExpressionNode.left,ScopeData:Allocate(1))
-local RightRegister=self:CompileExpression(Protocol,ScopeData,ExpressionNode.right,ScopeData:Allocate(1))
 local MosBinOpMap={
 ["+"]="MOS_ADD",["-"]="MOS_SUB",["*"]="MOS_MUL",["/"]="MOS_DIV",
 ["%"]="MOS_MOD",["^"]="MOS_POW",[".."]="MOS_CAT",
@@ -18890,13 +19219,17 @@ local MicroOpName=MicroOpMap[OpcodeIndex]
 local MosOpName=MosBinOpMap[OpcodeIndex]
 local MosEnabled=self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
 local Roll=math_random(1,3)
-if MicroOpName and not self.CompileOptions.PerformanceMode and Roll==1 then
+local UseMicroStream=MicroOpName~=nil and not self.CompileOptions.PerformanceMode and Roll==1
+local UseMicroStack=(not UseMicroStream)and MosEnabled and MosOpName~=nil and Roll==2
+local LeftRegister=CompileOperandIntoPlace(self,Protocol,ScopeData,ExpressionNode.left)
+local RightRegister=CompileOperandIntoPlace(self,Protocol,ScopeData,ExpressionNode.right)
+if UseMicroStream then
 local FirstOperand=Swapped and RightRegister or LeftRegister
 local SecondOperand=Swapped and LeftRegister or RightRegister
 Protocol:Emit(Opcodes.LOAD_TMP,0,FirstOperand)
 Protocol:Emit(Opcodes[MicroOpName],0,0,SecondOperand)
 Protocol:Emit(Opcodes.STORE_TMP,Destination)
-elseif MosEnabled and MosOpName and Roll==2 then
+elseif UseMicroStack then
 local FirstOperand=Swapped and RightRegister or LeftRegister
 local SecondOperand=Swapped and LeftRegister or RightRegister
 Protocol:Emit(Opcodes.MOS_LOAD,FirstOperand)
@@ -18914,7 +19247,6 @@ return Destination
 end
 
 function Compiler:CompileUnary(Protocol,ScopeData,ExpressionNode,Destination)
-local ArgumentRegister=self:CompileExpression(Protocol,ScopeData,ExpressionNode.argument,ScopeData:Allocate(1))
 local OpcodeIndex=ExpressionNode.operator
 local UnaryMicroOpMap={
 ["-"]="IMPL_UNM",["not"]="IMPL_NOT",["~"]="IMPL_BNOT",["#"]="IMPL_LEN",
@@ -18929,11 +19261,14 @@ local MicroOpName=UnaryMicroOpMap[OpcodeIndex]
 local MosOpName=MosUnaryOpMap[OpcodeIndex]
 local MosEnabled=self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
 local Roll=math_random(1,3)
-if MicroOpName and not self.CompileOptions.PerformanceMode and Roll==1 then
+local UseMicroStream=MicroOpName~=nil and not self.CompileOptions.PerformanceMode and Roll==1
+local UseMicroStack=(not UseMicroStream)and MosEnabled and MosOpName~=nil and Roll==2
+local ArgumentRegister=CompileOperandIntoPlace(self,Protocol,ScopeData,ExpressionNode.argument)
+if UseMicroStream then
 Protocol:Emit(Opcodes.LOAD_TMP,0,ArgumentRegister)
 Protocol:Emit(Opcodes[MicroOpName],0)
 Protocol:Emit(Opcodes.STORE_TMP,Destination)
-elseif MosEnabled and MosOpName and Roll==2 then
+elseif UseMicroStack then
 Protocol:Emit(Opcodes.MOS_LOAD,ArgumentRegister)
 Protocol:Emit(Opcodes[MosOpName])
 Protocol:Emit(Opcodes.MOS_STORE,Destination)
@@ -19224,39 +19559,155 @@ Protocol:Emit(Opcodes.JUMP,0,Start,0)
 PatchLoopBreaks(Protocol,JumpIdx)
 end
 
+local function ReferencesLocalName(Node,Name)
+if type(Node)~="table"then
+return false
+end
+if Node.type=="Identifier"and Node.isLocal and Node.name==Name then
+return true
+end
+for Key,Value in next,Node do
+if Key~="globals"and Key~="comments"and Key~="loc"then
+if ReferencesLocalName(Value,Name)then
+return true
+end
+end
+end
+return false
+end
+
+
+
+
+local function InnermostFunctionCapturesName(Body,Name)
+local Captured=false
+local function Visit(Node)
+if Captured or type(Node)~="table"then
+return
+end
+if Node.type=="FunctionDeclaration"or Node.type=="FunctionExpression"then
+if ReferencesLocalName(Node.body,Name)then
+Captured=true
+end
+return
+end
+for Key,Value in next,Node do
+if Key~="globals"and Key~="comments"and Key~="loc"then
+Visit(Value)
+end
+end
+end
+for _,Statement in next,Body or{}do
+Visit(Statement)
+end
+return Captured
+end
+
+local function BodyAssignsName(Body,Name)
+local Assigned=false
+local function Visit(Node)
+if Assigned or type(Node)~="table"then
+return
+end
+if Node.type=="AssignmentStatement"then
+for _,Variable in next,Node.variables or{}do
+if type(Variable)=="table"and Variable.type=="Identifier"and Variable.isLocal and Variable.name==Name then
+Assigned=true
+return
+end
+end
+end
+if Node.type=="FunctionDeclaration"or Node.type=="FunctionExpression"then
+return
+end
+for Key,Value in next,Node do
+if Key~="globals"and Key~="comments"and Key~="loc"then
+Visit(Value)
+end
+end
+end
+for _,Statement in next,Body or{}do
+Visit(Statement)
+end
+return Assigned
+end
+
+local function ConstantLoopStep(StepNode)
+if type(StepNode)~="table"or StepNode.type~="NumericLiteral"then
+return nil
+end
+local StepValue=tonumber(StepNode.value)
+if StepValue==nil or StepValue~=StepValue or StepValue%1~=0 or StepValue==0 then
+return nil
+end
+return StepValue
+end
+
 function Compiler:CompileForNumeric(Protocol,ScopeData,ExpressionNode)
 table_insert(Protocol.Breaks,{})
 table_insert(Protocol.Continues,{})
 local BaseVal=ScopeData:Allocate(3)
 self:CompileExpression(Protocol,ScopeData,ExpressionNode.start,BaseVal)
 self:CompileExpression(Protocol,ScopeData,ExpressionNode["end"],BaseVal+1)
+
+
+
+local ConstantStep=nil
 if ExpressionNode.step then
+ConstantStep=ConstantLoopStep(ExpressionNode.step)
 self:CompileExpression(Protocol,ScopeData,ExpressionNode.step,BaseVal+2)
 else
 Protocol:Emit(Opcodes.LOADNUM,BaseVal+2,Protocol:AddNumber(1))
+ConstantStep=1
 end
 
-local VariableSlot=ScopeData:Declare(ExpressionNode.variable.name)
+local LoopName=ExpressionNode.variable.name
+local NeedsOwnSlot=InnermostFunctionCapturesName(ExpressionNode.body,LoopName)or BodyAssignsName(ExpressionNode.body,LoopName)
+local VariableSlot
+if NeedsOwnSlot then
+VariableSlot=ScopeData:Declare(LoopName)
+else
+VariableSlot=BaseVal
+ScopeData.Locals[LoopName]=BaseVal
+end
+
+local BodyStart=Protocol:GetInstructionCount()
+local JumpExit,JumpExit2
+
+if ConstantStep then
+local Bound=ScopeData:Allocate(1)
+if ConstantStep>0 then
+Protocol:Emit(Opcodes.LT,Bound,BaseVal+1,BaseVal)
+else
+Protocol:Emit(Opcodes.LT,Bound,BaseVal,BaseVal+1)
+end
+JumpExit=Protocol:Emit(Opcodes.CJTRUE,Bound,0,0)
+else
 local ZeroTemporary=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.LOADNUM,ZeroTemporary,Protocol:AddNumber(0))
 
-local BodyStart=Protocol:GetInstructionCount()
 local StepNonNeg=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.LE,StepNonNeg,ZeroTemporary,BaseVal+2)
 local JumpNegStep=Protocol:Emit(Opcodes.CJFALSE,StepNonNeg,0,0)
 local PosBound=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.LT,PosBound,BaseVal+1,BaseVal)
-local JumpExit=Protocol:Emit(Opcodes.CJTRUE,PosBound,0,0)
+JumpExit=Protocol:Emit(Opcodes.CJTRUE,PosBound,0,0)
 local JumpToBody=Protocol:Emit(Opcodes.JUMP,0,0,0)
 Protocol:PatchJump(JumpNegStep,Protocol:GetInstructionCount())
 local NegBound=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.LT,NegBound,BaseVal,BaseVal+1)
-local JumpExit2=Protocol:Emit(Opcodes.CJTRUE,NegBound,0,0)
+JumpExit2=Protocol:Emit(Opcodes.CJTRUE,NegBound,0,0)
 Protocol:PatchJump(JumpToBody,Protocol:GetInstructionCount())
+end
+
+if NeedsOwnSlot then
 Protocol:Emit(Opcodes.MOVE,VariableSlot,BaseVal)
+end
 self:CompileStatements(Protocol,Scope.New(ScopeData),ExpressionNode.body)
 PatchLoopContinues(Protocol)
+if NeedsOwnSlot then
 Protocol:Emit(Opcodes.CLOSEUPVALUES,VariableSlot)
+end
 Protocol:Emit(Opcodes.ADD,BaseVal,BaseVal,BaseVal+2)
 Protocol:Emit(Opcodes.JUMP,0,BodyStart,0)
 PatchLoopBreaks(Protocol,JumpExit,JumpExit2)
@@ -19362,12 +19813,42 @@ FakeOpcodeIds[#FakeOpcodeIds+1]=OpcodeId
 end
 end
 
+
+
+
+
+local LoopDepthDelta={}
+for InstructionIndex=1,OriginalLen do
+local Instruction=Code[InstructionIndex]
+local OpcodeId=Instruction[1]
+if OpcodeId==Opcodes.JUMP or OpcodeId==Opcodes.CJTRUE or OpcodeId==Opcodes.CJFALSE then
+local Target=Instruction[3]
+if Target>=1 and Target<=InstructionIndex then
+LoopDepthDelta[Target]=(LoopDepthDelta[Target]or 0)+1
+LoopDepthDelta[InstructionIndex+1]=(LoopDepthDelta[InstructionIndex+1]or 0)-1
+end
+end
+end
+local LoopDepth,InsideLoop=0,{}
+for InstructionIndex=1,OriginalLen do
+LoopDepth=LoopDepth+(LoopDepthDelta[InstructionIndex]or 0)
+if LoopDepth>0 then
+InsideLoop[InstructionIndex]=true
+end
+end
+
+local ColdInjectionChance=(self.VmSecurity.ScaleTemplate or 2)*2
+if ColdInjectionChance>10 then
+ColdInjectionChance=10
+end
+
 local NewPosition,OldPosition=0,0
 while OldPosition<OriginalLen do
 OldPosition=OldPosition+1
 NewPosition=NewPosition+1
 OldToNew[OldPosition]=NewPosition
-if#FakeOpcodeIds>0 and math_random(1,10)<=(self.VmSecurity.ScaleTemplate or 2)then
+local InjectionChance=InsideLoop[OldPosition]and 0 or ColdInjectionChance
+if#FakeOpcodeIds>0 and InjectionChance>0 and math_random(1,10)<=InjectionChance then
 local FakeOpcodeId=FakeOpcodeIds[math_random(1,#FakeOpcodeIds)]
 NewCode[NewPosition]={FakeOpcodeId,math_random(0,255),math_random(0,255),math_random(0,255)}
 NewPosition=NewPosition+1
@@ -19522,7 +20003,7 @@ end
 return Compiler end function __DARKLUA_BUNDLE_MODULES.L()local v=__DARKLUA_BUNDLE_MODULES.cache.L if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.L=v end return v.c end end do local function __modImpl()
 
 local ModuleHandler=__DARKLUA_BUNDLE_MODULES.a()
-local GenerateIdentifer=__DARKLUA_BUNDLE_MODULES.C()
+local GenerateIdentifer=__DARKLUA_BUNDLE_MODULES.B()
 
 local VmCompiler=ModuleHandler:AddModule("VmCompiler")
 local EncryptStrings=__DARKLUA_BUNDLE_MODULES.l()
@@ -20878,8 +21359,8 @@ return Hashed
 end
 
 local AllOpcodeEntries={}
-for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_414=false repeat
-if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_414=true
+for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_428=false repeat
+if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_428=true
 break
 end
 local RawId=PerformanceMode and OpcodeId or bit32_bxor(OpcodeId,DispatchKey)
@@ -20888,7 +21369,7 @@ AllOpcodeEntries[#AllOpcodeEntries+1]={
 Id=DispatchId,
 OpcodeId=OpcodeId,
 Name=OpcodeName,
-}__DARKLUA_CONTINUE_414=true until true if not __DARKLUA_CONTINUE_414 then break end
+}__DARKLUA_CONTINUE_428=true until true if not __DARKLUA_CONTINUE_428 then break end
 end
 table_sort(AllOpcodeEntries,function(A,B)return A.Id<B.Id end)
 
@@ -21506,7 +21987,7 @@ local OutputSource,EndTime=Parser:ToSource(Ast,UserConfig.Steps.Minify.Enabled,t
 return OutputSource
 end
 
-return Obfuscator end function __DARKLUA_BUNDLE_MODULES.O()local v=__DARKLUA_BUNDLE_MODULES.cache.O if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.O=v end return v.c end end end __DARKLUA_BUNDLE_MODULES.b()__DARKLUA_BUNDLE_MODULES.c()__DARKLUA_BUNDLE_MODULES.e()__DARKLUA_BUNDLE_MODULES.j()__DARKLUA_BUNDLE_MODULES.G()__DARKLUA_BUNDLE_MODULES.H()__DARKLUA_BUNDLE_MODULES.I()__DARKLUA_BUNDLE_MODULES.J()__DARKLUA_BUNDLE_MODULES.L()__DARKLUA_BUNDLE_MODULES.M()__DARKLUA_BUNDLE_MODULES.n()__DARKLUA_BUNDLE_MODULES.o()__DARKLUA_BUNDLE_MODULES.p()__DARKLUA_BUNDLE_MODULES.q()__DARKLUA_BUNDLE_MODULES.r()__DARKLUA_BUNDLE_MODULES.s()__DARKLUA_BUNDLE_MODULES.v()__DARKLUA_BUNDLE_MODULES.m()__DARKLUA_BUNDLE_MODULES.w()__DARKLUA_BUNDLE_MODULES.x()__DARKLUA_BUNDLE_MODULES.u()__DARKLUA_BUNDLE_MODULES.l()__DARKLUA_BUNDLE_MODULES.y()__DARKLUA_BUNDLE_MODULES.z()__DARKLUA_BUNDLE_MODULES.A()__DARKLUA_BUNDLE_MODULES.B()__DARKLUA_BUNDLE_MODULES.E()__DARKLUA_BUNDLE_MODULES.F()
+return Obfuscator end function __DARKLUA_BUNDLE_MODULES.O()local v=__DARKLUA_BUNDLE_MODULES.cache.O if not v then v={c=__modImpl()}__DARKLUA_BUNDLE_MODULES.cache.O=v end return v.c end end end __DARKLUA_BUNDLE_MODULES.b()__DARKLUA_BUNDLE_MODULES.c()__DARKLUA_BUNDLE_MODULES.e()__DARKLUA_BUNDLE_MODULES.j()__DARKLUA_BUNDLE_MODULES.G()__DARKLUA_BUNDLE_MODULES.H()__DARKLUA_BUNDLE_MODULES.I()__DARKLUA_BUNDLE_MODULES.J()__DARKLUA_BUNDLE_MODULES.L()__DARKLUA_BUNDLE_MODULES.M()__DARKLUA_BUNDLE_MODULES.n()__DARKLUA_BUNDLE_MODULES.o()__DARKLUA_BUNDLE_MODULES.p()__DARKLUA_BUNDLE_MODULES.q()__DARKLUA_BUNDLE_MODULES.r()__DARKLUA_BUNDLE_MODULES.s()__DARKLUA_BUNDLE_MODULES.v()__DARKLUA_BUNDLE_MODULES.m()__DARKLUA_BUNDLE_MODULES.w()__DARKLUA_BUNDLE_MODULES.D()__DARKLUA_BUNDLE_MODULES.u()__DARKLUA_BUNDLE_MODULES.l()__DARKLUA_BUNDLE_MODULES.x()__DARKLUA_BUNDLE_MODULES.y()__DARKLUA_BUNDLE_MODULES.z()__DARKLUA_BUNDLE_MODULES.A()__DARKLUA_BUNDLE_MODULES.E()__DARKLUA_BUNDLE_MODULES.F()
 
 
 

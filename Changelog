@@ -1,1 +1,12 @@
 # Changelog
+
+## 2026-09-23
+
+- 2026-09-23: Rebuild and redeploy the web stack from the current `src/**`. The regenerated
+  `web/src/worker/biasBundle.lua` + `supabase/functions/bias/bundle-b64.ts` differed from what
+  `a05599f` committed (those artifacts were one generation stale), so the bundle was rebuilt with
+  `node scripts/build-bundle.mjs` / `gen-bundle.cjs`, then `npm run build`, then the Worker
+  (`npx wrangler deploy -c wrangler.worker.toml`) and the `bias` edge function were redeployed.
+  Verified live: `POST https://usebias.win/api/v2/obf` with a session token returns 20.8KB of output
+  containing `ControlFlowTraps`, that output runs standalone (`total=55`), and `usebias.win` serves
+  the new `assets/index-DOldRJGr.js` with a 200.
