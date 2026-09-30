@@ -13592,11 +13592,12 @@ end
 
 local DecoderSource=[=[
 local function XorDecode(EncodedString, Key)
-    local Characters = table.create(#EncodedString)
-    for Index = 1, #EncodedString do
-		Characters[Index] = string.char(bit32.bxor(string.byte(EncodedString, Index), Key))
-	end
-	return table.concat(Characters)
+    local Source = buffer.fromstring(EncodedString)
+    local Target = buffer.create(#EncodedString)
+    for Index = 0, #EncodedString - 1 do
+        buffer.writeu8(Target, Index, bit32.bxor(buffer.readu8(Source, Index), Key))
+    end
+    return buffer.tostring(Target)
 end
 local function MojibakeDecode(EncodedString)
 	local Characters = {}
@@ -18946,7 +18947,11 @@ IsVararg=false,
 Scope=nil,
 Breaks={},
 Continues={},
-StringKey=math_random(1,2147483647),
+
+
+
+
+StringKey=math_random(1,8388607)*256+math_random(1,255),
 OpcodeKey=math_random(1,2147483647),
 },Proto)
 return self
@@ -19033,7 +19038,7 @@ Opcodes.Standard={
 "GETGLOBAL","SETGLOBAL","GETUPVAL","SETUPVAL",
 "GETTABLE","SETTABLE","GETFIELD","SETFIELD",
 "NEWTABLE","LISTFILL","CALL","RETURN","JUMP","CJTRUE","CJFALSE",
-"FORITER",
+"FORITER","FORNEXT",
 "ADD","SUB","MUL","DIV","IDIV","MOD","POW","CONCAT",
 "EQ","NE","LT","LE",
 "UNM","BNOT","NOT","LEN",
@@ -19996,8 +20001,27 @@ for _,Value in next,ExpressionNode.variables do
 table_insert(ControlSlots,ScopeData:Declare(Value.name))
 end
 
+local BodyStart
+local JumpExit
+if VariableCount<=2 then
+
+
+
+
+
+
+
+
+
+
+
+
+BodyStart=Protocol:GetInstructionCount()
+Protocol:Emit(Opcodes.FORNEXT,BaseVal,ControlSlots[1],ControlSlots[2]or BaseVal+4)
+JumpExit=Protocol:Emit(Opcodes.CJFALSE,BaseVal+2,0,0)
+else
 local CallSite=BaseVal+3
-local BodyStart=Protocol:GetInstructionCount()
+BodyStart=Protocol:GetInstructionCount()
 Protocol:Emit(Opcodes.MOVE,CallSite,BaseVal)
 Protocol:Emit(Opcodes.MOVE,CallSite+1,BaseVal+1)
 Protocol:Emit(Opcodes.MOVE,CallSite+2,BaseVal+2)
@@ -20005,8 +20029,9 @@ Protocol:Emit(Opcodes.CALL,CallSite,2,VariableCount)
 for Index=1,VariableCount do
 Protocol:Emit(Opcodes.MOVE,ControlSlots[Index],CallSite+Index-1)
 end
-local JumpExit=Protocol:Emit(Opcodes.CJFALSE,ControlSlots[1],0,0)
+JumpExit=Protocol:Emit(Opcodes.CJFALSE,ControlSlots[1],0,0)
 Protocol:Emit(Opcodes.MOVE,BaseVal+2,ControlSlots[1])
+end
 self:CompileStatements(Protocol,Scope.New(ScopeData),ExpressionNode.body)
 PatchLoopContinues(Protocol)
 Protocol:Emit(Opcodes.JUMP,0,BodyStart,0)
@@ -20297,6 +20322,7 @@ local table_create=table.create
 local table_sort=table.sort
 local table_unpack=table.unpack
 local math_min=math.min
+local math_ceil=math.ceil
 
 
 
@@ -20319,13 +20345,17 @@ if Selection==4 then return 3,1,2 end
 return 3,2,1
 end
 
-local function DeriveKey(Seed,Position)
+
+
+
+
+local function DeriveKey(Seed,Position,Parameters)
 if Seed==0 then
 return 0
 end
 local DerivedKey=bit32_bxor(Seed,bit32_lshift(Position%65536,16))
-DerivedKey=bit32_bxor(DerivedKey,bit32_rshift(DerivedKey,13))
-DerivedKey=bit32_bxor(DerivedKey,bit32_lshift(DerivedKey,8))
+DerivedKey=bit32_bxor(DerivedKey,bit32_rshift(DerivedKey,Parameters.KeyShiftA))
+DerivedKey=bit32_bxor(DerivedKey,bit32_lshift(DerivedKey,Parameters.KeyShiftB))
 return DerivedKey%4294967296
 end
 
@@ -20350,6 +20380,7 @@ return table_concat(Lines,"\n")
 end
 
 local function SerializeCode(CompilerInstance,ProtocolNode)
+local Parameters=CompilerInstance.CipherParameters
 local InstructionCount=#ProtocolNode.Code
 local ByteValues=table_create(InstructionCount*14)
 local ByteCount=0
@@ -20370,8 +20401,8 @@ until Value==0
 end
 local function DeriveOpcodeMask(OpcodeKey,InstructionIndex)
 local Mask=bit32_bxor(OpcodeKey,bit32.lshift(InstructionIndex%65536,16))
-Mask=bit32_bxor(Mask,bit32.rshift(Mask,9))
-Mask=bit32_bxor(Mask,bit32.lshift(Mask,7))
+Mask=bit32_bxor(Mask,bit32.rshift(Mask,Parameters.MaskShiftA))
+Mask=bit32_bxor(Mask,bit32.lshift(Mask,Parameters.MaskShiftB))
 return Mask
 end
 
@@ -20401,7 +20432,7 @@ if FieldIndex==1 and not PerformanceMode then
 RawValue=bit32.bxor(RawValue,DeriveOpcodeMask(ProtocolNode.OpcodeKey,InstrIndex))
 end
 if EncryptCode then
-RawValue=bit32_bxor(RawValue,DeriveKey(CompilerInstance.BuildKey,FlatIndex))
+RawValue=bit32_bxor(RawValue,DeriveKey(CompilerInstance.BuildKey,FlatIndex,Parameters))
 end
 AppendValue(RawValue)
 end
@@ -20492,9 +20523,6 @@ local function SerializeStringData(Values,StringKey)
 local Lengths={}
 local CombinedPlaintext=table_concat(Values)
 local KeyByte=StringKey%256
-if KeyByte==0 then
-KeyByte=1
-end
 local XoredBytes={}
 for Index,Value in next,Values do
 Lengths[Index]=#Value
@@ -20505,13 +20533,13 @@ end
 return table_concat(XoredBytes),Lengths
 end
 
-local function ProtectPayload(Payload,PayloadKey)
+local function ProtectPayload(Payload,PayloadKey,Parameters)
 local ProtectedValues=table_create(#Payload)
 local State=PayloadKey
 for Position=1,#Payload do
 State=bit32_bxor(State,bit32_lshift(Position%65536,16))
-State=bit32_bxor(State,bit32_rshift(State,13))
-State=bit32_bxor(State,bit32_lshift(State,7))%4294967296
+State=bit32_bxor(State,bit32_rshift(State,Parameters.PayloadShiftA))
+State=bit32_bxor(State,bit32_lshift(State,Parameters.PayloadShiftB))%4294967296
 local Mask=bit32_bxor(PayloadKey,State)%256
 ProtectedValues[Position]=bit32_bxor(string_byte(Payload,Position),Mask)
 end
@@ -20523,9 +20551,55 @@ end
 return table_concat(Chunks)
 end
 
+
+
+
+
+
+
+
+local MinPayloadPieceLength=900
+local MaxPayloadPieceLength=1400
+
+local function BuildChunkedPayloadSource(EncodedPayload)
+local PieceCount=math_ceil(#EncodedPayload/math_random(MinPayloadPieceLength,MaxPayloadPieceLength))
+local PieceLength=math_ceil(#EncodedPayload/PieceCount)
+local Pieces={}
+for Index=1,PieceCount do
+Pieces[Index]=string_sub(EncodedPayload,(Index-1)*PieceLength+1,Index*PieceLength)
+end
+
+local Slots={}
+for Index=1,PieceCount do
+Slots[Index]=Index
+end
+for Index=PieceCount,2,-1 do
+local SwapTarget=math_random(1,Index)
+Slots[Index],Slots[SwapTarget]=Slots[SwapTarget],Slots[Index]
+end
+
+local Stored={}
+for Index=1,PieceCount do
+Stored[Slots[Index] ]='"'..Pieces[Index]..'"'
+end
+
+local Order={}
+for Index=1,PieceCount do
+Order[Index]=Slots[Index]
+end
+
+return table_concat({
+"local PayloadPieces = {"..table_concat(Stored,", ").."}",
+"local PayloadOrder = {"..table_concat(Order,", ").."}",
+"local PayloadParts = {}",
+"for PayloadIndex = 1, #PayloadOrder do PayloadParts[PayloadIndex] = PayloadPieces[PayloadOrder[PayloadIndex]] end",
+"local Payload = table.concat(PayloadParts)",
+},"\n")
+end
+
 local function SerializePayload(CompilerInstance)
+local Parameters=CompilerInstance.CipherParameters
 local Bytes={}
-AppendPayloadValue(Bytes,1)
 AppendPayloadValue(Bytes,CompilerInstance.NextProto)
 
 for Index=0,CompilerInstance.NextProto-1 do
@@ -20582,30 +20656,32 @@ AppendPayloadValue(Bytes,HasRegisterCaptures and 1 or 0)
 end
 
 local PayloadKey=math_random(1,255)
-local ProtectedPayload=ProtectPayload(table_concat(Bytes),PayloadKey)
+local ProtectedPayload=ProtectPayload(table_concat(Bytes),PayloadKey,Parameters)
 local EncodedPayload,PayloadLength=EncryptStrings.Encode85(ProtectedPayload)
-local PayloadSource='local Payload = "'..EncodedPayload..'"'
+local PayloadSource=BuildChunkedPayloadSource(EncodedPayload)
 return PayloadSource,PayloadLength,PayloadKey,EncodedPayload
 end
-local function ComputeIntegrityHash(Payload)
+local function ComputeIntegrityHash(Payload,Parameters)
 local Hash=0
 for Position=1,#Payload do
 local Byte=string_byte(Payload,Position)
 Hash=bit32_bxor(Hash,Byte+Position)
-Hash=bit32_bxor(Hash,bit32_lshift(Hash,13))
-Hash=bit32_rshift(Hash,17)
-Hash=bit32_bxor(Hash,bit32_lshift(Hash,5))
+Hash=bit32_bxor(Hash,bit32_lshift(Hash,Parameters.IntegrityShiftA))
+Hash=bit32_rshift(Hash,Parameters.IntegrityShiftB)
+Hash=bit32_bxor(Hash,bit32_lshift(Hash,Parameters.IntegrityShiftC))
 end
 return Hash
 end
 
-local function GenerateIntegrityCheck(ExpectedHash)
+local function GenerateIntegrityCheck(ExpectedHash,Parameters)
+local CorruptKey=math_random(1,2147483647)
+local HashByteBody="local function HashByte(B)\n\tIntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition)\n\tIntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, "..Parameters.IntegrityShiftA.."))\n\tIntegrityHash = bit32.rshift(IntegrityHash, "..Parameters.IntegrityShiftB..")\n\tIntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, "..Parameters.IntegrityShiftC.."))\nend"
 local Lines={
 "local IntegrityHash = 0",
 "local HashPosition = 0",
-"local function HashByte(B)\n\tIntegrityHash = bit32.bxor(IntegrityHash, B + HashPosition)\n\tIntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 13))\n\tIntegrityHash = bit32.rshift(IntegrityHash, 17)\n\tIntegrityHash = bit32.bxor(IntegrityHash, bit32.lshift(IntegrityHash, 5))\nend",
+HashByteBody,
 "for ByteIndex = 1, #Payload do\n\tHashPosition = HashPosition + 1\n\tHashByte(string.byte(Payload, ByteIndex))\nend",
-"if IntegrityHash ~= "..ExpectedHash.." then\n\tDecryptionKey = bit32.bxor(DecryptionKey, 4294967295)\nend",
+"if IntegrityHash ~= "..ExpectedHash.." then\n\tDecryptionKey = bit32.bxor(DecryptionKey, "..CorruptKey..")\nend",
 }
 return table_concat(Lines,"\n")
 end
@@ -20784,6 +20860,23 @@ FORITER={
                     Registers[IterRegister] = IterHandler.__iter(IterCandidate)
                 end
             end
+        ]=],
+},
+FORNEXT={
+[=[
+            local IterateFunction = Registers[InstructionBuffer[2]]
+            local NextKey, NextValue = IterateFunction(Registers[InstructionBuffer[2] + 1], Registers[InstructionBuffer[2] + 2])
+            Registers[InstructionBuffer[2] + 2] = NextKey
+            Registers[InstructionBuffer[3]] = NextKey
+            Registers[InstructionBuffer[4]] = NextValue
+        ]=],
+[=[
+            local IterateBase = InstructionBuffer[2]
+            local IterateFunction = Registers[IterateBase]
+            local NextKey, NextValue = IterateFunction(Registers[IterateBase + 1], Registers[IterateBase + 2])
+            Registers[IterateBase + 2] = NextKey
+            Registers[InstructionBuffer[3]] = NextKey
+            Registers[InstructionBuffer[4]] = NextValue
         ]=],
 },
 RETURN={
@@ -21236,10 +21329,12 @@ Emit("local Clock = "..ClockExpression.."\nlocal DecryptionKeyRef\n")
 Emit([[
 local RealEnv = getfenv()
 local EnvProxy = {}
+-- __index is the environment table itself, not a function returning from it: a
+-- table __index costs one hash lookup where a function __index costs a call on
+-- every global read, and the proxy is never written to directly so the lookup
+-- always lands.
 setmetatable(EnvProxy, {
-    __index = function(_, Key)
-        return RealEnv[Key]
-    end,
+    __index = RealEnv,
     __newindex = function(_, Key, Value)
         rawset(RealEnv, Key, Value)
     end,
@@ -21281,15 +21376,13 @@ Emit([[
 -- instruction order with no opcode mask and no per-field key, so reading a field
 -- costs one varint instead of a key derivation.
 local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
-    local Decoded = Encoded
     local KeyByte = StringKey % 256
-    if KeyByte ~= 0 then
-        local Bytes = table.create(#Encoded)
-        for ByteIndex = 1, #Encoded do
-            Bytes[ByteIndex] = string.char(bit32.bxor(string.byte(Encoded, ByteIndex), KeyByte))
-        end
-        Decoded = table.concat(Bytes)
+    local Source = buffer.fromstring(Encoded)
+    local Target = buffer.create(#Encoded)
+    for ByteIndex = 0, #Encoded - 1 do
+        buffer.writeu8(Target, ByteIndex, bit32.bxor(buffer.readu8(Source, ByteIndex), KeyByte))
     end
+    local Decoded = buffer.tostring(Target)
     local Values = table.create(Count)
     local Cursor = 1
     for Index = 1, Count do
@@ -21339,9 +21432,6 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
     local Cache = {}
     local Offsets = nil
     local KeyByte = StringKey % 256
-    if KeyByte == 0 then
-        KeyByte = 1
-    end
     local AccessCount = 0
     local MutateSeed = bit32.bxor(StringKey, 2654435761)
     local PhaseThreshold = %STR_PHASE_THRESHOLD%
@@ -21361,14 +21451,12 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
         local Start = Offsets[Index]
         local Len = Lengths[Index]
         local Raw = string.sub(Encoded, Start, Start + Len - 1)
-        if KeyByte ~= 0 then
-            local DecodedRaw = ""
-            for Pos = 1, #Raw do
-                local Byte = string.byte(Raw, Pos)
-                DecodedRaw = DecodedRaw .. string.char(bit32.bxor(Byte, KeyByte))
-            end
-            Raw = DecodedRaw
+        local DecodedRaw = ""
+        for Pos = 1, #Raw do
+            local Byte = string.byte(Raw, Pos)
+            DecodedRaw = DecodedRaw .. string.char(bit32.bxor(Byte, KeyByte))
         end
+        Raw = DecodedRaw
         Cache[Index] = Raw
         AccessCount = AccessCount + 1
         if AccessCount % 7 == 0 and DecryptionKeyRef then
@@ -21391,13 +21479,11 @@ local function DecodeStrings(Encoded, TotalLen, Lengths, Count, StringKey)
                 local S = SavedOffsets[K]
                 local L = SavedLengths[K]
                 local R = string.sub(SavedEncoded, S, S + L - 1)
-                if SavedKeyByte ~= 0 then
-                    local DecodedRaw = ""
-                    for Pos = 1, #R do
-                        DecodedRaw = DecodedRaw .. string.char(bit32.bxor(string.byte(R, Pos), SavedKeyByte))
-                    end
-                    R = DecodedRaw
+                local DecodedRaw = ""
+                for Pos = 1, #R do
+                    DecodedRaw = DecodedRaw .. string.char(bit32.bxor(string.byte(R, Pos), SavedKeyByte))
                 end
+                R = DecodedRaw
                 SavedCache[K] = R
                 PhaseAccess = PhaseAccess + 1
                 if PhaseAccess % 5 == 0 and DecryptionKeyRef then
@@ -21419,15 +21505,15 @@ local function DeriveKey(KeySeed, KeyPosition)
     	return 0
     end
     local DerivedKey = bit32.bxor(KeySeed, bit32.lshift(KeyPosition % 65536, 16))
-    DerivedKey = bit32.bxor(DerivedKey, bit32.rshift(DerivedKey, 13))
-    DerivedKey = bit32.bxor(DerivedKey, bit32.lshift(DerivedKey, 8))
+    DerivedKey = bit32.bxor(DerivedKey, bit32.rshift(DerivedKey, %KEY_SHIFT_A%))
+    DerivedKey = bit32.bxor(DerivedKey, bit32.lshift(DerivedKey, %KEY_SHIFT_B%))
     return DerivedKey % 4294967296
 end
 
 local function DeriveOpcodeMask(OpcodeKey, InstructionIndex)
     local Mask = bit32.bxor(OpcodeKey, bit32.lshift(InstructionIndex % 65536, 16))
-    Mask = bit32.bxor(Mask, bit32.rshift(Mask, 9))
-    Mask = bit32.bxor(Mask, bit32.lshift(Mask, 7))
+    Mask = bit32.bxor(Mask, bit32.rshift(Mask, %MASK_SHIFT_A%))
+    Mask = bit32.bxor(Mask, bit32.lshift(Mask, %MASK_SHIFT_B%))
     return Mask
 end
 
@@ -21556,16 +21642,17 @@ Emit([[
 
 local function DecodePayload(Encoded, EncodedLength, PayloadKey)
     local Protected = Decode85(Encoded, EncodedLength)
-    local PlainBytes = {}
+    local ProtectedBuffer = buffer.fromstring(Protected)
+    local PlainBuffer = buffer.create(#Protected)
     local State = PayloadKey
-    for Position = 1, #Protected do
-        State = bit32.bxor(State, bit32.lshift(Position % 65536, 16))
-        State = bit32.bxor(State, bit32.rshift(State, 13))
-        State = bit32.bxor(State, bit32.lshift(State, 7)) % 4294967296
+    for Position = 0, #Protected - 1 do
+        State = bit32.bxor(State, bit32.lshift((Position + 1) % 65536, 16))
+        State = bit32.bxor(State, bit32.rshift(State, %PAYLOAD_SHIFT_A%))
+        State = bit32.bxor(State, bit32.lshift(State, %PAYLOAD_SHIFT_B%)) % 4294967296
         local Mask = bit32.bxor(PayloadKey, State) % 256
-        PlainBytes[Position] = string.char(bit32.bxor(string.byte(Protected, Position), Mask))
+        buffer.writeu8(PlainBuffer, Position, bit32.bxor(buffer.readu8(ProtectedBuffer, Position), Mask))
     end
-    local Plain = table.concat(PlainBytes)
+    local Plain = buffer.tostring(PlainBuffer)
     local function ReadValue(Position)
         local Value = 0
         local Multiplier = 1
@@ -21586,12 +21673,7 @@ local function DecodePayload(Encoded, EncodedLength, PayloadKey)
         return Value, Position + Length
     end
 
-    local Version, Position = ReadValue(1)
-    if Version ~= 1 then
-        error("invalid VM payload version")
-    end
-    local ProtoCount
-    ProtoCount, Position = ReadValue(Position)
+    local ProtoCount, Position = ReadValue(1)
     local Protos = {}
     for _ = 1, ProtoCount do
         local ProtoIndex, BuildKey, InstructionCount, EncodedOpcodeKey, UncompressedLength
@@ -21665,7 +21747,7 @@ local DkEscaped={}
 for Index=1,#DkEncoded do
 DkEscaped[Index]=string_format("\\%03d",string_byte(DkEncoded,Index))
 end
-Emit("%KEY_DERIV%\n\n%PAYLOAD_SOURCE%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal Protos = DecodePayload(Payload, %PAYLOAD_LENGTH%, %PAYLOAD_KEY%)\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, XorDecode(\""..table_concat(DkEscaped).."\", "..DkKey.."), DecryptionKey)\n\n")
+Emit("%KEY_DERIV%\n\n%PAYLOAD_SOURCE%\n\n%INTEGRITY_CHECK%\n\n%ENVIRONMENT_CHECKS%\n\nDecryptionKeyRef = {DecryptionKey}\n\nlocal PayloadInfo = {%PAYLOAD_LENGTH%, %PAYLOAD_KEY%}\nlocal Protos = DecodePayload(Payload, PayloadInfo[1], PayloadInfo[2])\n\nDecryptionKey = DecryptionKeyRef[1]\nrawset(RealEnv, XorDecode(\""..table_concat(DkEscaped).."\", "..DkKey.."), DecryptionKey)\n\n")
 
 local TableKey=math_random(1,255)
 local TableEncoded=EncryptStrings.XorEncode("table",TableKey)
@@ -21677,17 +21759,21 @@ local TableXorCall="XorDecode(\""..table_concat(TableEscaped).."\", "..TableKey.
 
 local RegisterSetup=[[local Registers
     if Proto.%FIELD_REGISTERPROXY% then
-        Registers = setmetatable({}, {
+        -- Reads go through __index as a table rather than a function: a table
+        -- __index is one hash lookup, a function __index is a call on every
+        -- register read. Writes still need a function because the value has to be
+        -- mirrored into the upvalue cell that captured the register, and the
+        -- proxy table itself has to stay empty for __newindex to keep firing.
+        local RegisterMeta = {
         __newindex = function(_, Key, Value)
             RealRegisters[Key] = Value
             if UpvalueBoxes[Key] then
                 UpvalueBoxes[Key][1] = Value
             end
         end,
-        __index = function(_, Key)
-            return RealRegisters[Key]
-        end,
-        })
+        }
+        RegisterMeta.__index = RealRegisters
+        Registers = setmetatable({}, RegisterMeta)
     else
         Registers = RealRegisters
     end]]
@@ -21701,6 +21787,11 @@ local _FWrap = setmetatable({_v = 0}, {__unm = function(self) return -self._v en
 local function Pack(...)
     return { n = select("#", ...), ... }
 end
+
+-- Protos that are not vararg still hand their handlers a Varargs table, and it is
+-- only ever read. Sharing one empty table keeps a table allocation out of every
+-- call that cannot use it.
+local EmptyVarargs = {}
 ]])
 
 local StackModeActive=CompilerInstance.StackMode
@@ -21755,8 +21846,8 @@ return Hashed
 end
 
 local AllOpcodeEntries={}
-for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_434=false repeat
-if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_434=true
+for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_439=false repeat
+if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_439=true
 break
 end
 local RawId=PerformanceMode and OpcodeId or bit32_bxor(OpcodeId,DispatchKey)
@@ -21765,7 +21856,7 @@ AllOpcodeEntries[#AllOpcodeEntries+1]={
 Id=DispatchId,
 OpcodeId=OpcodeId,
 Name=OpcodeName,
-}__DARKLUA_CONTINUE_434=true until true if not __DARKLUA_CONTINUE_434 then break end
+}__DARKLUA_CONTINUE_439=true until true if not __DARKLUA_CONTINUE_439 then break end
 end
 table_sort(AllOpcodeEntries,function(A,B)return A.Id<B.Id end)
 
@@ -21821,7 +21912,7 @@ function Call(ProtoId, Args, Upvalues, Env)
 ]=]..RegisterSetup..[=[
 
     local StackBase = 0
-    local Varargs = {}
+    local Varargs = Proto.%FIELD_ISVARARG% and {} or EmptyVarargs
     local MicroStack = {}
     local FakeState = { OpcodeKey % 2147483647, ProtoId % 2147483647, 0, 1 }
     local NumParams = Proto.%FIELD_NUMPARAMS%
@@ -21844,6 +21935,10 @@ function Call(ProtoId, Args, Upvalues, Env)
         Proto.%FIELD_BUCKETS% = BuildHandlers(Proto)
     end
 
+    -- One state table per frame rather than two: no field name is shared between
+    -- the frame fields and the working-set fields, so the handler templates keep
+    -- reading `Frame.X` and `WorkingSet.X` while the call only builds one table.
+    -- Frame stays a handler argument, it just points at the same table.
     local WorkingSet = {
         InstructionPointer = 1,
         StackTop = Proto.%FIELD_NUMLOCALS% + 1,
@@ -21852,8 +21947,6 @@ function Call(ProtoId, Args, Upvalues, Env)
         _ReturnValues = nil,
         _ReturnSingle = nil,
         _HasReturn = false,
-    }
-    local Frame = {
         Varargs = Varargs,
         UpvaluesList = UpvaluesList,
         UpvalueBoxes = UpvalueBoxes,
@@ -21861,6 +21954,7 @@ function Call(ProtoId, Args, Upvalues, Env)
         FakeState = FakeState,
         Env = Env,
     }
+    local Frame = WorkingSet
 
     local CodeLength = #Code
 
@@ -21952,7 +22046,7 @@ function Call(ProtoId, Args, Upvalues, Env)
 ]]..(RegisterSetup:gsub("%%","%%%%"))..[[
 
     local StackBase = 0
-    local Varargs = {}
+    local Varargs = Proto.%%FIELD_ISVARARG%% and {} or EmptyVarargs
     local MicroStack = {}
     local FakeState = { OpcodeKey %% 2147483647, ProtoId %% 2147483647, 0, 1 }
     local NumParams = Proto.%%FIELD_NUMPARAMS%%
@@ -21975,6 +22069,10 @@ function Call(ProtoId, Args, Upvalues, Env)
         Proto.%%FIELD_BUCKETS%% = BuildBuckets(Proto)
     end
 
+    -- One state table per frame rather than two: no field name is shared between
+    -- the frame fields and the working-set fields, so the handler templates keep
+    -- reading `Frame.X` and `WorkingSet.X` while the call only builds one table.
+    -- Frame stays a handler argument, it just points at the same table.
     local WorkingSet = {
         InstructionPointer = 1,
         StackTop = Proto.%%FIELD_NUMLOCALS%% + 1,
@@ -21983,8 +22081,6 @@ function Call(ProtoId, Args, Upvalues, Env)
         _ReturnValues = nil,
         _ReturnSingle = nil,
         _HasReturn = false,
-    }
-    local Frame = {
         Varargs = Varargs,
         UpvaluesList = UpvaluesList,
         UpvalueBoxes = UpvalueBoxes,
@@ -21992,6 +22088,7 @@ function Call(ProtoId, Args, Upvalues, Env)
         FakeState = FakeState,
         Env = Env,
     }
+    local Frame = WorkingSet
 
     local CodeLength = #Code
     local CanaryAccum = 0
@@ -22030,10 +22127,17 @@ return Run(...)
 end
 
 local Runtime=table_concat(Parts)
+local CipherParameters=CompilerInstance.CipherParameters
 local Substitutions={
 PAYLOAD_SOURCE=PayloadSource,
 PAYLOAD_LENGTH=tostring(PayloadLength),
 PAYLOAD_KEY=tostring(PayloadKey),
+PAYLOAD_SHIFT_A=tostring(CipherParameters.PayloadShiftA),
+PAYLOAD_SHIFT_B=tostring(CipherParameters.PayloadShiftB),
+KEY_SHIFT_A=tostring(CipherParameters.KeyShiftA),
+KEY_SHIFT_B=tostring(CipherParameters.KeyShiftB),
+MASK_SHIFT_A=tostring(CipherParameters.MaskShiftA),
+MASK_SHIFT_B=tostring(CipherParameters.MaskShiftB),
 KEY_DERIV=GenerateKeyDerivation(CompilerInstance.BuildKey),
 INTEGRITY_CHECK=IntegrityCheckCode,
 ENVIRONMENT_CHECKS=EnvironmentChecksCode,
@@ -22111,6 +22215,23 @@ local BuildKey=VmSecurity.EncryptBytecode and math_random(1,2147483647)or 0
 local EncryptJumps=Config:Get("Steps/ControlFlowFlattening/Encrypt_jumps")
 local DispatchKey=EncryptJumps and math_random(1,2147483647)or 0
 
+
+
+
+
+
+local CipherParameters={
+KeyShiftA=math_random(5,14),
+KeyShiftB=math_random(3,11),
+MaskShiftA=math_random(5,14),
+MaskShiftB=math_random(3,11),
+PayloadShiftA=math_random(5,14),
+PayloadShiftB=math_random(3,11),
+IntegrityShiftA=math_random(5,13),
+IntegrityShiftB=math_random(9,19),
+IntegrityShiftC=math_random(2,9),
+}
+
 local function DeriveDispatchParams(Seed)
 local DK=bit32_bxor(Seed,bit32_lshift(Seed,11))
 local DS=bit32_bxor(Seed,bit32_rshift(Seed,17))
@@ -22140,6 +22261,7 @@ self.VmSecurity=VmSecurity
 self.BuildKey=BuildKey
 self.StringCompression=VmSecurity.StringCompression==true
 self.DispatchKey=DispatchKey
+self.CipherParameters=CipherParameters
 self.OpcodeIdToName=OpcodeIdToName
 self.DispatcherBuckets=VmSecurity.DispatcherBuckets or 4
 self.StackMode=not CompileOptions.PerformanceMode and math_random(1,2)==1
@@ -22240,8 +22362,8 @@ for Index=0,self.NextProto-1 do
 SerializeCode(self,self.Protos[Index])
 end
 local PayloadSource,PayloadLength,PayloadKey,PayloadEncoded=SerializePayload(self)
-local IntegrityHash=ComputeIntegrityHash(PayloadEncoded)
-local IntegrityCheckCode,EnvironmentChecksCode=GenerateIntegrityCheck(IntegrityHash),GenerateEnvironmentChecks()
+local IntegrityHash=ComputeIntegrityHash(PayloadEncoded,self.CipherParameters)
+local IntegrityCheckCode,EnvironmentChecksCode=GenerateIntegrityCheck(IntegrityHash,self.CipherParameters),GenerateEnvironmentChecks()
 
 
 local PayloadForDispatch=PayloadEncoded

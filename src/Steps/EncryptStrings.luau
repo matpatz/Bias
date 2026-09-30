@@ -160,11 +160,12 @@ end
 
 local DecoderSource = [=[
 local function XorDecode(EncodedString, Key)
-    local Characters = table.create(#EncodedString)
-    for Index = 1, #EncodedString do
-		Characters[Index] = string.char(bit32.bxor(string.byte(EncodedString, Index), Key))
-	end
-	return table.concat(Characters)
+    local Source = buffer.fromstring(EncodedString)
+    local Target = buffer.create(#EncodedString)
+    for Index = 0, #EncodedString - 1 do
+        buffer.writeu8(Target, Index, bit32.bxor(buffer.readu8(Source, Index), Key))
+    end
+    return buffer.tostring(Target)
 end
 local function MojibakeDecode(EncodedString)
 	local Characters = {}

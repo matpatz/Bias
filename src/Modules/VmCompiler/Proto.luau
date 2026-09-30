@@ -18,7 +18,11 @@ function Proto.New(Index: number): Proto
 		Scope = nil,    -- top scope of this function, set after creation
 		Breaks = {},
 		Continues = {},
-		StringKey = math_random(1, 2147483647),
+		-- The low byte is the string-pool XOR key. Generating it non-zero keeps the
+		-- encoder and both runtimes in agreement: a zero low byte used to make the
+		-- encoder splice in 1 while the performance runtime decoded with no XOR at
+		-- all, which corrupted every string in that proto's pool.
+		StringKey = math_random(1, 8388607) * 256 + math_random(1, 255),
 		OpcodeKey = math_random(1, 2147483647),
 	}, Proto)
 	return self

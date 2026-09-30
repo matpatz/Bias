@@ -816,17 +816,37 @@ function Compiler:CompileForGeneric(Protocol: table, ScopeData: table, Expressio
 		table_insert(ControlSlots, ScopeData:Declare(Value.name))
 	end
 
-	local CallSite = BaseVal + 3
-	local BodyStart = Protocol:GetInstructionCount()
-	Protocol:Emit(Opcodes.MOVE, CallSite, BaseVal)
-	Protocol:Emit(Opcodes.MOVE, CallSite + 1, BaseVal + 1)
-	Protocol:Emit(Opcodes.MOVE, CallSite + 2, BaseVal + 2)
-	Protocol:Emit(Opcodes.CALL, CallSite, 2, VariableCount)
-	for Index = 1, VariableCount do
-		Protocol:Emit(Opcodes.MOVE, ControlSlots[Index], CallSite + Index - 1)
+	local BodyStart
+	local JumpExit
+	if VariableCount <= 2 then
+		-- Advancing a generic for used to cost a full VM call per iteration: the
+		-- loop head moved the iterator triple into a call window and CALLed it,
+		-- which builds a whole frame - registers, boxes, varargs, micro stack,
+		-- working set - for every key visited. Calling the iterator directly from
+		-- the loop head keeps the same register layout without the frame, and the
+		-- existing CJFALSE still tests the key, so no new jump target exists for
+		-- the instruction shufflers to miss. The control handed to the next
+		-- iteration is the key the iterator returned, not the loop variable, so the
+		-- body cannot steer the iteration by assigning to it.
+		-- The loop variables are written by the opcode itself rather than copied
+		-- out of a result window afterwards, which takes two instructions per
+		-- iteration out of every pairs/ipairs loop.
+		BodyStart = Protocol:GetInstructionCount()
+		Protocol:Emit(Opcodes.FORNEXT, BaseVal, ControlSlots[1], ControlSlots[2] or BaseVal + 4)
+		JumpExit = Protocol:Emit(Opcodes.CJFALSE, BaseVal + 2, 0, 0)
+	else
+		local CallSite = BaseVal + 3
+		BodyStart = Protocol:GetInstructionCount()
+		Protocol:Emit(Opcodes.MOVE, CallSite, BaseVal)
+		Protocol:Emit(Opcodes.MOVE, CallSite + 1, BaseVal + 1)
+		Protocol:Emit(Opcodes.MOVE, CallSite + 2, BaseVal + 2)
+		Protocol:Emit(Opcodes.CALL, CallSite, 2, VariableCount)
+		for Index = 1, VariableCount do
+			Protocol:Emit(Opcodes.MOVE, ControlSlots[Index], CallSite + Index - 1)
+		end
+		JumpExit = Protocol:Emit(Opcodes.CJFALSE, ControlSlots[1], 0, 0)
+		Protocol:Emit(Opcodes.MOVE, BaseVal + 2, ControlSlots[1])
 	end
-	local JumpExit = Protocol:Emit(Opcodes.CJFALSE, ControlSlots[1], 0, 0)
-	Protocol:Emit(Opcodes.MOVE, BaseVal + 2, ControlSlots[1])
 	self:CompileStatements(Protocol, Scope.New(ScopeData), ExpressionNode.body)
 	PatchLoopContinues(Protocol)
 	Protocol:Emit(Opcodes.JUMP, 0, BodyStart, 0)
