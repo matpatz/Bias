@@ -19,6 +19,7 @@
 import "./wasmoon.js"
 import { bundleBase64, polyfillsBase64 } from "./bundle-b64.ts"
 import { glueWasmBase64 } from "./wasm-b64.ts"
+import { DEFAULT_VM_MODE, VM_MODES } from "./vm-modes.ts"
 
 type LuaEngine = {
   doString(code: string): Promise<unknown>
@@ -48,12 +49,15 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? ""
 // may still hit the platform's CPU limit (546 WORKER_RESOURCE_LIMIT).
 const SERVER_MAX_SCRIPT_CHARS = 400_000
 
-const PLANS: Record<string, { monthly: number; chars: number; tokenPriceCents: number }> = {
-  free: { monthly: 31, chars: 400_000, tokenPriceCents: 80 },
-  basic: { monthly: 62, chars: 10_000_000, tokenPriceCents: 30 },
-  plus: { monthly: 80, chars: 25_000_000, tokenPriceCents: 15 },
+const PLANS: Record<
+  string,
+  { monthly: number; chars: number; tokenPriceCents: number; obfPerMinute: number; minifyPerMinute: number }
+> = {
+  free: { monthly: 31, chars: 400_000, tokenPriceCents: 80, obfPerMinute: 10, minifyPerMinute: 30 },
+  basic: { monthly: 62, chars: 10_000_000, tokenPriceCents: 30, obfPerMinute: 30, minifyPerMinute: 90 },
+  plus: { monthly: 80, chars: 25_000_000, tokenPriceCents: 15, obfPerMinute: 60, minifyPerMinute: 180 },
   // Secret internal admin tier — effectively unlimited.
-  admin: { monthly: 1_000_000_000, chars: 1_000_000_000, tokenPriceCents: 0 },
+  admin: { monthly: 1_000_000_000, chars: 1_000_000_000, tokenPriceCents: 0, obfPerMinute: 10_000, minifyPerMinute: 10_000 },
 }
 
 const CONFIGURABLE_STEPS = [
@@ -72,6 +76,13 @@ const CONFIGURABLE_STEPS = [
   "Compression",
 ]
 
+// VM modes come from src/Data/Config.json via gen-bundle.cjs. The engine falls
+// back to `VmModes.Default` for an unknown name, so validating here is what
+// turns a silent downgrade into a message that names the valid modes.
+function isVmMode(value: unknown): boolean {
+  return typeof value === "string" && (VM_MODES as readonly string[]).includes(value)
+}
+
 const ALLOWED_ORIGINS = [
   "https://usebias.win",
   "https://bias.webingwme.workers.dev",
@@ -81,12 +92,73 @@ const ALLOWED_ORIGINS = [
   "http://127.0.0.1:5173",
 ]
 
-function json(body: unknown, status = 200): Response {
+function json(body: unknown, status = 200, extraHeaders: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...extraHeaders },
   })
 }
+
+// Fixed-window in-memory rate limiter. Per-isolate (like the auth cache above);
+// entry count is bounded so a flood of unique keys can't grow memory without
+// limit. Returns 429 + Retry-After when the key exceeds its window budget.
+class RateLimiter {
+  private buckets = new Map<string, { count: number; resetAt: number }>()
+  private readonly maxEntries: number
+
+  constructor(maxEntries: number) {
+    this.maxEntries = maxEntries
+  }
+
+  allow(key: string, limit: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+    const now = Date.now()
+    let bucket = this.buckets.get(key)
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + windowMs }
+      if (this.buckets.size >= this.maxEntries) {
+        const oldest = this.buckets.keys().next().value
+        if (oldest !== undefined) this.buckets.delete(oldest)
+      }
+      this.buckets.set(key, bucket)
+    }
+    bucket.count += 1
+    if (bucket.count > limit) {
+      return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) }
+    }
+    return { allowed: true, retryAfterSec: 0 }
+  }
+}
+
+function clientIp(request: Request): string {
+  const cf = request.headers.get("cf-connecting-ip")
+  if (cf) return cf
+  const real = request.headers.get("x-real-ip")
+  if (real) return real
+  const forwarded = request.headers.get("x-forwarded-for")
+  const first = forwarded?.split(",")[0]?.trim()
+  if (first) return first
+  return "unknown"
+}
+
+function rateLimited(retryAfterSec: number): Response {
+  return json(
+    { error: "You are being rate limited. Please wait and retry." },
+    429,
+    { "Retry-After": String(retryAfterSec) },
+  )
+}
+
+// Short-window limits, enforced per user per action on top of the monthly
+// quota (PLANS carries the per-plan obfuscation/minify windows). Account
+// endpoints get a fixed window; the admin tier's windows are effectively
+// unlimited.
+const RATE_LIMIT_MAX_ENTRIES = 5000
+const GLOBAL_IP_LIMIT_PER_MINUTE = 300
+const AUTH_FAIL_LIMIT_PER_MINUTE = 30
+const ACCOUNT_LIMIT_PER_MINUTE = 60
+const userRateLimiter = new RateLimiter(RATE_LIMIT_MAX_ENTRIES)
+const ipRateLimiter = new RateLimiter(RATE_LIMIT_MAX_ENTRIES)
+const authFailRateLimiter = new RateLimiter(RATE_LIMIT_MAX_ENTRIES)
 
 function text(body: string, status = 200): Response {
   return new Response(body, {
@@ -235,8 +307,10 @@ local Obfuscator = require("bias")
 math.randomseed(${seed})
 local UserConfig = Obfuscator.Config:GetConfig("Default")
 UserConfig.Debug = UserConfig.Debug or {}
+-- TempFiles only: the sandbox has no filesystem. LuneCompatibility is
+-- deliberately left alone - the bundle entry point sets it to false, and these
+-- requests build output for Roblox.
 UserConfig.Debug.TempFiles = false
-UserConfig.Debug.LuneCompatibility = true
 UserConfig.Steps = UserConfig.Steps or {}
 UserConfig.Steps.Minify = UserConfig.Steps.Minify or {}
 UserConfig.Steps.Minify.Enabled = ${minify}
@@ -369,7 +443,20 @@ function checkLimits(authed: Authed, source: string): { error?: Response } {
   return {}
 }
 
+function enforceUserRateLimit(authed: Authed, action: "obf" | "minify" | "account"): Response | null {
+  const plan = PLANS[authed.plan] ?? PLANS.free
+  const limit =
+    action === "obf" ? plan.obfPerMinute : action === "minify" ? plan.minifyPerMinute : ACCOUNT_LIMIT_PER_MINUTE
+  const result = userRateLimiter.allow(`${authed.userId}:${action}`, limit, 60_000)
+  if (!result.allowed) {
+    return rateLimited(result.retryAfterSec)
+  }
+  return null
+}
+
 async function handleObfuscate(request: Request, authed: Authed): Promise<Response> {
+  const rateLimitError = enforceUserRateLimit(authed, "obf")
+  if (rateLimitError) return rateLimitError
   let body: { script?: unknown; options?: unknown; seed?: unknown; minify?: unknown }
   try {
     body = await request.json()
@@ -391,6 +478,15 @@ async function handleObfuscate(request: Request, authed: Authed): Promise<Respon
   }
 
   const options = (body.options ?? {}) as Record<string, { enabled?: boolean; [key: string]: unknown }>
+
+  if (options.Vmify?.Mode !== undefined && !isVmMode(options.Vmify.Mode)) {
+    return json(
+      {
+        error: `Unknown VM mode ${JSON.stringify(options.Vmify.Mode)}. Valid modes: ${VM_MODES.join(", ")} (default ${DEFAULT_VM_MODE}).`,
+      },
+      400,
+    )
+  }
 
   const stepOverrides: Record<string, { enabled?: boolean; [key: string]: unknown }> = {}
   for (const step of CONFIGURABLE_STEPS) {
@@ -420,6 +516,8 @@ async function handleObfuscate(request: Request, authed: Authed): Promise<Respon
 }
 
 async function handleMinify(request: Request, authed: Authed): Promise<Response> {
+  const rateLimitError = enforceUserRateLimit(authed, "minify")
+  if (rateLimitError) return rateLimitError
   let body: { script?: unknown }
   try {
     body = await request.json()
@@ -459,6 +557,8 @@ async function handleMinify(request: Request, authed: Authed): Promise<Response>
 }
 
 async function handleAccount(authed: Authed): Promise<Response> {
+  const rateLimitError = enforceUserRateLimit(authed, "account")
+  if (rateLimitError) return rateLimitError
   let email = ""
   try {
     const adminRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authed.userId}`, {
@@ -482,6 +582,8 @@ async function handleAccount(authed: Authed): Promise<Response> {
       monthlyQuota: plan.monthly,
       tokenPriceCents: plan.tokenPriceCents,
       allowedOptions: CONFIGURABLE_STEPS,
+      vmModes: VM_MODES,
+      defaultVmMode: DEFAULT_VM_MODE,
     },
     tokens: authed.extraObfuscations,
     usage: {
@@ -494,6 +596,8 @@ async function handleAccount(authed: Authed): Promise<Response> {
 }
 
 async function handleDeleteAccount(authed: Authed): Promise<Response> {
+  const rateLimitError = enforceUserRateLimit(authed, "account")
+  if (rateLimitError) return rateLimitError
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${authed.userId}`, {
       method: "DELETE",
@@ -516,17 +620,29 @@ async function handleDeleteAccount(authed: Authed): Promise<Response> {
 
 Deno.serve(async (request: Request) => {
   const origin = request.headers.get("Origin") ?? ""
-  const corsOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0]
-  const corsHeaders: Record<string, string> = {
-    "Access-Control-Allow-Origin": corsOrigin,
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    "Access-Control-Max-Age": "86400",
-    "Vary": "Origin",
+  const originAllowed = ALLOWED_ORIGINS.includes(origin)
+  const corsHeaders: Record<string, string> = { "Vary": "Origin" }
+  if (originAllowed) {
+    corsHeaders["Access-Control-Allow-Origin"] = origin
+    corsHeaders["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    corsHeaders["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+    corsHeaders["Access-Control-Max-Age"] = "86400"
   }
 
   if (request.method === "OPTIONS") {
+    // Reject preflights from disallowed origins instead of echoing a default
+    // allow-origin back at them, so a hostile site never gets a usable CORS
+    // grant for the account/obfuscation endpoints.
+    if (!originAllowed) {
+      return new Response(null, { status: 403 })
+    }
     return new Response(null, { status: 204, headers: corsHeaders })
+  }
+
+  const ip = clientIp(request)
+  const ipLimit = ipRateLimiter.allow(ip, GLOBAL_IP_LIMIT_PER_MINUTE, 60_000)
+  if (!ipLimit.allowed) {
+    return rateLimited(ipLimit.retryAfterSec)
   }
 
   const handle = async (): Promise<Response> => {
@@ -536,7 +652,15 @@ Deno.serve(async (request: Request) => {
     const path = url.pathname.replace(/^\/functions\/v1\/bias/, "").replace(/^\/bias/, "") || "/"
 
     const auth = await authenticate(request)
-    if ("error" in auth) return auth.error
+    if ("error" in auth) {
+      // Count failed auth per IP so a brute-force flood can't keep hammering
+      // the Supabase auth/db lookups behind `authenticate`.
+      const failLimit = authFailRateLimiter.allow(ip, AUTH_FAIL_LIMIT_PER_MINUTE, 60_000)
+      if (!failLimit.allowed) {
+        return rateLimited(failLimit.retryAfterSec)
+      }
+      return auth.error
+    }
 
     if (request.method === "GET" && path === "/account") {
       return handleAccount(auth.authed)

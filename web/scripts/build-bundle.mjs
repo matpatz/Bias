@@ -5,7 +5,7 @@
 // rejects (e.g. `\`` -> "`").
 //
 // Regenerate after any obfuscator source change:
-//   node scripts/build-bundle.mjs   (from web/)
+//   node web/scripts/build-bundle.mjs   (from the repo root)
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
@@ -15,9 +15,34 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const webRoot = path.resolve(here, "..")
 const repoRoot = path.resolve(webRoot, "..")
 
-const darkluaConfig = path.join(here, "darklua.web.json")
 const entry = path.join(here, "web-entry.luau")
 const outFile = path.join(webRoot, "src", "worker", "biasBundle.lua")
+
+// There is one darklua config in this repo, the `.darklua.bundle.json` at the
+// root that describes the bundle the standalone CLI is built from. The web
+// bundle is that same bundle plus the rules that take Luau down to Lua 5.4,
+// which only the wasmoon target needs, so they are added here rather than in a
+// second config file that would have to repeat the shared settings.
+const sharedDarkluaConfig = path.join(repoRoot, ".darklua.bundle.json")
+const webRules = [
+  "remove_types",
+  "remove_compound_assignment",
+  "remove_continue",
+  "remove_if_expression",
+  "convert_luau_number",
+  "make_assignment_local",
+  "remove_attribute",
+  "remove_comments",
+  "remove_spaces",
+]
+
+function writeDarkluaConfig() {
+  const shared = JSON.parse(readFileSync(sharedDarkluaConfig, "utf8"))
+  const configPath = path.join(repoRoot, "node_modules", ".tmp-darklua-web.json")
+  mkdirSync(path.dirname(configPath), { recursive: true })
+  writeFileSync(configPath, JSON.stringify({ ...shared, rules: webRules }, null, 2) + "\n", "utf8")
+  return configPath
+}
 
 function findDarklua() {
   const candidates = [
@@ -312,7 +337,9 @@ function convertTemplateStrings(source) {
 
 function main() {
   const darklua = findDarklua()
-  const tmp = path.join(webRoot, "node_modules", ".tmp-bundle.lua")
+  const darkluaConfig = writeDarkluaConfig()
+  // node_modules lives at the repo root, next to the package that owns it.
+  const tmp = path.join(repoRoot, "node_modules", ".tmp-bundle.lua")
   mkdirSync(path.dirname(tmp), { recursive: true })
 
   console.log(`Bundling ${path.relative(repoRoot, entry)} -> ${path.relative(webRoot, outFile)}`)

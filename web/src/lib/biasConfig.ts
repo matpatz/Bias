@@ -68,3 +68,53 @@ export function defaultStepOverrides(): Record<string, { enabled: boolean; [key:
   }
   return overrides
 }
+
+type RawVmMode = {
+  Description?: string
+  PerformanceMode?: boolean
+  Overrides?: Record<string, ConfigValue>
+}
+
+const vmModes = (rawConfig as unknown as {
+  VmModes?: { Default?: string; Available?: Record<string, RawVmMode> }
+}).VmModes
+
+export type VmMode = {
+  name: string
+  description: string
+  performanceMode: boolean
+}
+
+/**
+ * The user selectable VMs, from `VmModes.Available` in `src/Data/Config.json`.
+ * `Steps.Vmify.Mode` picks one; the engine resolves the same list.
+ */
+export const VM_MODES: VmMode[] = Object.entries(vmModes?.Available ?? {}).map(([name, mode]) => ({
+  name,
+  description: mode.Description ?? "",
+  performanceMode: mode.PerformanceMode === true,
+}))
+
+/** The mode the engine falls back to when nothing, or something unknown, is picked. */
+export const DEFAULT_VM_MODE = vmModes?.Default ?? VM_MODES[0]?.name ?? ""
+
+/** Sub-options that are a fixed set of strings rather than free text, keyed `Step.Option`. */
+const OPTION_CHOICES: Record<string, ConfigValue[]> = {
+  "Vmify.Mode": VM_MODES.map((mode) => mode.name),
+}
+
+/** Helper text per choice, shown under the control. */
+const OPTION_CHOICE_HELP: Record<string, Record<string, string>> = {
+  "Vmify.Mode": Object.fromEntries(VM_MODES.map((mode) => [mode.name, mode.description])),
+}
+
+/** The choices for a step sub-option, or undefined when it is free-form. */
+export function optionChoices(stepName: string, key: string): ConfigValue[] | undefined {
+  return OPTION_CHOICES[`${stepName}.${key}`]
+}
+
+/** The explanation for the choice a step sub-option currently holds. */
+export function optionChoiceHelp(stepName: string, key: string, value: ConfigValue): string | undefined {
+  const help = OPTION_CHOICE_HELP[`${stepName}.${key}`]?.[String(value)]
+  return help ? help : undefined
+}

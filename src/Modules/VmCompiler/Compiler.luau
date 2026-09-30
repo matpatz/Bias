@@ -532,7 +532,7 @@ function Compiler:CompileAssignment(Protocol: table, ScopeData: table, Expressio
 		if Index <= #Initializers then
 			self:CompileAssignmentTarget(Protocol, ScopeData, Targets[Index], Values[Index])
 		else
-			self:CompileAssignmentNil(Protocol, ScopeData, Targets[Index])
+			self:CompileAssignmentTargetNil(Protocol, ScopeData, Targets[Index])
 		end
 	end
 end

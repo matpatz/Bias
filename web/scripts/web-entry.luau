@@ -31,6 +31,16 @@ require("../../src/Steps/ProxifyLocals")
 require("../../src/Steps/Weird/Compression")
 require("../../src/Steps/Watermark")
 local ModuleHandler = require("../../src/Modules/ModuleHandler")
+local Config = ModuleHandler:GetModule("Config")
 local Obfuscator = require("../../src/Main")
-Obfuscator.Config = ModuleHandler:GetModule("Config")
+
+-- The bundle only ever builds output for Roblox, so the repo's Lune
+-- compatibility mode is wrong here: it hands the VM os.clock instead of the
+-- Roblox clock and drops the probes that need game/workspace/Color3, which
+-- leaves web output less armed than a local run of the same source. Config.json
+-- still ships it as true for `lune run src/Cycle` and the test suite, which run
+-- the generated script in Lune.
+Config:GetConfig("Default").Debug.LuneCompatibility = false
+
+Obfuscator.Config = Config
 return Obfuscator

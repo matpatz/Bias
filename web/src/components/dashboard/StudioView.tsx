@@ -24,7 +24,14 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { CONFIGURABLE_STEPS, STEP_DESCRIPTIONS, defaultStepOverrides, type ConfigValue } from "@/lib/biasConfig"
+import {
+  CONFIGURABLE_STEPS,
+  STEP_DESCRIPTIONS,
+  defaultStepOverrides,
+  optionChoiceHelp,
+  optionChoices,
+  type ConfigValue,
+} from "@/lib/biasConfig"
 import { obfuscateViaApi } from "@/lib/biasApi"
 import { supabase } from "@/lib/supabase"
 import { cn } from "@/lib/utils"
@@ -146,12 +153,37 @@ async function sha256Hex(input: string): Promise<string> {
 function SubOptionControl({
   label,
   value,
+  choices,
+  help,
   onChange,
 }: {
   label: string
   value: ConfigValue
+  choices?: ConfigValue[]
+  help?: string
   onChange: (value: ConfigValue) => void
 }) {
+  if (choices) {
+    return (
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-xs text-white/60">{label}</Label>
+          <select
+            value={String(value)}
+            onChange={(event) => onChange(event.target.value)}
+            className="h-8 shrink-0 rounded-md border border-white/20 bg-background px-2 text-sm text-white"
+          >
+            {choices.map((choice) => (
+              <option key={String(choice)} value={String(choice)}>
+                {String(choice)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {help ? <p className="text-xs leading-relaxed text-muted-foreground">{help}</p> : null}
+      </div>
+    )
+  }
   if (typeof value === "boolean") {
     return (
       <div className="flex items-center justify-between">
@@ -702,6 +734,8 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
                               key={option.key}
                               label={option.key}
                               value={state?.[option.key] ?? option.value}
+                              choices={optionChoices(step.name, option.key)}
+                              help={optionChoiceHelp(step.name, option.key, state?.[option.key] ?? option.value)}
                               onChange={(value) => setStepOption(step.name, option.key, value)}
                             />
                           ))}

@@ -1,11 +1,14 @@
 import { useState, type FormEvent } from "react"
-import { Eye, EyeOff, FileCode2, Loader2, LogOut } from "lucide-react"
+import { Eye, EyeOff, Loader2, LogOut } from "lucide-react"
 
+import { BrandMark } from "@/components/BrandMark"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import TurnstileWidget from "@/components/TurnstileWidget"
 import { useAuth } from "@/lib/auth"
 import { isSupabaseConfigured } from "@/lib/supabase"
+import { isTurnstileConfigured } from "@/lib/turnstile"
 import { cn } from "@/lib/utils"
 
 type Mode = "sign-in" | "sign-up"
@@ -19,15 +22,23 @@ export default function AuthPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaKey, setCaptchaKey] = useState(0)
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
     setNotice(null)
+
+    if (isTurnstileConfigured && !captchaToken) {
+      setError("Please complete the security check below.")
+      return
+    }
+
     setSubmitting(true)
     try {
       if (mode === "sign-in") {
-        const result = await signIn(email, password)
+        const result = await signIn(email, password, captchaToken ?? undefined)
         if (result.error) {
           setError(result.error)
           return
@@ -36,9 +47,17 @@ export default function AuthPage() {
         return
       }
 
-      const result = await signUp(email, password)
+      const result = await signUp(email, password, captchaToken ?? undefined)
       if (result.error) {
         setError(result.error)
+        return
+      }
+      if (result.alreadyRegistered) {
+        // Never tell someone a second account was created for an address that
+        // already has one — send them to the sign-in tab instead.
+        setMode("sign-in")
+        setPassword("")
+        setNotice("An account with that email already exists. Sign in instead.")
         return
       }
       if (result.needsConfirmation) {
@@ -49,6 +68,9 @@ export default function AuthPage() {
       window.location.hash = "#/dashboard/studio"
     } finally {
       setSubmitting(false)
+      // Turnstile tokens are single-use; refresh the challenge for the next attempt.
+      setCaptchaToken(null)
+      setCaptchaKey((key) => key + 1)
     }
   }
 
@@ -65,9 +87,7 @@ export default function AuthPage() {
     <div className="landing min-h-screen bg-background text-foreground">
       <header className="flex h-16 items-center border-b border-white/10 px-6">
         <a href="#/" className="flex items-center gap-2 text-white" aria-label="Bias home">
-          <span className="flex size-7 items-center justify-center rounded-md bg-white text-neutral-900">
-            <FileCode2 className="size-4" />
-          </span>
+          <BrandMark />
           <span className="text-lg font-semibold tracking-tight">Bias</span>
         </a>
       </header>
@@ -122,8 +142,9 @@ export default function AuthPage() {
                   <div className="rounded-md border border-white/10 bg-background p-4 text-sm leading-relaxed text-muted-foreground">
                     Authentication isn't configured on this deployment yet. Add{" "}
                     <code className="text-white/80">VITE_SUPABASE_URL</code> and{" "}
-                    <code className="text-white/80">VITE_SUPABASE_ANON_KEY</code> to{" "}
-                    <code className="text-white/80">web/.env</code> and redeploy to enable sign in.
+                    <code className="text-white/80">VITE_SUPABASE_ANON_KEY</code> to the{" "}
+                    <code className="text-white/80">.env</code> in the repo root and redeploy to
+                    enable sign in.
                   </div>
                 ) : (
                   <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-4">
@@ -167,6 +188,15 @@ export default function AuthPage() {
                         </button>
                       </div>
                     </div>
+
+                    {isTurnstileConfigured ? (
+                      <TurnstileWidget
+                        key={captchaKey}
+                        onToken={(token) => setCaptchaToken(token)}
+                        onExpire={() => setCaptchaToken(null)}
+                        onError={() => setCaptchaToken(null)}
+                      />
+                    ) : null}
 
                     {error ? (
                       <p className="rounded-md border border-red-400/30 bg-red-400/10 px-3 py-2 text-sm text-red-200">

@@ -58,6 +58,33 @@
       "Note": "Check if a function doesnt do anything"
     }
   },
+  "VmModes": {
+    "Comment": "User selectable VMs. Steps.Vmify.Mode picks one; Default is used when the picked name is unknown.",
+    "Default": "Bastion",
+    "Available": {
+      "Bastion": {
+        "Description": "Default hardening-first VM.",
+        "PerformanceMode": false,
+        "Overrides": {}
+      },
+      "Fox": {
+        "Description": "Performance-first VM. Weaker against reversal.",
+        "PerformanceMode": true,
+        "Overrides": {
+          "DispatcherBuckets": 1,
+          "TimingCanaries": false,
+          "InjectFakeInstructions": false,
+          "EncryptBytecode": false,
+          "FakeInstructionCount": 0,
+          "OpcodeAliasCount": 0,
+          "MicroOpcodeStream": false,
+          "StringCompression": false,
+          "ScaleTemplate": 0,
+          "CallJumpRounds": 0
+        }
+      }
+    }
+  },
   "Compiler": {
     "OptimizationLevel": 2,
     "Strict": true,
@@ -144,7 +171,8 @@
     },
     "Vmify": {
       "Configural": true,
-      "Enabled": true
+      "Enabled": true,
+      "Mode": "Bastion"
     },
     "AddProto": {
       "Alias": "WrapInFunction",

@@ -86,8 +86,16 @@ for MacroKey, MacroValue in next, Macros do
 		for Part in string_gmatch(MacroKey, "[^%.]+") do
 			table_insert(Parts, Part)
 		end
-		local Current = (Parts[1] == "Compiler" or Parts[1] == "Security") and UserConfig or UserConfig.Steps
-		for Index = 1, #Parts - 1 do
+		-- `Steps.X.Y` is relative to the step table, `Compiler.X` / `Security.X`
+		-- are relative to the config root, so the walk starts after whichever
+		-- prefix was already resolved.
+		local Current = UserConfig
+		local StartIndex = 1
+		if Parts[1] == "Steps" then
+			Current = UserConfig.Steps
+			StartIndex = 2
+		end
+		for Index = StartIndex, #Parts - 1 do
 			if type(Current) ~= "table" then
 				break
 			end

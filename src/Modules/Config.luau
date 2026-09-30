@@ -2,6 +2,8 @@ local ModuleHandler = require("./ModuleHandler")
 
 local Config = ModuleHandler:AddModule("Config")
 local string_gmatch = string.gmatch
+local table_insert = table.insert
+local table_sort = table.sort
 
 local Fs = require("@lune/fs")
 local Serde = require("@lune/serde")
@@ -37,12 +39,46 @@ local SecurityPresets = {
 	},
 }
 
+-- VM modes pick the emission strategy and the hardening features it is willing
+-- to pay for. They are user facing data: `VmModes.Available` defines them,
+-- `Steps.Vmify.Mode` names the one to use, and `VmModes.Default` catches an
+-- unknown or missing name so a bad value can never fail the run. Callers that
+-- need to reject a bad name (the API) ask `IsVmMode` first.
+
 local function CopyTable(Source: table): table
 	local Copy = {}
 	for Key, Value in next, Source do
 		Copy[Key] = type(Value) == "table" and CopyTable(Value) or Value
 	end
 	return Copy
+end
+
+function Config:GetVmModes(): {[string]: any}
+	return Configs.VmModes.Available
+end
+
+function Config:GetVmModeNames(): {string}
+	local Names = {}
+	for Name in next, Config:GetVmModes() do
+		table_insert(Names, Name)
+	end
+	table_sort(Names)
+	return Names
+end
+
+function Config:IsVmMode(Name: string?): boolean
+	return Name ~= nil and Config:GetVmModes()[Name] ~= nil
+end
+
+function Config:GetVmModeName(Name: string?): string
+	if Config:IsVmMode(Name) then
+		return Name
+	end
+	return Configs.VmModes.Default
+end
+
+function Config:GetVmMode(Name: string?): {[string]: any}
+	return Config:GetVmModes()[Config:GetVmModeName(Name)]
 end
 
 function Config:Get(Key: string): any
@@ -80,13 +116,26 @@ function Config:FixConfig(UserConfig: table)
 	local SecurityLevel = UserConfig.Security.Level
 	local SecurityPreset = SecurityPresets[SecurityLevel] or SecurityPresets.Balanced
 	UserConfig.Security.Level = SecurityPresets[SecurityLevel] and SecurityLevel or "Balanced"
-	UserConfig.DeveloperSettings = UserConfig.DeveloperSettings or {}
-	UserConfig.DeveloperSettings.VmSecurity = CopyTable(SecurityPreset.VmSecurity)
-    if UserConfig.Debug and UserConfig.Debug.LuneCompatibility then
-        if UserConfig.Steps and UserConfig.Steps.AntiTamper then
-            UserConfig.Steps.AntiTamper.Enabled = false
-        end
-    end
+
+	UserConfig.Steps = UserConfig.Steps or {}
+	UserConfig.Steps.Vmify = UserConfig.Steps.Vmify or {}
+	UserConfig.Compiler = UserConfig.Compiler or {}
+	-- A mode that trades security for speed cannot honour the hardening the
+	-- security level selected, so its overrides win over the preset. The name is
+	-- normalised first, so the config that reports back is the config that ran.
+	UserConfig.Steps.Vmify.Mode = Config:GetVmModeName(UserConfig.Steps.Vmify.Mode)
+	local VmMode = Config:GetVmMode(UserConfig.Steps.Vmify.Mode)
+	UserConfig.Compiler.PerformanceMode = VmMode.PerformanceMode
+
+	-- The preset plus the mode's overrides, resolved once per run so every
+	-- consumer reads the same table. It lives under Security because it is the
+	-- security level's value plus this run's mode: DeveloperSettings holds the
+	-- values the build ships with and is never written to.
+	local VmSecurity = CopyTable(SecurityPreset.VmSecurity)
+	for Key, Value in next, VmMode.Overrides do
+		VmSecurity[Key] = Value
+	end
+	UserConfig.Security.VmSecurity = VmSecurity
 end
 
 return Config

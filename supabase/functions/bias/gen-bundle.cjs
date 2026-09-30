@@ -28,3 +28,17 @@ export const glueWasmBase64 =
   fs.writeFileSync(path.join(__dirname, "wasm-b64.ts"), wasmOut)
   console.log("wrote wasm-b64.ts:", fs.statSync(path.join(__dirname, "wasm-b64.ts")).size, "bytes")
 }
+
+// The user selectable VM modes, read from the engine's own config so the API's
+// validation can never drift from the modes the engine actually ships.
+const config = JSON.parse(fs.readFileSync(path.join(root, "src", "Data", "Config.json"), "utf8"))
+const availableModes = Object.keys(config.VmModes?.Available ?? {})
+if (availableModes.length === 0) {
+  throw new Error("src/Data/Config.json has no VmModes.Available entries")
+}
+const modesOut = `// Generated — do not hand-edit. VM modes from src/Data/Config.json.
+export const VM_MODES = ${JSON.stringify(availableModes)} as const
+export const DEFAULT_VM_MODE = ${JSON.stringify(config.VmModes.Default ?? availableModes[0])}
+`
+fs.writeFileSync(path.join(__dirname, "vm-modes.ts"), modesOut)
+console.log("wrote vm-modes.ts:", availableModes.join(", "))

@@ -30,6 +30,12 @@ if UserConfig.Debug then
 	UserConfig.Debug.TempFiles = false
 end
 UserConfig.Security.Level = "Balanced"
+-- A correctly armed AntiTamper refuses to run anywhere that is not Roblox, and
+-- this whole suite is Lune (no task/workspace/game/Random). The pipeline tests
+-- are about the obfuscation being correct, not about the probes firing, so the
+-- checks are only armed in Tests/anti_tamper.luau, where refusing to run here
+-- is the behaviour under test.
+UserConfig.Steps.AntiTamper.Enabled = false
 local Helpers = {}
 
 -- Obfuscates while silencing the obfuscator's console chatter.

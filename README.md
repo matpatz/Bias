@@ -57,6 +57,7 @@ lune run src/Cycle Input.luau Obfuscated.luau Steps.Vmify.Enabled=true
 lune run src/Cycle Input.luau Obfuscated.luau Compiler.OptimizationLevel=0 Compiler.Strict=false
 lune run src/Cycle Input.luau Obfuscated.luau Performance.Enabled=true
 lune run src/Cycle Input.luau Obfuscated.luau Security.Level=Maximum
+lune run src/Cycle Input.luau Obfuscated.luau Steps.Vmify.Mode=Fox
 ```
 
 `Performance.Enabled=true` keeps the transformed program native instead
@@ -74,9 +75,26 @@ which pipeline steps run:
 All levels apply the same steps (control-flow flattening, scrambling,
 constant transforms, payload padding); only the VM emission differs.
 
-The VM uses variable-width instruction fields, prototype-specific opcode
-keys, and runtime-built grouped dispatch buckets. `DeveloperSettings.VmSecurity.DispatcherBuckets`
-controls the number of dispatch buckets.
+### VM modes
+
+`Steps.Vmify.Mode` selects which VM the program is compiled into.
+
+- `Bastion` (default) — hardening first. Grouped hashed dispatch buckets,
+  prototype-specific opcode keys, per-field bytecode encryption written in
+  shuffled operand order, decoy instructions and timing canaries.
+- `Fox` — performance first. One flat handler table, a plain instruction stream
+  that decodes with a single varint read per field, and constant tables decoded
+  in one pass into plain tables instead of lazily through index proxies. Faster
+  to load and faster per instruction, and correspondingly easier to reverse.
+
+`Security.Level` still decides how much hardening the VM applies; a mode that
+trades security for speed switches off the hardening it cannot pay for on top of
+that. With `Fox`, decoy instructions, opcode aliases, the micro opcode stream,
+bytecode encryption, string compression and call trampolines are all disabled.
+
+Bastion uses variable-width instruction fields, prototype-specific opcode keys,
+and runtime-built grouped dispatch buckets; `Security.VmSecurity.DispatcherBuckets`
+controls the number of dispatch buckets. Fox has no buckets.
 
 Control-flow flattening safely transforms non-recursive functions without
 loops; recursive and loop-heavy functions are preserved to avoid changing

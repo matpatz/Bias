@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "gen:blocked-domains": "node web/scripts/gen-blocked-domains.mjs",
     "deploy:pages": "npm run build && wrangler pages deploy dist"
   },
   "dependencies": {
@@ -40,6 +41,7 @@
     "@types/node": "^26.1.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "disposable-email-domains": "^1.0.62",
     "jsdom": "^30.0.0",
     "typescript": "~7.0.2",
     "vitest": "^4.1.10",

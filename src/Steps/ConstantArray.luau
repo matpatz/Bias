@@ -4,7 +4,10 @@ local GlobalProxyNames = ModuleHandler:GetModule("GlobalProxyNames")
 local StepHandler = ModuleHandler:GetModule("StepHandler")
 local ConstantArray = StepHandler:AddStep("ConstantArray")
 
+local EncryptStrings = require("./EncryptStrings")
+
 local table_insert = table.insert
+local string_char = string.char
 
 local function is_node(Value: any): boolean
     return type(Value) == "table" and type(Value.type) == "string"
@@ -52,6 +55,78 @@ local function member_key(Node: table): string?
         return nil
     end
     return BaseName .. "." .. Node.identifier.name
+end
+
+-- A global reached through a call ("getfenv().SomeField") is stored as a path
+-- whose first character is this marker; no identifier can start with it.
+local CallMarker = "#"
+
+ConstantArray.CallMarker = CallMarker
+
+-- Slots are stored as base85 over a length-prefixed path, using the same
+-- encoder and the same shuffled alphabet the string library already ships for
+-- its own payloads, so the array never spells a builtin name and the emitted
+-- blobs are indistinguishable from any other encoded string.
+function ConstantArray.EncodeBuiltinPath(Path: string): string
+    return EncryptStrings.Encode85(string_char(#Path) .. Path)
+end
+
+-- The collected entry is stored as the name that rebuilds it at runtime, so a
+-- plain value is written down as a path instead of as the expression itself:
+-- "table.member", "member" or "#table.member" when the base is called first.
+-- A node that is not a global path has no name, and then the whole run keeps
+-- the readable form.
+local function entry_path(Node: table): string?
+    if Node.type == "Identifier" then
+        if Node.isLocal then
+            return nil
+        end
+        return Node.name
+    end
+
+    if Node.type ~= "MemberExpression" then
+        return nil
+    end
+
+    local MemberName = Node.identifier and Node.identifier.name
+    if MemberName == nil then
+        return nil
+    end
+
+    local Base = Node.base
+    if Base.type == "Identifier" then
+        if Base.isLocal then
+            return nil
+        end
+        return Base.name .. "." .. MemberName
+    end
+
+    if
+        Base.type == "CallExpression"
+        and Base.base
+        and Base.base.type == "Identifier"
+        and not Base.base.isLocal
+        and #(Base.arguments or {}) == 0
+    then
+        return CallMarker .. Base.base.name .. "." .. MemberName
+    end
+
+    return nil
+end
+
+-- The emitted resolver decodes every slot of the array, and AddProto appends
+-- the proxy names plus a getfenv() slot to it afterwards, so either every path
+-- the run will ever hold is a nameable path or none of them are.
+local function collect_builtin_paths(Collected: { table }): { string }?
+    local Paths = {}
+    for Index, OriginalNode in next, Collected do
+        local Path = entry_path(OriginalNode)
+        if Path == nil then
+            return nil
+        end
+        Paths[Index] = Path
+    end
+    return Paths
 end
 
 function ConstantArray:apply(ast: table, pipeline: table): table
@@ -129,11 +204,19 @@ function ConstantArray:apply(ast: table, pipeline: table): table
         SeenGlobals[Global.name] = true
     end
 
+    local BuiltinPaths = UseAddProto and collect_builtin_paths(Collected) or nil
+
     local Entries = {}
     for Index, OriginalNode in next, Collected do
+        local Value
+        if BuiltinPaths then
+            Value = { type = "StringLiteral", value = ConstantArray.EncodeBuiltinPath(BuiltinPaths[Index]) }
+        else
+            Value = deep_copy(OriginalNode)
+        end
         Entries[Index] = {
             type = "TableValue",
-            value = deep_copy(OriginalNode),
+            value = Value,
         }
 
         if OriginalNode.type == "MemberExpression" then
@@ -184,7 +267,12 @@ function ConstantArray:apply(ast: table, pipeline: table): table
     pipeline.Tables = pipeline.Tables or {}
     table_insert(pipeline.Tables, 1, "Globals")
 
+    -- AddProto appends the proxy names to this same array and emits the
+    -- resolver, so it has to know whether this run wrote paths or plain values.
+    pipeline.BuiltinPathsEncoded = BuiltinPaths ~= nil
+
     return ast
 end
 
 return ConstantArray
+

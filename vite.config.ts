@@ -1,8 +1,15 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
+import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite"
 
-import { biasLuaPlugin } from "./src/vite/biasLuaPlugin.ts"
+import { biasLuaPlugin } from "./web/src/vite/biasLuaPlugin.ts"
+
+// The package, its config and node_modules live at the repo root; the app itself
+// (index.html, src, public, worker) lives in web/. Everything below is absolute
+// so the same config works no matter which directory a command runs from.
+const repoRoot = fileURLToPath(new URL(".", import.meta.url))
+const webRoot = fileURLToPath(new URL("./web", import.meta.url))
 
 export default defineConfig(({ command }) => {
   const isDevServer = command === "serve"
@@ -20,6 +27,20 @@ export default defineConfig(({ command }) => {
     // from disk (file://) or served from any subpath (e.g. GitHub Pages), while
     // keeping root paths for the dev server.
     base: isDevServer ? "/" : "./",
+    // The app is a package inside the repo rather than the repo itself.
+    root: webRoot,
+    // Vite would cache into <root>/node_modules/.vite, which would put a
+    // node_modules back inside web/; keep the cache next to the real one.
+    cacheDir: fileURLToPath(new URL("./node_modules/.vite", import.meta.url)),
+    // One env file for the whole repo: the .env at the repo root.
+    envDir: repoRoot,
+    // Build next to the package files at the root, where the wrangler configs
+    // and `npm run preview` expect dist/. It is outside Vite's root, which is
+    // why emptying it has to be asked for explicitly.
+    build: {
+      outDir: fileURLToPath(new URL("./dist", import.meta.url)),
+      emptyOutDir: true,
+    },
     plugins: [
       {
         name: "serve-docs-index-directly",
@@ -50,7 +71,7 @@ export default defineConfig(({ command }) => {
     },
     resolve: {
       alias: {
-        "@": new URL("./src", import.meta.url).pathname,
+        "@": fileURLToPath(new URL("./web/src", import.meta.url)),
       },
     },
     optimizeDeps: {
@@ -58,8 +79,8 @@ export default defineConfig(({ command }) => {
     },
     test: {
       environment: "node",
-      setupFiles: "./src/test/setup.ts",
-      exclude: ["src/e2e/**", "node_modules/**", "dist/**"],
+      setupFiles: fileURLToPath(new URL("./web/src/test/setup.ts", import.meta.url)),
+      exclude: ["src/e2e/**", "**/node_modules/**", "**/dist/**"],
     },
   }
 })

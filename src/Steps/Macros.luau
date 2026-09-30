@@ -75,10 +75,11 @@ local function ensure_decoder(Ast: table, Pipeline: table)
 
 	local ParserModule = ModuleHandler:GetModule("Parser")
 
-	if not EncryptStrings.CachedDecoderAst then
-		EncryptStrings.CachedDecoderAst = ParserModule:Parse(EncryptStrings.DecoderSource)
-	end
-	local DecoderAst = EncryptStrings.CachedDecoderAst
+	-- The decoder statements are spliced straight into the output AST and the
+	-- later steps rewrite statements in place, so a cached decoder AST would hand
+	-- the next obfuscation in the same process an already-transformed decoder
+	-- (every run after the first then emits corrupt output). Parse it per run.
+	local DecoderAst = ParserModule:Parse(EncryptStrings.DecoderSource)
 
 	for _, Global in next, DecoderAst.globals do
 		local Found = false

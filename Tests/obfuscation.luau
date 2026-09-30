@@ -46,4 +46,17 @@ return function()
 			end)
 		end
 	end)
+
+	-- Macro decoders are spliced into the output AST and rewritten in place by the
+	-- later steps, so a decoder shared between passes corrupts every obfuscation
+	-- after the first one in the same process.
+	test.suite("repeated obfuscation in one process", function()
+		test.case("macro decoder is rebuilt per pass", function()
+			local Source = 'print(ENCSTR("repeat"))'
+			for Pass = 1, 3 do
+				local Output = Helpers.RunSource(Helpers.Obfuscate(Source))
+				check.equal("repeat", Output[1])
+			end
+		end)
+	end)
 end

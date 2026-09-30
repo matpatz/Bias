@@ -19,7 +19,7 @@ return [=[
       "MicroOpcodeStream": true,
       "StringCompression": false,
       "ScaleTemplate": 2,
-      "CallJumpRounds": 2000
+      "CallJumpRounds": 2
     },
     "Database": {
       "HashLogged": false,
@@ -58,6 +58,33 @@ return [=[
     "ExpectedFunctionHashes": {
       "Empty": "8df1c9267f6305762669d1522af3dabb48fcacaeca285c30f27b4ec71acce72854ce288c887a46472548f3aace07f277",
       "Note": "Check if a function doesnt do anything"
+    }
+  },
+  "VmModes": {
+    "Comment": "User selectable VMs. Steps.Vmify.Mode picks one; Default is used when the picked name is unknown.",
+    "Default": "Bastion",
+    "Available": {
+      "Bastion": {
+        "Description": "Default hardening-first VM.",
+        "PerformanceMode": false,
+        "Overrides": {}
+      },
+      "Fox": {
+        "Description": "Performance-first VM. Weaker against reversal.",
+        "PerformanceMode": true,
+        "Overrides": {
+          "DispatcherBuckets": 1,
+          "TimingCanaries": false,
+          "InjectFakeInstructions": false,
+          "EncryptBytecode": false,
+          "FakeInstructionCount": 0,
+          "OpcodeAliasCount": 0,
+          "MicroOpcodeStream": false,
+          "StringCompression": false,
+          "ScaleTemplate": 0,
+          "CallJumpRounds": 0
+        }
+      }
     }
   },
   "Compiler": {
@@ -146,7 +173,8 @@ return [=[
     },
     "Vmify": {
       "Configural": true,
-      "Enabled": true
+      "Enabled": true,
+      "Mode": "Bastion"
     },
     "AddProto": {
       "Alias": "WrapInFunction",

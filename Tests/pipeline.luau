@@ -123,8 +123,7 @@ return function()
 			local function ApplySecurityLevel(Level: string): table
 				local UserConfig = {
 					Security = { Level = Level },
-					DeveloperSettings = {},
-					Steps = {},
+					Steps = { Vmify = { Mode = "Bastion" } },
 				}
 				Config:FixConfig(UserConfig)
 				return UserConfig
@@ -133,16 +132,30 @@ return function()
 			local Fast = ApplySecurityLevel("Fast")
 			local Balanced = ApplySecurityLevel("Balanced")
 			local Maximum = ApplySecurityLevel("Maximum")
-			check.equal(0, Fast.DeveloperSettings.VmSecurity.FakeInstructionCount)
-			check.equal(5, Balanced.DeveloperSettings.VmSecurity.FakeInstructionCount)
-			check.equal(20, Maximum.DeveloperSettings.VmSecurity.FakeInstructionCount)
-			check.equal(0, Fast.DeveloperSettings.VmSecurity.ScaleTemplate)
-			check.equal(2, Balanced.DeveloperSettings.VmSecurity.ScaleTemplate)
-			check.equal(4, Maximum.DeveloperSettings.VmSecurity.OpcodeAliasCount)
+			check.equal(0, Fast.Security.VmSecurity.FakeInstructionCount)
+			check.equal(5, Balanced.Security.VmSecurity.FakeInstructionCount)
+			check.equal(20, Maximum.Security.VmSecurity.FakeInstructionCount)
+			check.equal(0, Fast.Security.VmSecurity.ScaleTemplate)
+			check.equal(2, Balanced.Security.VmSecurity.ScaleTemplate)
+			check.equal(4, Maximum.Security.VmSecurity.OpcodeAliasCount)
 			-- levels must not mutate pipeline step config
 			check.equal(0, #Fast.Steps)
 			check.equal(0, #Balanced.Steps)
 			check.equal(0, #Maximum.Steps)
+		end)
+
+		test.case("mode overrides never touch developer settings", function()
+			local Default = Config:GetConfig("Default")
+			local Shipped = CopyTable(Default.DeveloperSettings.VmSecurity)
+			local UserConfig = {
+				Security = { Level = "Fast" },
+				Steps = { Vmify = { Mode = "Fox" } },
+			}
+			Config:FixConfig(UserConfig)
+			for Key, Value in next, Shipped do
+				check.equal(Value, Default.DeveloperSettings.VmSecurity[Key])
+			end
+			check.equal(0, UserConfig.Security.VmSecurity.FakeInstructionCount)
 		end)
 
 		test.case("maximum security executes a minimal script", function()

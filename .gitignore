@@ -1,19 +1,28 @@
 .history
 .vscode
 
+# One env file for the whole repo, plus local overrides.
+.env
+.env.*
 *.env
-!*.env.example
 
 *.bak
 bin/
 build/
 src/Temp/
 
+# The web app's package lives at the repo root; the app itself is in web/.
+node_modules/
+dist/
+.vite/
+.wrangler/
+*.local
+playwright-report/
+test-results/
+
 Deobfuscator
 scratch
 
-Changelog
-Changelogs
 TODO
 
 AGENTS.md

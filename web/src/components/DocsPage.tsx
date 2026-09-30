@@ -1,4 +1,4 @@
-import { FileCode2 } from "lucide-react"
+import { BrandMark } from "@/components/BrandMark"
 
 import { useAuth } from "@/lib/auth"
 
@@ -16,9 +16,7 @@ export default function DocsPage() {
     <div className="dashboard flex h-screen min-h-0 flex-col overflow-hidden bg-background text-foreground">
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4">
         <a href="#/" className="flex items-center gap-2 text-white" aria-label="Bias home">
-          <span className="flex size-7 items-center justify-center rounded-md bg-white text-neutral-900">
-            <FileCode2 className="size-4" />
-          </span>
+          <BrandMark />
           <span className="text-base font-semibold tracking-tight">Bias</span>
         </a>
         <div className="flex items-center gap-4 text-sm">

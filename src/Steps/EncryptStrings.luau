@@ -160,18 +160,18 @@ end
 
 local DecoderSource = [=[
 local function XorDecode(EncodedString, Key)
-    local Result = ""
+    local Characters = table.create(#EncodedString)
     for Index = 1, #EncodedString do
-		Result = Result .. string.char(bit32.bxor(string.byte(EncodedString, Index), Key))
+		Characters[Index] = string.char(bit32.bxor(string.byte(EncodedString, Index), Key))
 	end
-	return Result
+	return table.concat(Characters)
 end
 local function MojibakeDecode(EncodedString)
-	local Result = ""
+	local Characters = {}
 	for _, Codepoint in utf8.codes(EncodedString) do
-		Result = Result .. string.char(bit32.bxor(Codepoint, 128))
+		Characters[#Characters + 1] = string.char(bit32.bxor(Codepoint, 128))
 	end
-	return Result
+	return table.concat(Characters)
 end
 local Base85Alphabet = "]=] .. Alphabet .. [=["
 local function DecompressString(CompressedString, OriginalLength)
@@ -374,10 +374,11 @@ function EncryptStrings:apply(ast: table, pipeline: table): table
         return ast
     end
 
-	if not EncryptStrings.CachedDecoderAst then
-		EncryptStrings.CachedDecoderAst = Parser:Parse(DecoderSource)
-	end
-	local DecoderAst = EncryptStrings.CachedDecoderAst
+	-- The decoder statements are spliced straight into the output AST and the
+	-- later steps rewrite statements in place, so a cached decoder AST would hand
+	-- the next obfuscation in the same process an already-transformed decoder
+	-- (every run after the first then emits corrupt output). Parse it per run.
+	local DecoderAst = Parser:Parse(DecoderSource)
 
 	for _, Global in next, DecoderAst.globals do
         local Found = false
@@ -432,6 +433,10 @@ EncryptStrings.CompressString = compress_string
 EncryptStrings.Mojibake = mojibake
 EncryptStrings.XorEncode = xor_encode
 EncryptStrings.DecoderSource = DecoderSource
+-- The shuffled alphabet the payloads above are written in. Callers that need to
+-- decode with something other than the bundled DecoderSource read it from here
+-- so both sides stay on the same alphabet.
+EncryptStrings.Base85Alphabet = Alphabet
 EncryptStrings.Alphabet = Alphabet
 
 return EncryptStrings

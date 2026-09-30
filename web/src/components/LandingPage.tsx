@@ -4,7 +4,6 @@ import {
   BookText,
   Check,
   Cpu,
-  FileCode2,
   GitBranch,
   LayoutDashboard,
   LogOut,
@@ -18,7 +17,9 @@ import {
   Zap,
 } from "lucide-react"
 
+import { BrandMark } from "@/components/BrandMark"
 import { Button } from "@/components/ui/button"
+import PrivacySettingsLink from "@/components/PrivacySettingsLink"
 import { useAuth } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 
@@ -119,9 +120,7 @@ const PLANS: Plan[] = [
 function Brand({ onClick }: { onClick?: () => void }) {
   return (
     <a href="#/" onClick={onClick} className="flex items-center gap-2 text-white" aria-label="Bias home">
-      <span className="flex size-7 items-center justify-center rounded-md bg-white text-neutral-900">
-        <FileCode2 className="size-4" />
-      </span>
+      <BrandMark />
       <span className="text-lg font-semibold tracking-tight">Bias</span>
     </a>
   )
@@ -249,7 +248,7 @@ export default function LandingPage() {
               Luau obfuscation
             </h1>
             <p className="mx-auto mt-6 max-w-[576px] text-lg text-muted-foreground">
-              Bias is a powerful, robust obfuscator for Luau. Lightweight and affordable, without compromise.
+              Bias is a mid, robust obfuscator for Luau. Lightweight and affordable, without compromise.
             </p>
             <div className="mt-8 flex items-center justify-center gap-3">
               <Button asChild size="lg" className="h-10 rounded-md px-6 text-sm">
@@ -410,6 +409,9 @@ export default function LandingPage() {
                   <a href="#/legal" className="transition-colors hover:text-white">
                     Acceptable Use
                   </a>
+                </li>
+                <li>
+                  <PrivacySettingsLink />
                 </li>
               </ul>
             </div>

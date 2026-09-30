@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react"
+import { BrandMark } from "@/components/BrandMark"
 
 function Prose({ children }: { children: React.ReactNode }) {
   return (
@@ -14,9 +14,7 @@ export default function LegalPage() {
       <header className="border-b border-white/10 px-6 py-4">
         <div className="mx-auto max-w-5xl">
           <a href="#/" className="inline-flex items-center gap-2 text-white" aria-label="Bias home">
-            <span className="flex size-7 items-center justify-center rounded-md bg-white text-neutral-900">
-              <ShieldCheck className="size-4" />
-            </span>
+            <BrandMark />
             <span className="text-base font-semibold tracking-tight">Bias &mdash; Legal</span>
           </a>
         </div>

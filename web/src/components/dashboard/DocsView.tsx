@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { BookOpen, ShieldCheck, TerminalSquare } from "lucide-react"
 
+import { DEFAULT_VM_MODE, VM_MODES } from "@/lib/biasConfig"
 import { cn } from "@/lib/utils"
 
 type DocTab = "macros" | "api" | "legal"
@@ -357,7 +358,7 @@ const account = await res.json();`}</CodeBlock>
               <tbody>
                 <tr className="border-b border-white/5">
                   <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/80">Vmify</td>
-                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled</td>
+                  <td className="py-1.5 pr-4 align-top font-mono text-xs text-white/60">enabled, Mode</td>
                   <td className="py-1.5 text-sm text-muted-foreground">Compiles the script into a custom virtual machine.</td>
                 </tr>
                 <tr className="border-b border-white/5">
@@ -401,7 +402,7 @@ const account = await res.json();`}</CodeBlock>
           <div className="mt-2">
             <CodeBlock>{`const obfuscated = await bias("obf", {
   script: 'print("hello")',
-  options: { Vmify: { enabled: true }, ControlFlowFlattening: { enabled: true, Strength: 20 } },
+  options: { Vmify: { enabled: true, Mode: "${DEFAULT_VM_MODE}" }, ControlFlowFlattening: { enabled: true, Strength: 20 } },
 });`}</CodeBlock>
           </div>
           <Prose>
@@ -410,13 +411,39 @@ const account = await res.json();`}</CodeBlock>
               <code className="text-white/80">obfuscated.lua</code> attachment). Requesting an option your plan does not
               allow returns <code className="text-white/80">403</code>.
             </p>
-            <p>
-              Note: the <code className="text-white/80">Vmify</code> step is not currently served by the API (the VM
-              compiler exceeds the free-tier server compute limit), so it is disabled by default and explicitly
-              requesting <code className="text-white/80">{"{ \"enabled\": true }"}</code> for it returns{" "}
-              <code className="text-white/80">403</code>.
+          </Prose>
+        </section>
+
+        {/* VM modes */}
+        <section id="docs-api-vm-modes" className="scroll-mt-20">
+          <h2 className="text-lg font-semibold text-white">VM modes</h2>
+          <Prose>
+            <p className="mt-2">
+              <code className="text-white/80">{"Vmify.Mode"}</code> picks which virtual machine the script is compiled
+              for. Every mode runs your program identically; they trade hardening against runtime speed. The mode is
+              applied on top of <code className="text-white/80">{"options.Security.Level"}</code>, and a mode that
+              cannot pay for a hardening feature turns it off. An unrecognised name returns{" "}
+              <code className="text-white/80">400</code>; the default is{" "}
+              <code className="text-white/80">{DEFAULT_VM_MODE}</code>.
             </p>
           </Prose>
+          <div className="mt-2 divide-y divide-white/5 overflow-hidden rounded-lg border border-white/10 bg-card">
+            {VM_MODES.map((mode) => (
+              <div key={mode.name} className="flex items-start gap-4 px-4 py-2.5">
+                <code className="w-40 shrink-0 font-mono text-xs text-white/90">
+                  {mode.name}
+                  {mode.name === DEFAULT_VM_MODE ? <span className="text-white/40"> (default)</span> : null}
+                </code>
+                <p className="text-sm text-muted-foreground">{mode.description}</p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2">
+            <CodeBlock>{`const obfuscated = await bias("obf", {
+  script: 'print("hello")',
+  options: { Vmify: { enabled: true, Mode: "Fox" } },
+});`}</CodeBlock>
+          </div>
         </section>
 
         {/* Minify */}
