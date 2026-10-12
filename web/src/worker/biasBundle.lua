@@ -14822,16 +14822,78 @@ end)
 return Recursive
 end
 
-local function count_calls(Ast)
-local Counts={}
+
+
+local function collect_declarations(Ast)
+local Declarations={}
+
+local function mark_identifier(Node)
+if is_node(Node)and Node.type=="Identifier"and Node.isLocal then
+Declarations[Node]=true
+end
+end
+
+local function mark_variables(Variables)
+for _,Variable in next,Variables or{}do
+mark_identifier(Variable)
+end
+end
+
 walk(Ast,function(Node)
-local Base=Node.type=="CallExpression"and Node.base
-if is_node(Base)and Base.type=="Identifier"and Base.name then
-local Name=Base.name
-Counts[Name]=(Counts[Name]or 0)+1
+local NodeType=Node.type
+if NodeType=="LocalStatement"then
+mark_variables(Node.variables)
+elseif NodeType=="FunctionDeclaration"or NodeType=="FunctionExpression"then
+if Node.isLocal then
+mark_identifier(Node.identifier)
+end
+mark_variables(Node.parameters)
+elseif NodeType=="NumericForStatement"then
+mark_identifier(Node.variable)
+elseif NodeType=="GenericForStatement"then
+mark_variables(Node.variables)
 end
 end)
-return Counts
+
+return Declarations
+end
+
+
+
+
+
+
+local function collect_name_usage(Ast)
+local DeclarationNodes=collect_declarations(Ast)
+local Usage={}
+
+local function record(Name)
+local Entry=Usage[Name]
+if Entry==nil then
+Entry={Declarations=0,References=0,Calls=0}
+Usage[Name]=Entry
+end
+return Entry
+end
+
+walk(Ast,function(Node)
+if Node.type=="Identifier"and Node.isLocal then
+local Entry=record(Node.name)
+if DeclarationNodes[Node]then
+Entry.Declarations=Entry.Declarations+1
+else
+Entry.References=Entry.References+1
+end
+return
+end
+
+local Base=Node.type=="CallExpression"and Node.base
+if is_node(Base)and Base.type=="Identifier"and Base.isLocal then do local __DARKLUA_VAR=
+record(Base.name)__DARKLUA_VAR.Calls=__DARKLUA_VAR.Calls+1 end
+end
+end)
+
+return Usage
 end
 
 local function is_called_in_loop(Ast,Name)
@@ -14917,6 +14979,10 @@ type="CallExpression",
 base=InlineFunction,
 arguments=clone(Call.arguments),
 loc=Call.loc,
+
+
+
+inParens=Call.inParens,
 }
 end
 
@@ -14953,7 +15019,74 @@ end
 
 substitute(Expression)
 Expression.loc=Call.loc
+
+Expression.inParens=Call.inParens or Expression.inParens
 return Expression
+end
+
+
+
+
+local function is_multi_value(Node)
+if not is_node(Node)or Node.inParens then
+return false
+end
+local NodeType=Node.type
+return NodeType=="CallExpression"
+or NodeType=="MemberCallExpression"
+or NodeType=="StringCallExpression"
+or NodeType=="VarargLiteral"
+end
+
+local function body_uses_vararg(Function)
+local UsesVararg=false
+walk(Function.Function.body,function(Node)
+if Node.type=="VarargLiteral"then
+UsesVararg=true
+end
+end)
+return UsesVararg
+end
+
+local function named_parameter_count(Function)
+local Count=0
+for _,Parameter in next,Function.Function.parameters or{}do
+if Parameter.type=="Identifier"then
+Count=Count+1
+end
+end
+return Count
+end
+
+
+
+
+
+
+
+
+local function can_splice_expression(Call,Function)
+local Body=Function.Function.body or{}
+if#Body~=1 or Body[1].type~="ReturnStatement"then
+return false
+end
+local Returns=Body[1].arguments or{}
+if#Returns~=1 or is_multi_value(Returns[1])then
+return false
+end
+if body_uses_vararg(Function)then
+return false
+end
+local Arguments=Call.arguments or{}
+if#Arguments~=named_parameter_count(Function)then
+return false
+end
+for _,Argument in next,Arguments do
+if is_multi_value(Argument)then
+return false
+end
+end
+return true
 end
 
 local function replace_calls(Node,Function)
@@ -14963,8 +15096,10 @@ end
 
 for Key,Child in next,Node do
 if Key~="globals"and Key~="comments"and Key~="loc"and is_node(Child)then
-if is_call_to(Child,Function.Name)then
+if is_call_to(Child,Function.Name)and Child.base.isLocal then
 Node[Key]=is_simple_function(Function)
+and Node.type~="CallStatement"
+and can_splice_expression(Child,Function)
 and make_inline_expression(Child,Function)
 or make_inline_call(Child,Function)
 else
@@ -14976,23 +15111,27 @@ end
 
 function FunctionInliner.process(Ast)
 local Functions=find_functions(Ast)
-local CallCounts=count_calls(Ast)
+local Usage=collect_name_usage(Ast)
 
 for FunctionIndex=#Functions,1,-1 do
 local Function=Functions[FunctionIndex]
 Function.Recursive=is_recursive(Function)
 if not Function.Recursive then
-Function.CallCount=CallCounts[Function.Name]or 0
+local Entry=Usage[Function.Name]
+Function.Inlinable=Entry~=nil
+and Entry.Declarations==1
+and Entry.Calls==1
+and Entry.References==Entry.Calls
 Function.CalledInLoop=is_called_in_loop(Ast,Function.Name)
 else
-Function.CallCount=0
+Function.Inlinable=false
 Function.CalledInLoop=false
 end
 end
 
 for FunctionIndex=#Functions,1,-1 do
 local Function=Functions[FunctionIndex]
-if Function.CallCount==1 and(not Function.CalledInLoop or is_simple_function(Function))then
+if Function.Inlinable and(not Function.CalledInLoop or is_simple_function(Function))then
 remove_function(Function)
 replace_calls(Ast,Function)
 end
@@ -15298,8 +15437,8 @@ end
 
 
 local function process_statements(Statements,CurrentBlock,LoopStack)
-for _,Statement in next,Statements do local __DARKLUA_CONTINUE_222=false repeat
-if not is_node(Statement)then __DARKLUA_CONTINUE_222=true
+for _,Statement in next,Statements do local __DARKLUA_CONTINUE_225=false repeat
+if not is_node(Statement)then __DARKLUA_CONTINUE_225=true
 break
 end
 
@@ -15321,7 +15460,7 @@ type="AssignmentStatement",
 variables=Statement.variables,
 init=Statement.init,
 }
-end __DARKLUA_CONTINUE_222=true
+end __DARKLUA_CONTINUE_225=true
 break
 end
 
@@ -15334,7 +15473,7 @@ CurrentBlock.stmts[#CurrentBlock.stmts+1]={
 type="AssignmentStatement",
 variables={make_identifier(Name)},
 init={Statement},
-}__DARKLUA_CONTINUE_222=true
+}__DARKLUA_CONTINUE_225=true
 break
 end
 
@@ -15360,13 +15499,18 @@ local AfterToken=AfterBlock.token
 
 local ClauseTokens={}
 for _,Clause in next,Statement.clauses or{}do
-local ClauseBodyBlock=make_block()
-ClauseBodyBlock=process_statements(Clause.body or{},ClauseBodyBlock,LoopStack)
 
-if not ClauseBodyBlock.isReturn then
-ClauseBodyBlock.stmts[#ClauseBodyBlock.stmts+1]=make_state_set(AfterToken)
+
+
+
+
+local ClauseEntryBlock=make_block()
+local ClauseFinalBlock=process_statements(Clause.body or{},ClauseEntryBlock,LoopStack)
+
+if not ClauseFinalBlock.isReturn then
+ClauseFinalBlock.stmts[#ClauseFinalBlock.stmts+1]=make_state_set(AfterToken)
 end
-ClauseTokens[#ClauseTokens+1]=ClauseBodyBlock.token
+ClauseTokens[#ClauseTokens+1]=ClauseEntryBlock.token
 end
 
 
@@ -15627,7 +15771,7 @@ end
 
 else
 CurrentBlock.stmts[#CurrentBlock.stmts+1]=Statement
-end __DARKLUA_CONTINUE_222=true until true if not __DARKLUA_CONTINUE_222 then break end
+end __DARKLUA_CONTINUE_225=true until true if not __DARKLUA_CONTINUE_225 then break end
 end
 return CurrentBlock
 end
@@ -17276,7 +17420,7 @@ if#Eligible==0 then
 return ast
 end
 
-for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_288=false repeat
+for _,Entry in next,Eligible do local __DARKLUA_CONTINUE_291=false repeat
 local Value=Entry.Node.value
 
 local Chunks={}
@@ -17293,7 +17437,7 @@ Chunks[#Chunks+1]=string_sub(Value,Position,Position+ChunkLength-1)
 Position=Position+ChunkLength
 end
 
-if#Chunks<2 then __DARKLUA_CONTINUE_288=true
+if#Chunks<2 then __DARKLUA_CONTINUE_291=true
 break
 end
 
@@ -17318,7 +17462,7 @@ Entry.Node[Key]=nil
 end
 for Key,Value in next,Replacement do
 Entry.Node[Key]=Value
-end __DARKLUA_CONTINUE_288=true until true if not __DARKLUA_CONTINUE_288 then break end
+end __DARKLUA_CONTINUE_291=true until true if not __DARKLUA_CONTINUE_291 then break end
 end
 
 local DecoderAst=Parser:Parse(DecoderSource)
@@ -17429,13 +17573,18 @@ return table_concat({
 "        if Called then Text = Sub(Text, 2) end",
 "        local Split = Find(Text, \".\", 1, true)",
 "        local Value",
+
+
+
+
+
 "        if Split then",
-"            Value = Environment[Sub(Text, 1, Split - 1)]",
-"            if Called then Value = Value() end",
-"            Value = Value[Sub(Text, Split + 1)]",
+"            local Root = Environment[Sub(Text, 1, Split - 1)]",
+"            if Called and Root ~= nil then Root = Root() end",
+"            if Root ~= nil then Value = Root[Sub(Text, Split + 1)] end",
 "        else",
 "            Value = Environment[Text]",
-"            if Called then Value = Value() end",
+"            if Called and Value ~= nil then Value = Value() end",
 "        end",
 "        "..ResolvedName.."[Index] = Value",
 "    end",
@@ -17893,12 +18042,12 @@ elseif type(Child)=="table"then
 WalkProxify(Child)
 end
 end
-for Field,Value in next,Node do local __DARKLUA_CONTINUE_325=false repeat
+for Field,Value in next,Node do local __DARKLUA_CONTINUE_328=false repeat
 if type(Field)=="string"then
-if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_325=true
+if(Node.type=="MapValue"or Node.type=="TableKeyString")and Field=="key"then __DARKLUA_CONTINUE_328=true
 break
 end
-if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_325=true
+if Node.type=="MemberExpression"and Field=="identifier"then __DARKLUA_CONTINUE_328=true
 break
 end
 if is_node(Value)then
@@ -17906,7 +18055,7 @@ WalkProxify(Value)
 elseif type(Value)=="table"then
 WalkProxify(Value)
 end
-end __DARKLUA_CONTINUE_325=true until true if not __DARKLUA_CONTINUE_325 then break end
+end __DARKLUA_CONTINUE_328=true until true if not __DARKLUA_CONTINUE_328 then break end
 end
 end
 
@@ -18942,6 +19091,7 @@ NumberIndex={},
 Strings={},
 StringIndex={},
 UpvalueReferences={},
+BoxedSlots={},
 NumParams=0,
 IsVararg=false,
 Scope=nil,
@@ -19253,17 +19403,20 @@ function Compiler:GetMacroMeta(FunctionNode)
 return self.MacroMetadata[FunctionNode]or{}
 end
 
-function Compiler:NewProtocol(ParentScope)
+
+
+
+
+
+function Compiler:NewProtocol(ParentProtocol,DefinitionScope)
 local ProtocolNode=Proto.New(self.NextProto)
 ProtocolNode.Scope=Scope.New(nil,ProtocolNode)
 ProtocolNode.Scope.Upvalues={}
 ProtocolNode.Scope.UpvalueList={}
-if ParentScope then
-
-
-ProtocolNode.Scope.Parent=ParentScope.Scope
-table_insert(ParentScope.Subprotos,ProtocolNode)
-ProtocolNode.Parent=ParentScope
+if ParentProtocol then
+ProtocolNode.Scope.Parent=DefinitionScope or ParentProtocol.Scope
+table_insert(ParentProtocol.Subprotos,ProtocolNode)
+ProtocolNode.Parent=ParentProtocol
 end
 self.Protos[self.NextProto]=ProtocolNode
 self.NextProto=self.NextProto+1
@@ -19274,6 +19427,11 @@ end
 local MathLib,TableLib,StringLib=math,table,string
 
 local function IsMultiExpression(Amount)
+
+
+if Amount.inParens then
+return false
+end
 return Amount.type=="CallExpression"
 or Amount.type=="MemberCallExpression"
 or Amount.type=="StringCallExpression"
@@ -19335,6 +19493,7 @@ if not Protocol.UpvalueReferences[UpvalueIndex]then
 if Owner.Func==Protocol.Parent then
 
 Protocol.UpvalueReferences[UpvalueIndex]={0,SlotIndex}
+Protocol.Parent.BoxedSlots[SlotIndex]=true
 else
 
 local DiscardedIndex,ParentIndex=self:Resolve(Protocol.Parent,Protocol.Parent.Scope,Name)
@@ -19413,7 +19572,7 @@ elseif NodeType=="TableConstructorExpression"then
 return self:CompileTable(Protocol,ScopeData,ExpressionNode,Destination)
 elseif NodeType=="FunctionDeclaration"then
 
-local SubProtocol=self:NewProtocol(Protocol)
+local SubProtocol=self:NewProtocol(Protocol,ScopeData)
 self:CompileFunctionBody(SubProtocol,ExpressionNode)
 Protocol:Emit(Opcodes.CLOSURE,Destination,SubProtocol.Index)
 return Destination
@@ -19558,10 +19717,15 @@ local ArrayKey=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.LOADNUM,ArrayKey,Protocol:AddNumber(1))
 local OneRegister=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.LOADNUM,OneRegister,Protocol:AddNumber(1))
-for _,FieldNode in next,ExpressionNode.fields do
+local Fields=ExpressionNode.fields
+local LastFieldIndex=#Fields
+for FieldIndex,FieldNode in next,Fields do
 if FieldNode.type=="TableValue"then
 local Value=FieldNode.value
-if IsMultiExpression(Value)then
+
+
+
+if FieldIndex==LastFieldIndex and IsMultiExpression(Value)then
 
 local ValueBase=ScopeData:Allocate(1)
 self:CompileCall(Protocol,ScopeData,NormalizeCall(Value),ValueBase,-1)
@@ -19636,6 +19800,35 @@ function Compiler:CompileStatements(Protocol,ScopeData,Body)
 for _,StatementNode in next,Body or{}do self:CompileStatement(Protocol,ScopeData,StatementNode)end
 end
 
+
+local function OpenScope(ParentScope)
+local ChildScope=Scope.New(ParentScope)
+return ChildScope,ChildScope.NextSlot
+end
+
+
+
+
+
+
+
+local function CloseScope(Protocol,ChildScope,FirstSlot)
+local BoxedSlots=ChildScope.Func.BoxedSlots
+for Slot=FirstSlot,ChildScope.NextSlot-1 do
+if BoxedSlots[Slot]then
+Protocol:Emit(Opcodes.CLOSEUPVALUES,Slot)
+BoxedSlots[Slot]=nil
+end
+end
+end
+
+
+function Compiler:CompileBlock(Protocol,ScopeData,Body)
+local ChildScope,FirstSlot=OpenScope(ScopeData)
+self:CompileStatements(Protocol,ChildScope,Body)
+CloseScope(Protocol,ChildScope,FirstSlot)
+end
+
 function Compiler:CompileStatement(Protocol,ScopeData,ExpressionNode)
 local NodeType=ExpressionNode.type
 if NodeType=="LocalStatement"then self:CompileLocal(Protocol,ScopeData,ExpressionNode)
@@ -19649,7 +19842,7 @@ elseif NodeType=="WhileStatement"then self:CompileWhile(Protocol,ScopeData,Expre
 elseif NodeType=="RepeatStatement"then self:CompileRepeat(Protocol,ScopeData,ExpressionNode)
 elseif NodeType=="NumericForStatement"or NodeType=="ForNumericStatement"then self:CompileForNumeric(Protocol,ScopeData,ExpressionNode)
 elseif NodeType=="GenericForStatement"or NodeType=="ForGenericStatement"then self:CompileForGeneric(Protocol,ScopeData,ExpressionNode)
-elseif NodeType=="DoStatement"then self:CompileStatements(Protocol,Scope.New(ScopeData),ExpressionNode.body)
+elseif NodeType=="DoStatement"then self:CompileBlock(Protocol,ScopeData,ExpressionNode.body)
 elseif NodeType=="FunctionDeclaration"then self:CompileFunctionDecl(Protocol,ScopeData,ExpressionNode)
 elseif NodeType=="BreakStatement"then
 local BreakTargets=Protocol.Breaks
@@ -19788,11 +19981,11 @@ function Compiler:CompileIf(Protocol,ScopeData,ExpressionNode)
 local endJumps={}
 for _,clause in next,ExpressionNode.clauses do
 if clause.type=="ElseClause"then
-self:CompileStatements(Protocol,ScopeData,clause.body)
+self:CompileBlock(Protocol,ScopeData,clause.body)
 else
 local ConditionRegister=self:CompileExpression(Protocol,ScopeData,clause.condition,ScopeData:Allocate(1))
 local JumpFalse=Protocol:Emit(Opcodes.CJFALSE,ConditionRegister,0,0)
-self:CompileStatements(Protocol,ScopeData,clause.body)
+self:CompileBlock(Protocol,ScopeData,clause.body)
 local JumpEnd=Protocol:Emit(Opcodes.JUMP,0,0,0)
 table_insert(endJumps,JumpEnd)
 Protocol:PatchJump(JumpFalse,Protocol:GetInstructionCount())
@@ -19809,8 +20002,10 @@ table_insert(Protocol.Continues,{})
 local Start=Protocol:GetInstructionCount()
 local ConditionRegister=self:CompileExpression(Protocol,ScopeData,ExpressionNode.condition,ScopeData:Allocate(1))
 local JumpFalse=Protocol:Emit(Opcodes.CJFALSE,ConditionRegister,0,0)
-self:CompileStatements(Protocol,Scope.New(ScopeData),ExpressionNode.body)
+local BodyScope,FirstSlot=OpenScope(ScopeData)
+self:CompileStatements(Protocol,BodyScope,ExpressionNode.body)
 PatchLoopContinues(Protocol)
+CloseScope(Protocol,BodyScope,FirstSlot)
 Protocol:Emit(Opcodes.JUMP,0,Start,0)
 PatchLoopBreaks(Protocol,JumpFalse)
 end
@@ -19818,14 +20013,20 @@ end
 function Compiler:CompileRepeat(Protocol,ScopeData,ExpressionNode)
 table_insert(Protocol.Breaks,{})
 table_insert(Protocol.Continues,{})
-local Inner=Scope.New(ScopeData)
+local Inner,FirstSlot=OpenScope(ScopeData)
 local Start=Protocol:GetInstructionCount()
 self:CompileStatements(Protocol,Inner,ExpressionNode.body)
+
+
 PatchLoopContinues(Protocol)
+CloseScope(Protocol,Inner,FirstSlot)
 local ConditionRegister=self:CompileExpression(Protocol,Inner,ExpressionNode.condition,Inner:Allocate(1))
-local JumpIdx=Protocol:Emit(Opcodes.CJFALSE,ConditionRegister,0,0)
+
+
+
+local JumpExit=Protocol:Emit(Opcodes.CJTRUE,ConditionRegister,0,0)
 Protocol:Emit(Opcodes.JUMP,0,Start,0)
-PatchLoopBreaks(Protocol,JumpIdx)
+PatchLoopBreaks(Protocol,JumpExit)
 end
 
 local function ReferencesLocalName(Node,Name)
@@ -19972,11 +20173,13 @@ end
 if NeedsOwnSlot then
 Protocol:Emit(Opcodes.MOVE,VariableSlot,BaseVal)
 end
-self:CompileStatements(Protocol,Scope.New(ScopeData),ExpressionNode.body)
+local BodyScope,FirstSlot=OpenScope(ScopeData)
+self:CompileStatements(Protocol,BodyScope,ExpressionNode.body)
 PatchLoopContinues(Protocol)
 if NeedsOwnSlot then
 Protocol:Emit(Opcodes.CLOSEUPVALUES,VariableSlot)
 end
+CloseScope(Protocol,BodyScope,FirstSlot)
 Protocol:Emit(Opcodes.ADD,BaseVal,BaseVal,BaseVal+2)
 Protocol:Emit(Opcodes.JUMP,0,BodyStart,0)
 PatchLoopBreaks(Protocol,JumpExit,JumpExit2)
@@ -20032,33 +20235,55 @@ end
 JumpExit=Protocol:Emit(Opcodes.CJFALSE,ControlSlots[1],0,0)
 Protocol:Emit(Opcodes.MOVE,BaseVal+2,ControlSlots[1])
 end
-self:CompileStatements(Protocol,Scope.New(ScopeData),ExpressionNode.body)
+local BodyScope,FirstSlot=OpenScope(ScopeData)
+self:CompileStatements(Protocol,BodyScope,ExpressionNode.body)
 PatchLoopContinues(Protocol)
+CloseScope(Protocol,BodyScope,FirstSlot)
 Protocol:Emit(Opcodes.JUMP,0,BodyStart,0)
 PatchLoopBreaks(Protocol,JumpExit)
 end
 
 function Compiler:CompileFunctionDecl(Protocol,ScopeData,ExpressionNode)
-local SubProtocol=self:NewProtocol(Protocol)
-if not ExpressionNode.isLocal and ExpressionNode.identifier then
-local IdentType=ExpressionNode.identifier.type
-if IdentType=="MemberExpression"then
+local SubProtocol=self:NewProtocol(Protocol,ScopeData)
+local Identifier=ExpressionNode.identifier
+if not ExpressionNode.isLocal and Identifier then
+if Identifier.type=="MemberExpression"then
 self:CompileFunctionBody(SubProtocol,ExpressionNode)
 local NodeType=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.CLOSURE,NodeType,SubProtocol.Index)
-local BaseRegister=self:CompileExpression(Protocol,ScopeData,ExpressionNode.identifier.base,ScopeData:Allocate(1))
+local BaseRegister=self:CompileExpression(Protocol,ScopeData,Identifier.base,ScopeData:Allocate(1))
 
-Protocol:Emit(Opcodes.SETFIELD,BaseRegister,NodeType,Protocol:AddString(ExpressionNode.identifier.identifier.name))
+Protocol:Emit(Opcodes.SETFIELD,BaseRegister,NodeType,Protocol:AddString(Identifier.identifier.name))
+ScopeData.NextSlot=ScopeData.NextSlot-1
+elseif Identifier.isLocal then
+
+
+
+
+local TargetKind,ElementIndex=self:Resolve(Protocol,ScopeData,Identifier.name)
+self:CompileFunctionBody(SubProtocol,ExpressionNode)
+if TargetKind=="local"then
+Protocol:Emit(Opcodes.CLOSURE,ElementIndex,SubProtocol.Index)
+elseif TargetKind=="upval"then
+local NodeType=ScopeData:Allocate(1)
+Protocol:Emit(Opcodes.CLOSURE,NodeType,SubProtocol.Index)
+Protocol:Emit(Opcodes.SETUPVAL,NodeType,ElementIndex)
 ScopeData.NextSlot=ScopeData.NextSlot-1
 else
-self:CompileFunctionBody(SubProtocol,ExpressionNode)
 local NodeType=ScopeData:Allocate(1)
 Protocol:Emit(Opcodes.CLOSURE,NodeType,SubProtocol.Index)
-Protocol:Emit(Opcodes.SETGLOBAL,NodeType,Protocol:AddString(ExpressionNode.identifier.name))
+Protocol:Emit(Opcodes.SETGLOBAL,NodeType,Protocol:AddString(Identifier.name))
 ScopeData.NextSlot=ScopeData.NextSlot-1
 end
 else
-local Name=ExpressionNode.identifier and ExpressionNode.identifier.name or"_Anonymous"
+self:CompileFunctionBody(SubProtocol,ExpressionNode)
+local NodeType=ScopeData:Allocate(1)
+Protocol:Emit(Opcodes.CLOSURE,NodeType,SubProtocol.Index)
+Protocol:Emit(Opcodes.SETGLOBAL,NodeType,Protocol:AddString(Identifier.name))
+ScopeData.NextSlot=ScopeData.NextSlot-1
+end
+else
+local Name=Identifier and Identifier.name or"_Anonymous"
 local SlotIndex=ScopeData:Declare(Name)
 self:CompileFunctionBody(SubProtocol,ExpressionNode)
 Protocol:Emit(Opcodes.CLOSURE,SlotIndex,SubProtocol.Index)
@@ -20840,24 +21065,39 @@ CALL={
             end
         ]=]
 },
+
+
+
+
+
+
 FORITER={
 [=[
             local IterValue = Registers[InstructionBuffer[2]]
             if type(IterValue) == %TABLE_STR% then
                 local IterMeta = getmetatable(IterValue)
-                if IterMeta and IterMeta.__iter then
-                    IterValue = IterMeta.__iter(IterValue)
+                local IterHandler = IterMeta and IterMeta.__iter
+                if IterHandler then
+                    Registers[InstructionBuffer[2]], Registers[InstructionBuffer[2] + 1], Registers[InstructionBuffer[2] + 2] = IterHandler(IterValue)
+                else
+                    Registers[InstructionBuffer[2]] = next
+                    Registers[InstructionBuffer[2] + 1] = IterValue
+                    Registers[InstructionBuffer[2] + 2] = nil
                 end
             end
-            Registers[InstructionBuffer[2]] = IterValue
         ]=],
 [=[
             local IterRegister = InstructionBuffer[2]
             local IterCandidate = Registers[IterRegister]
             if typeof(IterCandidate) == %TABLE_STR% then
                 local IterHandler = getmetatable(IterCandidate)
-                if IterHandler and IterHandler.__iter then
-                    Registers[IterRegister] = IterHandler.__iter(IterCandidate)
+                local IterAdvance = IterHandler and IterHandler.__iter
+                if IterAdvance then
+                    Registers[IterRegister], Registers[IterRegister + 1], Registers[IterRegister + 2] = IterAdvance(IterCandidate)
+                else
+                    Registers[IterRegister] = next
+                    Registers[IterRegister + 1] = IterCandidate
+                    Registers[IterRegister + 2] = nil
                 end
             end
         ]=],
@@ -20958,7 +21198,7 @@ VARARG={
             if InstructionBuffer[4] < 0 then 
                 local Index = InstructionBuffer[2]
                 local VarargStart = Index
-                for Iter = 1, #Varargs do 
+                for Iter = 1, Varargs.n do 
                     Registers[Index] = Varargs[Iter] 
                     Index = Index + 1 
                 end 
@@ -21790,8 +22030,9 @@ end
 
 -- Protos that are not vararg still hand their handlers a Varargs table, and it is
 -- only ever read. Sharing one empty table keeps a table allocation out of every
--- call that cannot use it.
-local EmptyVarargs = {}
+-- call that cannot use it. Vararg counts live next to the values because nils in
+-- the middle of the list would stop `#` early.
+local EmptyVarargs = { n = 0 }
 ]])
 
 local StackModeActive=CompilerInstance.StackMode
@@ -21846,8 +22087,8 @@ return Hashed
 end
 
 local AllOpcodeEntries={}
-for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_439=false repeat
-if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_439=true
+for OpcodeId,OpcodeName in next,CompilerInstance.OpcodeIdToName do local __DARKLUA_CONTINUE_443=false repeat
+if CompilerInstance.UsedOpcodes and not CompilerInstance.UsedOpcodes[OpcodeId]and OpcodeName~="CALL"then __DARKLUA_CONTINUE_443=true
 break
 end
 local RawId=PerformanceMode and OpcodeId or bit32_bxor(OpcodeId,DispatchKey)
@@ -21856,7 +22097,7 @@ AllOpcodeEntries[#AllOpcodeEntries+1]={
 Id=DispatchId,
 OpcodeId=OpcodeId,
 Name=OpcodeName,
-}__DARKLUA_CONTINUE_439=true until true if not __DARKLUA_CONTINUE_439 then break end
+}__DARKLUA_CONTINUE_443=true until true if not __DARKLUA_CONTINUE_443 then break end
 end
 table_sort(AllOpcodeEntries,function(A,B)return A.Id<B.Id end)
 
@@ -21924,6 +22165,7 @@ function Call(ProtoId, Args, Upvalues, Env)
             Registers[Index] = PassedArgs[Index] 
         end
         if Proto.%FIELD_ISVARARG% then
+            Varargs.n = ArgsCount > NumParams and ArgsCount - NumParams or 0
             for Index = NumParams + 1, ArgsCount do 
                 Varargs[Index - NumParams] = PassedArgs[Index] 
             end
@@ -22058,6 +22300,7 @@ function Call(ProtoId, Args, Upvalues, Env)
             Registers[Index] = PassedArgs[Index] 
         end
         if Proto.%%FIELD_ISVARARG%% then
+            Varargs.n = ArgsCount > NumParams and ArgsCount - NumParams or 0
             for Index = NumParams + 1, ArgsCount do 
                 Varargs[Index - NumParams] = PassedArgs[Index] 
             end
