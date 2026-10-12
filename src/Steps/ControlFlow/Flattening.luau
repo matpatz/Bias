@@ -232,13 +232,18 @@ local function flatten_body(Body: table): {table}
 				-- Process each clause body into a new block
 				local ClauseTokens = {}
 				for _, Clause in next, Statement.clauses or {} do
-					local ClauseBodyBlock = make_block()
-					ClauseBodyBlock = process_statements(Clause.body or {}, ClauseBodyBlock, LoopStack)
+					-- The clause is entered at its first block, but the body can end
+					-- in a different block (a nested if/loop leaves its dispatch in
+					-- the entry block and returns the block that follows it). Link
+					-- the dispatch to the entry block, and put the fall-through on
+					-- the block the body actually ends in.
+					local ClauseEntryBlock = make_block()
+					local ClauseFinalBlock = process_statements(Clause.body or {}, ClauseEntryBlock, LoopStack)
 					-- Clause body falls through to AfterBlock
-					if not ClauseBodyBlock.isReturn then
-						ClauseBodyBlock.stmts[#ClauseBodyBlock.stmts + 1] = make_state_set(AfterToken)
+					if not ClauseFinalBlock.isReturn then
+						ClauseFinalBlock.stmts[#ClauseFinalBlock.stmts + 1] = make_state_set(AfterToken)
 					end
-					ClauseTokens[#ClauseTokens + 1] = ClauseBodyBlock.token
+					ClauseTokens[#ClauseTokens + 1] = ClauseEntryBlock.token
 				end
 
 				-- Build the dispatch in the current block: chain of if/elseif/else setting state

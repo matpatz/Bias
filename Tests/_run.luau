@@ -9,6 +9,7 @@ require("./builtin_names")()
 require("./anti_tamper")()
 require("./vm_hardening")()
 require("./vm_modes")()
+require("./input_coverage")()
 
 local console_reporter = require("@frktest/reporters/console_reporter")
 console_reporter.init()

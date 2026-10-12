@@ -245,11 +245,64 @@ print(markedFn())
 		end)
 	end)
 
+	test.suite("function inliner", function()
+		-- A local function that is also handed somewhere (a callback argument, a
+		-- table field) is referenced twice: inlining its single call removed the
+		-- declaration and left the value reference pointing at a dead local.
+		test.case("keeps a function that is passed as a value", function()
+			local Source = "local function Greet()\n\treturn 'hello'\nend\n"
+				.. "local function RunOnce()\n\treturn Greet()\nend\n"
+				.. "local Callbacks = { Greet }\n"
+				.. "print(RunOnce(), type(Callbacks[1]), Callbacks[1]())"
+			local Output = Helpers.ObfuscateAndRun(Source)
+			check.equal("hello\tfunction\thello", Output[1])
+		end)
+
+		-- A global call of the same name is not a call to the local, so it must
+		-- neither be replaced nor keep the local's call count at one.
+		test.case("ignores a global call with the same name", function()
+			local Source = "local function CallGlobal()\n\treturn Shared()\nend\n"
+				.. "local function Shared()\n\treturn 'local'\nend\n"
+				.. "local Kept = Shared\n"
+				.. "Shared = function()\n\treturn 'global'\nend\n"
+				.. "print(type(Kept), Kept(), CallGlobal())"
+			local Output = Helpers.ObfuscateAndRun(Source)
+			check.equal("function\tlocal\tglobal", Output[1])
+		end)
+
+		test.case("still inlines a single local call", function()
+			local Source = "local function Double(Value)\n\treturn Value * 2\nend\nprint(Double(21))"
+			local Output = Helpers.ObfuscateAndRun(Source)
+			check.equal("42", Output[1])
+		end)
+	end)
+
 	test.suite("control flow flattening", function()
 		test.case("flattens non-loop conditional functions", function()
 			local Source = "local Pick = CFF(function(Value)\nif Value > 0 then return 'positive' else return 'negative' end\nend)\nprint(Pick(1))"
 			local Output = Helpers.ObfuscateAndRun(Source)
 			check.equal("positive", Output[1])
+		end)
+
+		-- A clause body that starts with another branch leaves its dispatch in the
+		-- block the clause is entered at and ends in a later block. The clause has
+		-- to jump to the entry block, otherwise the nested branch is unreachable
+		-- and only the fall-through runs.
+		test.case("keeps a branch nested in a clause body reachable", function()
+			local Source = [=[
+local Pick = CFF(function(Outer, Inner)
+	if Outer then
+		if Inner then
+			return "both"
+		end
+		return "outer"
+	end
+	return "none"
+end)
+print(Pick(true, true), Pick(true, false), Pick(false, true))
+]=]
+			local Output = Helpers.ObfuscateAndRun(Source)
+			check.equal("both\touter\tnone", Output[1])
 		end)
 
 		test.case("preserves negative numeric loops and returns", function()

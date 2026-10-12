@@ -547,24 +547,39 @@ local OpcodeTemplates = {
             end
         ]=]
     },
+    -- A generalized for (`for Key, Value in Subject do`) hands this opcode one
+    -- value, while the classic form (`for Key, Value in Iterator, State do`) hands
+    -- it a full iterator triple. A table subject has to be expanded into the
+    -- triple the iteration opcode expects: `__iter` wins when it is present, and
+    -- otherwise the table is its own state and `next` walks it. Leaving the table
+    -- in the function slot made the loop call the table itself.
     FORITER = {
         [=[
             local IterValue = Registers[InstructionBuffer[2]]
             if type(IterValue) == %TABLE_STR% then
                 local IterMeta = getmetatable(IterValue)
-                if IterMeta and IterMeta.__iter then
-                    IterValue = IterMeta.__iter(IterValue)
+                local IterHandler = IterMeta and IterMeta.__iter
+                if IterHandler then
+                    Registers[InstructionBuffer[2]], Registers[InstructionBuffer[2] + 1], Registers[InstructionBuffer[2] + 2] = IterHandler(IterValue)
+                else
+                    Registers[InstructionBuffer[2]] = next
+                    Registers[InstructionBuffer[2] + 1] = IterValue
+                    Registers[InstructionBuffer[2] + 2] = nil
                 end
             end
-            Registers[InstructionBuffer[2]] = IterValue
         ]=],
         [=[
             local IterRegister = InstructionBuffer[2]
             local IterCandidate = Registers[IterRegister]
             if typeof(IterCandidate) == %TABLE_STR% then
                 local IterHandler = getmetatable(IterCandidate)
-                if IterHandler and IterHandler.__iter then
-                    Registers[IterRegister] = IterHandler.__iter(IterCandidate)
+                local IterAdvance = IterHandler and IterHandler.__iter
+                if IterAdvance then
+                    Registers[IterRegister], Registers[IterRegister + 1], Registers[IterRegister + 2] = IterAdvance(IterCandidate)
+                else
+                    Registers[IterRegister] = next
+                    Registers[IterRegister + 1] = IterCandidate
+                    Registers[IterRegister + 2] = nil
                 end
             end
         ]=],
@@ -665,7 +680,7 @@ local OpcodeTemplates = {
             if InstructionBuffer[4] < 0 then 
                 local Index = InstructionBuffer[2]
                 local VarargStart = Index
-                for Iter = 1, #Varargs do 
+                for Iter = 1, Varargs.n do 
                     Registers[Index] = Varargs[Iter] 
                     Index = Index + 1 
                 end 
@@ -1497,8 +1512,9 @@ end
 
 -- Protos that are not vararg still hand their handlers a Varargs table, and it is
 -- only ever read. Sharing one empty table keeps a table allocation out of every
--- call that cannot use it.
-local EmptyVarargs = {}
+-- call that cannot use it. Vararg counts live next to the values because nils in
+-- the middle of the list would stop `#` early.
+local EmptyVarargs = { n = 0 }
 ]])
 
     local StackModeActive = CompilerInstance.StackMode
@@ -1631,6 +1647,7 @@ function Call(ProtoId, Args, Upvalues, Env)
             Registers[Index] = PassedArgs[Index] 
         end
         if Proto.%FIELD_ISVARARG% then
+            Varargs.n = ArgsCount > NumParams and ArgsCount - NumParams or 0
             for Index = NumParams + 1, ArgsCount do 
                 Varargs[Index - NumParams] = PassedArgs[Index] 
             end
@@ -1765,6 +1782,7 @@ function Call(ProtoId, Args, Upvalues, Env)
             Registers[Index] = PassedArgs[Index] 
         end
         if Proto.%%FIELD_ISVARARG%% then
+            Varargs.n = ArgsCount > NumParams and ArgsCount - NumParams or 0
             for Index = NumParams + 1, ArgsCount do 
                 Varargs[Index - NumParams] = PassedArgs[Index] 
             end

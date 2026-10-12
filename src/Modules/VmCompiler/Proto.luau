@@ -13,6 +13,7 @@ function Proto.New(Index: number): Proto
 		Strings = {},
 		StringIndex = {},
 		UpvalueReferences = {},     -- {Kind, Idx}, one per upvalue (1..N)
+		BoxedSlots = {},            -- frame slots whose upvalue box must be closed
 		NumParams = 0,
 		IsVararg = false,
 		Scope = nil,    -- top scope of this function, set after creation

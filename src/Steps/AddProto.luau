@@ -82,13 +82,18 @@ local function build_builtin_path_source(DataName: string, ResolvedName: string)
         "        if Called then Text = Sub(Text, 2) end",
         "        local Split = Find(Text, \".\", 1, true)",
         "        local Value",
+        -- A path the environment does not provide resolves to no value rather
+        -- than being walked into: a global whose base is missing only exists on
+        -- some hosts (Instance, game), and the code that uses it may be guarded
+        -- so it is never reached. The plain-name branch below already leaves such
+        -- a slot empty, and the member branch has to agree with it.
         "        if Split then",
-        "            Value = Environment[Sub(Text, 1, Split - 1)]",
-        "            if Called then Value = Value() end",
-        "            Value = Value[Sub(Text, Split + 1)]",
+        "            local Root = Environment[Sub(Text, 1, Split - 1)]",
+        "            if Called and Root ~= nil then Root = Root() end",
+        "            if Root ~= nil then Value = Root[Sub(Text, Split + 1)] end",
         "        else",
         "            Value = Environment[Text]",
-        "            if Called then Value = Value() end",
+        "            if Called and Value ~= nil then Value = Value() end",
         "        end",
         "        " .. ResolvedName .. "[Index] = Value",
         "    end",

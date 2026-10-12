@@ -68,17 +68,20 @@ function Compiler:GetMacroMeta(FunctionNode: table): table
 	return self.MacroMetadata[FunctionNode] or {}
 end
 
-function Compiler:NewProtocol(ParentScope: table?): table
+-- `ParentProtocol` is the proto the new one is nested in; `DefinitionScope` is the
+-- lexical scope the function is written in. The scope chain has to start at the
+-- definition site rather than at the enclosing function's top scope, or a
+-- function written inside a block cannot see that block's locals: they would
+-- resolve as globals and read nil.
+function Compiler:NewProtocol(ParentProtocol: table?, DefinitionScope: table?): table
 	local ProtocolNode = Proto.New(self.NextProto)
 	ProtocolNode.Scope = Scope.New(nil, ProtocolNode)
 	ProtocolNode.Scope.Upvalues = {}
 	ProtocolNode.Scope.UpvalueList = {}
-	if ParentScope then
-		-- the parent scope of a sub-proto's top scope is the enclosing function's top scope,
-		-- enabling upvalue resolution across the boundary.
-		ProtocolNode.Scope.Parent = ParentScope.Scope
-		table_insert(ParentScope.Subprotos, ProtocolNode)
-		ProtocolNode.Parent = ParentScope
+	if ParentProtocol then
+		ProtocolNode.Scope.Parent = DefinitionScope or ParentProtocol.Scope
+		table_insert(ParentProtocol.Subprotos, ProtocolNode)
+		ProtocolNode.Parent = ParentProtocol
 	end
 	self.Protos[self.NextProto] = ProtocolNode
 	self.NextProto = self.NextProto + 1
@@ -89,6 +92,11 @@ end
 local MathLib, TableLib, StringLib = math, table, string
 
 local function IsMultiExpression(Amount: table): boolean
+	-- `(f())` and `(...)` truncate to a single value, so a parenthesized
+	-- expression never expands even when the expression inside it would.
+	if Amount.inParens then
+		return false
+	end
 	return Amount.type == "CallExpression"
 		or Amount.type == "MemberCallExpression"
 		or Amount.type == "StringCallExpression"
@@ -150,6 +158,7 @@ function Compiler:Resolve(Protocol: table, ScopeData: table, Name: string): (str
 		if Owner.Func == Protocol.Parent then
 			-- captured directly from the enclosing function's frame register
 			Protocol.UpvalueReferences[UpvalueIndex] = { 0, SlotIndex }
+			Protocol.Parent.BoxedSlots[SlotIndex] = true
 		else
 			-- lives in an ancestor: parent must also capture it recursively
 			local DiscardedIndex, ParentIndex = self:Resolve(Protocol.Parent, Protocol.Parent.Scope, Name)
@@ -228,7 +237,7 @@ function Compiler:CompileExpression(Protocol: table, ScopeData: table, Expressio
 		return self:CompileTable(Protocol, ScopeData, ExpressionNode, Destination)
 	elseif NodeType == "FunctionDeclaration" then
 		-- function literal at expression position (e.g. table field is local fn = function() end)
-		local SubProtocol = self:NewProtocol(Protocol)
+		local SubProtocol = self:NewProtocol(Protocol, ScopeData)
 		self:CompileFunctionBody(SubProtocol, ExpressionNode)
 		Protocol:Emit(Opcodes.CLOSURE, Destination, SubProtocol.Index)
 		return Destination
@@ -373,10 +382,15 @@ function Compiler:CompileTable(Protocol: table, ScopeData: table, ExpressionNode
 	Protocol:Emit(Opcodes.LOADNUM, ArrayKey, Protocol:AddNumber(1))
 	local OneRegister = ScopeData:Allocate(1)
 	Protocol:Emit(Opcodes.LOADNUM, OneRegister, Protocol:AddNumber(1))
-	for _, FieldNode in next, ExpressionNode.fields do
+	local Fields = ExpressionNode.fields
+	local LastFieldIndex = #Fields
+	for FieldIndex, FieldNode in next, Fields do
 		if FieldNode.type == "TableValue" then
 			local Value = FieldNode.value
-			if IsMultiExpression(Value) then
+			-- Only the final field expands to every value it returns: an earlier
+			-- call or vararg contributes its first value only, so expanding those
+			-- as well would put extra elements in the table.
+			if FieldIndex == LastFieldIndex and IsMultiExpression(Value) then
 				-- expand all results (varargs / calls) into consecutive array keys
 				local ValueBase = ScopeData:Allocate(1)
 				self:CompileCall(Protocol, ScopeData, NormalizeCall(Value), ValueBase, -1)
@@ -451,6 +465,35 @@ function Compiler:CompileStatements(Protocol: table, ScopeData: table, Body: tab
 	for _, StatementNode in next, Body or {} do self:CompileStatement(Protocol, ScopeData, StatementNode) end
 end
 
+-- Opens a nested block scope, returning it with the first slot it will hand out.
+local function OpenScope(ParentScope: table): (table, number)
+	local ChildScope = Scope.New(ParentScope)
+	return ChildScope, ChildScope.NextSlot
+end
+
+-- An upvalue box aliases the register that held the captured local, and the
+-- register proxy mirrors every later write to that register into the box. Once
+-- the block that declared the local ends, the slot is free for the enclosing
+-- block to reuse, so the box has to be detached or the closure would see the
+-- reuse. In a loop the same close is what gives every iteration a fresh box, so
+-- each iteration's closure keeps the value it captured.
+local function CloseScope(Protocol: table, ChildScope: table, FirstSlot: number)
+	local BoxedSlots = ChildScope.Func.BoxedSlots
+	for Slot = FirstSlot, ChildScope.NextSlot - 1 do
+		if BoxedSlots[Slot] then
+			Protocol:Emit(Opcodes.CLOSEUPVALUES, Slot)
+			BoxedSlots[Slot] = nil
+		end
+	end
+end
+
+-- Compiles a block in its own scope and closes the captured slots when it ends.
+function Compiler:CompileBlock(Protocol: table, ScopeData: table, Body: table)
+	local ChildScope, FirstSlot = OpenScope(ScopeData)
+	self:CompileStatements(Protocol, ChildScope, Body)
+	CloseScope(Protocol, ChildScope, FirstSlot)
+end
+
 function Compiler:CompileStatement(Protocol: table, ScopeData: table, ExpressionNode: table)
 	local NodeType = ExpressionNode.type
 	if NodeType == "LocalStatement" then self:CompileLocal(Protocol, ScopeData, ExpressionNode)
@@ -464,7 +507,7 @@ function Compiler:CompileStatement(Protocol: table, ScopeData: table, Expression
 	elseif NodeType == "RepeatStatement" then self:CompileRepeat(Protocol, ScopeData, ExpressionNode)
 	elseif NodeType == "NumericForStatement" or NodeType == "ForNumericStatement" then self:CompileForNumeric(Protocol, ScopeData, ExpressionNode)
 	elseif NodeType == "GenericForStatement" or NodeType == "ForGenericStatement" then self:CompileForGeneric(Protocol, ScopeData, ExpressionNode)
-	elseif NodeType == "DoStatement" then self:CompileStatements(Protocol, Scope.New(ScopeData), ExpressionNode.body)
+	elseif NodeType == "DoStatement" then self:CompileBlock(Protocol, ScopeData, ExpressionNode.body)
 	elseif NodeType == "FunctionDeclaration" then self:CompileFunctionDecl(Protocol, ScopeData, ExpressionNode)
 	elseif NodeType == "BreakStatement" then
 		local BreakTargets = Protocol.Breaks
@@ -603,11 +646,11 @@ function Compiler:CompileIf(Protocol: table, ScopeData: table, ExpressionNode: t
 	local endJumps = {}
 	for _, clause in next, ExpressionNode.clauses do
 		if clause.type == "ElseClause" then
-			self:CompileStatements(Protocol, ScopeData, clause.body)
+			self:CompileBlock(Protocol, ScopeData, clause.body)
 		else
 			local ConditionRegister = self:CompileExpression(Protocol, ScopeData, clause.condition, ScopeData:Allocate(1))
 			local JumpFalse = Protocol:Emit(Opcodes.CJFALSE, ConditionRegister, 0, 0)
-			self:CompileStatements(Protocol, ScopeData, clause.body)
+			self:CompileBlock(Protocol, ScopeData, clause.body)
 			local JumpEnd = Protocol:Emit(Opcodes.JUMP, 0, 0, 0)
 			table_insert(endJumps, JumpEnd)
 			Protocol:PatchJump(JumpFalse, Protocol:GetInstructionCount())
@@ -624,8 +667,10 @@ function Compiler:CompileWhile(Protocol: table, ScopeData: table, ExpressionNode
 	local Start = Protocol:GetInstructionCount()
 	local ConditionRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.condition, ScopeData:Allocate(1))
 	local JumpFalse = Protocol:Emit(Opcodes.CJFALSE, ConditionRegister, 0, 0)
-	self:CompileStatements(Protocol, Scope.New(ScopeData), ExpressionNode.body)
+	local BodyScope, FirstSlot = OpenScope(ScopeData)
+	self:CompileStatements(Protocol, BodyScope, ExpressionNode.body)
 	PatchLoopContinues(Protocol)
+	CloseScope(Protocol, BodyScope, FirstSlot)
 	Protocol:Emit(Opcodes.JUMP, 0, Start, 0)
 	PatchLoopBreaks(Protocol, JumpFalse)
 end
@@ -633,14 +678,20 @@ end
 function Compiler:CompileRepeat(Protocol: table, ScopeData: table, ExpressionNode: table)
 	table_insert(Protocol.Breaks, {})
 	table_insert(Protocol.Continues, {})
-	local Inner = Scope.New(ScopeData)
+	local Inner, FirstSlot = OpenScope(ScopeData)
 	local Start = Protocol:GetInstructionCount()
 	self:CompileStatements(Protocol, Inner, ExpressionNode.body)
+	-- Both the normal path and `continue` land here, so closing the iteration's
+	-- captured slots before the condition keeps every iteration's box detached.
 	PatchLoopContinues(Protocol)
+	CloseScope(Protocol, Inner, FirstSlot)
 	local ConditionRegister = self:CompileExpression(Protocol, Inner, ExpressionNode.condition, Inner:Allocate(1))
-	local JumpIdx = Protocol:Emit(Opcodes.CJFALSE, ConditionRegister, 0, 0)
+	-- `repeat ... until Condition` leaves the loop once the condition holds, so the
+	-- true branch is the one that jumps out; falling through runs the next
+	-- iteration.
+	local JumpExit = Protocol:Emit(Opcodes.CJTRUE, ConditionRegister, 0, 0)
 	Protocol:Emit(Opcodes.JUMP, 0, Start, 0)
-	PatchLoopBreaks(Protocol, JumpIdx)
+	PatchLoopBreaks(Protocol, JumpExit)
 end
 
 local function ReferencesLocalName(Node: any, Name: string): boolean
@@ -787,11 +838,13 @@ function Compiler:CompileForNumeric(Protocol: table, ScopeData: table, Expressio
 	if NeedsOwnSlot then
 		Protocol:Emit(Opcodes.MOVE, VariableSlot, BaseVal)
 	end
-	self:CompileStatements(Protocol, Scope.New(ScopeData), ExpressionNode.body)
+	local BodyScope, FirstSlot = OpenScope(ScopeData)
+	self:CompileStatements(Protocol, BodyScope, ExpressionNode.body)
 	PatchLoopContinues(Protocol)
 	if NeedsOwnSlot then
 		Protocol:Emit(Opcodes.CLOSEUPVALUES, VariableSlot)
 	end
+	CloseScope(Protocol, BodyScope, FirstSlot)
 	Protocol:Emit(Opcodes.ADD, BaseVal, BaseVal, BaseVal + 2)
 	Protocol:Emit(Opcodes.JUMP, 0, BodyStart, 0)
 	PatchLoopBreaks(Protocol, JumpExit, JumpExit2)
@@ -847,33 +900,55 @@ function Compiler:CompileForGeneric(Protocol: table, ScopeData: table, Expressio
 		JumpExit = Protocol:Emit(Opcodes.CJFALSE, ControlSlots[1], 0, 0)
 		Protocol:Emit(Opcodes.MOVE, BaseVal + 2, ControlSlots[1])
 	end
-	self:CompileStatements(Protocol, Scope.New(ScopeData), ExpressionNode.body)
+	local BodyScope, FirstSlot = OpenScope(ScopeData)
+	self:CompileStatements(Protocol, BodyScope, ExpressionNode.body)
 	PatchLoopContinues(Protocol)
+	CloseScope(Protocol, BodyScope, FirstSlot)
 	Protocol:Emit(Opcodes.JUMP, 0, BodyStart, 0)
 	PatchLoopBreaks(Protocol, JumpExit)
 end
 
 function Compiler:CompileFunctionDecl(Protocol: table, ScopeData: table, ExpressionNode: table)
-	local SubProtocol = self:NewProtocol(Protocol)
-	if not ExpressionNode.isLocal and ExpressionNode.identifier then
-		local IdentType = ExpressionNode.identifier.type
-		if IdentType == "MemberExpression" then
+	local SubProtocol = self:NewProtocol(Protocol, ScopeData)
+	local Identifier = ExpressionNode.identifier
+	if not ExpressionNode.isLocal and Identifier then
+		if Identifier.type == "MemberExpression" then
 			self:CompileFunctionBody(SubProtocol, ExpressionNode)
 			local NodeType = ScopeData:Allocate(1)
 			Protocol:Emit(Opcodes.CLOSURE, NodeType, SubProtocol.Index)
-			local BaseRegister = self:CompileExpression(Protocol, ScopeData, ExpressionNode.identifier.base, ScopeData:Allocate(1))
+			local BaseRegister = self:CompileExpression(Protocol, ScopeData, Identifier.base, ScopeData:Allocate(1))
 			-- dot and colon method declarations both register the same string key
-			Protocol:Emit(Opcodes.SETFIELD, BaseRegister, NodeType, Protocol:AddString(ExpressionNode.identifier.identifier.name))
+			Protocol:Emit(Opcodes.SETFIELD, BaseRegister, NodeType, Protocol:AddString(Identifier.identifier.name))
 			ScopeData.NextSlot = ScopeData.NextSlot - 1
+		elseif Identifier.isLocal then
+			-- A forward declaration such as `local Name` followed by
+			-- `function Name()` is an assignment to that local: declaring a second
+			-- binding here would leave the forward-declared name nil, and the body
+			-- that captured it would call nil.
+			local TargetKind, ElementIndex = self:Resolve(Protocol, ScopeData, Identifier.name)
+			self:CompileFunctionBody(SubProtocol, ExpressionNode)
+			if TargetKind == "local" then
+				Protocol:Emit(Opcodes.CLOSURE, ElementIndex, SubProtocol.Index)
+			elseif TargetKind == "upval" then
+				local NodeType = ScopeData:Allocate(1)
+				Protocol:Emit(Opcodes.CLOSURE, NodeType, SubProtocol.Index)
+				Protocol:Emit(Opcodes.SETUPVAL, NodeType, ElementIndex)
+				ScopeData.NextSlot = ScopeData.NextSlot - 1
+			else
+				local NodeType = ScopeData:Allocate(1)
+				Protocol:Emit(Opcodes.CLOSURE, NodeType, SubProtocol.Index)
+				Protocol:Emit(Opcodes.SETGLOBAL, NodeType, Protocol:AddString(Identifier.name))
+				ScopeData.NextSlot = ScopeData.NextSlot - 1
+			end
 		else
 			self:CompileFunctionBody(SubProtocol, ExpressionNode)
 			local NodeType = ScopeData:Allocate(1)
 			Protocol:Emit(Opcodes.CLOSURE, NodeType, SubProtocol.Index)
-			Protocol:Emit(Opcodes.SETGLOBAL, NodeType, Protocol:AddString(ExpressionNode.identifier.name))
+			Protocol:Emit(Opcodes.SETGLOBAL, NodeType, Protocol:AddString(Identifier.name))
 			ScopeData.NextSlot = ScopeData.NextSlot - 1
 		end
 	else
-		local Name = ExpressionNode.identifier and ExpressionNode.identifier.name or "_Anonymous"
+		local Name = Identifier and Identifier.name or "_Anonymous"
 		local SlotIndex = ScopeData:Declare(Name)
 		self:CompileFunctionBody(SubProtocol, ExpressionNode)
 		Protocol:Emit(Opcodes.CLOSURE, SlotIndex, SubProtocol.Index)

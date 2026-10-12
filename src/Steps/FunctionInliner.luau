@@ -99,16 +99,78 @@ local function is_recursive(Function: table): boolean
     return Recursive
 end
 
-local function count_calls(Ast: table): table
-    local Counts = {}
+-- Collects the identifiers the parser marked as local declarations, so a usage
+-- count can tell a declaration apart from a reference to it.
+local function collect_declarations(Ast: table): { [table]: boolean }
+    local Declarations = {}
+
+    local function mark_identifier(Node: any)
+        if is_node(Node) and Node.type == "Identifier" and Node.isLocal then
+            Declarations[Node] = true
+        end
+    end
+
+    local function mark_variables(Variables: { any }?)
+        for _, Variable in next, Variables or {} do
+            mark_identifier(Variable)
+        end
+    end
+
     walk(Ast, function(Node: table)
-        local Base = Node.type == "CallExpression" and Node.base
-        if is_node(Base) and Base.type == "Identifier" and Base.name then
-            local Name = Base.name
-            Counts[Name] = (Counts[Name] or 0) + 1
+        local NodeType = Node.type
+        if NodeType == "LocalStatement" then
+            mark_variables(Node.variables)
+        elseif NodeType == "FunctionDeclaration" or NodeType == "FunctionExpression" then
+            if Node.isLocal then
+                mark_identifier(Node.identifier)
+            end
+            mark_variables(Node.parameters)
+        elseif NodeType == "NumericForStatement" then
+            mark_identifier(Node.variable)
+        elseif NodeType == "GenericForStatement" then
+            mark_variables(Node.variables)
         end
     end)
-    return Counts
+
+    return Declarations
+end
+
+-- Counts, per local name, how often it is declared, referenced and called. The
+-- inliner matches functions by name, so a name is only safe to inline when it is
+-- declared exactly once and every reference to it is a local call: a global call
+-- of the same name, or a reference that hands the function somewhere (such as a
+-- callback argument), has to keep the declaration alive.
+local function collect_name_usage(Ast: table): { [string]: any }
+    local DeclarationNodes = collect_declarations(Ast)
+    local Usage = {}
+
+    local function record(Name: string): table
+        local Entry = Usage[Name]
+        if Entry == nil then
+            Entry = { Declarations = 0, References = 0, Calls = 0 }
+            Usage[Name] = Entry
+        end
+        return Entry
+    end
+
+    walk(Ast, function(Node: table)
+        if Node.type == "Identifier" and Node.isLocal then
+            local Entry = record(Node.name)
+            if DeclarationNodes[Node] then
+                Entry.Declarations += 1
+            else
+                Entry.References += 1
+            end
+            return
+        end
+
+        local Base = Node.type == "CallExpression" and Node.base
+        if is_node(Base) and Base.type == "Identifier" and Base.isLocal then
+            record(Base.name).Calls += 1
+        end
+    end)
+
+    return Usage
 end
 
 local function is_called_in_loop(Ast: table, Name: string): boolean
@@ -194,6 +256,10 @@ local function make_inline_call(Call: table, Function: table): table
         base = InlineFunction,
         arguments = clone(Call.arguments),
         loc = Call.loc,
+        -- The wrapper is still a call, so it has to keep the call site's
+        -- parentheses: `(F())` truncates the result to one value and that has to
+        -- survive the rewrite.
+        inParens = Call.inParens,
     }
 end
 
@@ -230,7 +296,74 @@ local function make_inline_expression(Call: table, Function: table): table
 
     substitute(Expression)
     Expression.loc = Call.loc
+    -- Keep the call site's parentheses: `(F())` truncates the result to one value.
+    Expression.inParens = Call.inParens or Expression.inParens
     return Expression
+end
+
+-- A parenthesized expression is truncated to one value, so a call site wrapped in
+-- parentheses must not be treated as expanding even when the expression inside
+-- would expand.
+local function is_multi_value(Node: any): boolean
+    if not is_node(Node) or Node.inParens then
+        return false
+    end
+    local NodeType = Node.type
+    return NodeType == "CallExpression"
+        or NodeType == "MemberCallExpression"
+        or NodeType == "StringCallExpression"
+        or NodeType == "VarargLiteral"
+end
+
+local function body_uses_vararg(Function: table): boolean
+    local UsesVararg = false
+    walk(Function.Function.body, function(Node: table)
+        if Node.type == "VarargLiteral" then
+            UsesVararg = true
+        end
+    end)
+    return UsesVararg
+end
+
+local function named_parameter_count(Function: table): number
+    local Count = 0
+    for _, Parameter in next, Function.Function.parameters or {} do
+        if Parameter.type == "Identifier" then
+            Count += 1
+        end
+    end
+    return Count
+end
+
+-- Splicing the returned expression in place of the call is only equivalent to
+-- calling the function when nothing about the call's arity is lost: the body has
+-- to return exactly one value, must not read `...` (it belongs to the enclosing
+-- function, not to the inlined one), and every named parameter needs an argument
+-- that yields exactly one value, or the parameter would read an expanded tail.
+-- A statement call also has to stay a call, since a bare expression is not a
+-- statement. Everything else keeps the call wrapper, which is always faithful.
+local function can_splice_expression(Call: table, Function: table): boolean
+    local Body = Function.Function.body or {}
+    if #Body ~= 1 or Body[1].type ~= "ReturnStatement" then
+        return false
+    end
+    local Returns = Body[1].arguments or {}
+    if #Returns ~= 1 or is_multi_value(Returns[1]) then
+        return false
+    end
+    if body_uses_vararg(Function) then
+        return false
+    end
+    local Arguments = Call.arguments or {}
+    if #Arguments ~= named_parameter_count(Function) then
+        return false
+    end
+    for _, Argument in next, Arguments do
+        if is_multi_value(Argument) then
+            return false
+        end
+    end
+    return true
 end
 
 local function replace_calls(Node: any, Function: table)
@@ -240,8 +373,10 @@ local function replace_calls(Node: any, Function: table)
 
     for Key, Child in next, Node do
         if Key ~= "globals" and Key ~= "comments" and Key ~= "loc" and is_node(Child) then
-            if is_call_to(Child, Function.Name) then
+            if is_call_to(Child, Function.Name) and Child.base.isLocal then
                 Node[Key] = is_simple_function(Function)
+                    and Node.type ~= "CallStatement"
+                    and can_splice_expression(Child, Function)
                     and make_inline_expression(Child, Function)
                     or make_inline_call(Child, Function)
             else
@@ -253,23 +388,27 @@ end
 
 function FunctionInliner.process(Ast: table): table
     local Functions = find_functions(Ast)
-    local CallCounts = count_calls(Ast)
+    local Usage = collect_name_usage(Ast)
 
     for FunctionIndex = #Functions, 1, -1 do
         local Function = Functions[FunctionIndex]
         Function.Recursive = is_recursive(Function)
         if not Function.Recursive then
-            Function.CallCount = CallCounts[Function.Name] or 0
+            local Entry = Usage[Function.Name]
+            Function.Inlinable = Entry ~= nil
+                and Entry.Declarations == 1
+                and Entry.Calls == 1
+                and Entry.References == Entry.Calls
             Function.CalledInLoop = is_called_in_loop(Ast, Function.Name)
         else
-            Function.CallCount = 0
+            Function.Inlinable = false
             Function.CalledInLoop = false
         end
     end
 
     for FunctionIndex = #Functions, 1, -1 do
         local Function = Functions[FunctionIndex]
-        if Function.CallCount == 1 and (not Function.CalledInLoop or is_simple_function(Function)) then
+        if Function.Inlinable and (not Function.CalledInLoop or is_simple_function(Function)) then
             remove_function(Function)
             replace_calls(Ast, Function)
         end
