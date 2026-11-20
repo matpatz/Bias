@@ -3,15 +3,18 @@ import {
   ArrowRight,
   BookText,
   Check,
+  ChevronDown,
   Cpu,
   GitBranch,
+  HelpCircle,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
+  Terminal,
   Webhook,
   X,
   Zap,
@@ -28,6 +31,7 @@ const docsHref = "#/docs"
 const NAV_LINKS = [
   { label: "Features", href: "#features" },
   { label: "Pricing", href: "#pricing" },
+  { label: "FAQ", href: "#faq" },
   { label: "Docs", href: docsHref },
   { label: "Dashboard", href: "#/dashboard/overview" },
 ]
@@ -42,44 +46,82 @@ type Feature = {
 const FEATURES: Feature[] = [
   {
     icon: Cpu,
-    title: "Virtualization",
-    description: "Compile your script into a custom virtual machine bundle, unique to every build.",
+    title: "VM Bytecode Virtualization",
+    description: "Compiles your Luau script into a proprietary instruction set executed by a unique virtual machine generated per build.",
   },
   {
     icon: GitBranch,
-    title: "Control flow flattening",
-    description: "Flatten branches and loops into an opaque state machine that dissolves the structure of your code.",
+    title: "Control Flow Flattening",
+    description: "Dissolves branches, loops, and function bodies into an opaque state machine that destroys the logical structure of your code.",
   },
   {
-    icon: Zap,
-    title: "Built-in optimizations",
-    description: "An IR toolchain folds constants and eliminates dead code before obfuscation even begins.",
+    icon: Lock,
+    title: "String & Constant Encryption",
+    description: "Encrypts all string literals and constants at rest. Values are decrypted only in memory during execution.",
   },
   {
     icon: ShieldCheck,
-    title: "Environment checks",
-    description: "Lock your script behind instrumentation aimed at debuggers and environment logging tools.",
+    title: "Anti-Tamper & Environment Checks",
+    description: "Hardened runtime checks detect debuggers, hook injectors, and environment inspection common in Roblox executor tools.",
     badge: "Paid",
   },
   {
-    icon: Sparkles,
-    title: "Minify & Prettify",
-    description: "Fold constants and strip dead code with Bias's value-folding toolchain, for free.",
+    icon: Zap,
+    title: "Built-in IR Optimizations",
+    description: "An AST-level optimization toolchain folds constants and eliminates dead code before obfuscation begins.",
   },
   {
     icon: SlidersHorizontal,
-    title: "Fully customizable",
-    description: "Fine-tune nearly every stage of the pipeline with a large collection of macros.",
+    title: "Dual VM Modes & Macros",
+    description: "Choose between Bastion (maximum security) and Fox (performance-first) VM engines with deep macro configuration.",
   },
   {
     icon: Webhook,
-    title: "Web API",
-    description: "A simple, elegant HTTP API for automated pipelines and integrations.",
+    title: "Web API for CI/CD",
+    description: "A simple, powerful HTTP API to automate Luau script obfuscation directly in your game deployment pipeline.",
   },
   {
     icon: RefreshCw,
-    title: "Drop-in replacement",
-    description: "Macro aliases let Bias stand in for other obfuscators with no changes to your scripts.",
+    title: "Drop-in Macro Aliases",
+    description: "Macro aliases let Bias act as a drop-in replacement for Luraph and Ironbrew with zero changes to your scripts.",
+  },
+]
+
+type FaqItem = {
+  question: string
+  answer: string
+}
+
+const FAQS: FaqItem[] = [
+  {
+    question: "What is Bias?",
+    answer:
+      "Bias is a next-generation Luau obfuscator built specifically for the Roblox platform. It protects your Roblox Studio game scripts and executor scripts by compiling source code into a uniquely-generated virtual machine with control-flow flattening, string encryption, and anti-tamper instrumentation.",
+  },
+  {
+    question: "How do I obfuscate a Roblox script?",
+    answer:
+      "Create a free account at usebias.win, paste your Luau script into the online Studio editor, choose your desired protection settings (such as Bastion or Fox VM modes), and click Obfuscate. The protected output is fully self-contained and drops directly back into Roblox Studio.",
+  },
+  {
+    question: "Does Bias work with both Roblox Studio and executor scripts?",
+    answer:
+      "Yes. Bias generates 100% valid, standalone Luau that runs anywhere standard Luau is supported — including Roblox Studio ServerScripts, LocalScripts, ModuleScripts, and modern Roblox executor environments.",
+  },
+  {
+    question: "How does Luau VM bytecode virtualization work?",
+    answer:
+      "Instead of superficial identifier renaming, Bias compiles your Luau AST into a custom bytecode representation and generates a unique, one-off virtual machine to interpret it. The original code structure and logic are never present in the output, neutralizing static decompilers and pattern scanners.",
+  },
+  {
+    question: "How is Bias different from Luraph or Ironbrew?",
+    answer:
+      "Bias generates a unique VM per build with grouped dispatch buckets, prototype-specific opcode keys, and variable-width field decoding. It also features dual VM modes (Bastion for maximum hardening, Fox for high performance), drop-in macro compatibility, and a dedicated Web API for CI/CD automation.",
+  },
+  {
+    question: "Is Bias free to use?",
+    answer:
+      "Yes. Bias includes a generous free tier with 31 obfuscations per month and a 400,000-character script limit with no credit card required. Paid plans start at $7/month for higher limits and automated Web API access.",
   },
 ]
 
@@ -240,20 +282,20 @@ export default function LandingPage() {
           <div className="mx-auto max-w-3xl py-24 text-center">
             <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/70">
               <Zap className="size-3.5 text-white/60" />
-              Next-generation Luau obfuscation
+              Luau Obfuscator for Roblox
             </span>
             <h1 className="bg-gradient-to-br from-white via-[oklch(0.967_0.001_286.375)] to-[oklch(0.705_0.015_286.067)] bg-clip-text text-5xl font-semibold leading-[1.05] tracking-tight text-transparent sm:text-6xl">
-              Next-generation
+              The most powerful
               <br />
-              Luau obfuscation
+              Luau obfuscator
             </h1>
-            <p className="mx-auto mt-6 max-w-[576px] text-lg text-muted-foreground">
-              Bias is a mid, robust obfuscator for Luau. Lightweight and affordable, without compromise.
+            <p className="mx-auto mt-6 max-w-[620px] text-lg text-muted-foreground">
+              Protect Roblox Studio scripts and executor scripts with AST-level VM bytecode virtualization, control-flow flattening, and string encryption. Built natively in Luau.
             </p>
             <div className="mt-8 flex items-center justify-center gap-3">
               <Button asChild size="lg" className="h-10 rounded-md px-6 text-sm">
                 <a href={getStartedHref}>
-                  Get started
+                  Get started free
                   <ArrowRight />
                 </a>
               </Button>
@@ -270,7 +312,7 @@ export default function LandingPage() {
               <h2 className="text-4xl font-semibold tracking-tight text-white">Protection without compromise</h2>
               <p className="mt-4 text-lg text-muted-foreground">
                 We offer a truly robust suite of features to bring you best-of-class protections while enabling you to
-                fine-tune them to better fit your script.
+                fine-tune them to better fit your Roblox scripts.
               </p>
               <Button asChild variant="ghost" className="mt-6 px-0 text-white hover:bg-transparent hover:text-white/80">
                 <a href={getStartedHref}>
@@ -298,6 +340,56 @@ export default function LandingPage() {
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{feature.description}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-t border-white/10 px-6 py-20">
+          <div className="mx-auto max-w-6xl">
+            <div className="grid gap-8 lg:grid-cols-2 lg:items-center">
+              <div>
+                <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/70">
+                  <Terminal className="size-3.5 text-white/60" />
+                  Roblox Ecosystem
+                </span>
+                <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+                  Built for Roblox Studio & Executor Scripts
+                </h2>
+                <p className="mt-4 text-base leading-relaxed text-muted-foreground">
+                  Bias compiles source code into self-contained Luau runtimes that execute natively in any standard Luau environment. Whether you are publishing commercial game systems in Roblox Studio or distributing protected client-side scripts, Bias guarantees seamless compatibility.
+                </p>
+                <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="rounded-lg border border-white/10 bg-card p-4">
+                    <h3 className="text-sm font-semibold text-white">Roblox Studio Ready</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      Full support for ServerScripts, LocalScripts, and ModuleScripts. Directly droppable back into your project.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-card p-4">
+                    <h3 className="text-sm font-semibold text-white">Executor Compatible</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      Reliably runs in modern Luau executor environments with anti-tamper safeguards against hook injectors.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-card/60 p-6 backdrop-blur">
+                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
+                    <span className="size-2.5 rounded-full bg-emerald-500/80" />
+                    Obfuscated Output Architecture
+                  </div>
+                  <span className="text-xs text-muted-foreground">Luau VM Runtime</span>
+                </div>
+                <div className="mt-4 space-y-2 text-xs font-mono text-white/80">
+                  <p className="text-muted-foreground">-- 1. AST-level constant folding & dead-code pruning</p>
+                  <p className="text-muted-foreground">-- 2. Control-flow flattening with state-machine dispatch</p>
+                  <p className="text-muted-foreground">-- 3. VM bytecode virtualization with unique build VM</p>
+                  <div className="mt-3 rounded bg-black/40 p-3 text-emerald-400">
+                    <code>((function(...)local _VM=&#123;...&#125; return _VM.Run(...)end)(...))</code>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -348,6 +440,41 @@ export default function LandingPage() {
             </div>
           </div>
         </section>
+
+        <section id="faq" className="scroll-mt-20 border-t border-white/10 px-6 py-24">
+          <div className="mx-auto max-w-4xl">
+            <div className="mb-12 text-center">
+              <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/70">
+                <HelpCircle className="size-3.5 text-white/60" />
+                Frequently Asked Questions
+              </span>
+              <h2 className="text-4xl font-semibold tracking-tight text-white">
+                Frequently asked questions about Luau obfuscation
+              </h2>
+              <p className="mx-auto mt-4 max-w-xl text-lg text-muted-foreground">
+                Everything you need to know about protecting your Roblox scripts, VM bytecode virtualization, and pricing.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {FAQS.map((faq, index) => (
+                <details
+                  key={faq.question}
+                  className="group rounded-xl border border-white/10 bg-card transition-colors hover:border-white/20 open:border-white/25"
+                  {...(index === 0 ? { open: true } : {})}
+                >
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-base font-semibold text-white transition-colors [&::-webkit-details-marker]:hidden">
+                    <span>{faq.question}</span>
+                    <ChevronDown className="size-5 shrink-0 text-white/60 transition-transform duration-200 group-open:rotate-180 group-open:text-white" />
+                  </summary>
+                  <div className="border-t border-white/5 px-5 pb-5 pt-3 text-sm leading-relaxed text-muted-foreground">
+                    <p>{faq.answer}</p>
+                  </div>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
       </main>
 
       <footer className="border-t border-white/10 px-6 py-12">
@@ -355,7 +482,7 @@ export default function LandingPage() {
           <div className="max-w-xs">
             <Brand />
             <p className="mt-3 text-sm text-muted-foreground">
-              A powerful, robust obfuscator for Luau. Lightweight and affordable, without compromise.
+              A powerful Luau obfuscator for Roblox. Protect Studio game scripts and executor scripts with AST-level VM bytecode virtualization.
             </p>
           </div>
 
@@ -376,6 +503,11 @@ export default function LandingPage() {
                 <li>
                   <a href="#pricing" className="transition-colors hover:text-white">
                     Pricing
+                  </a>
+                </li>
+                <li>
+                  <a href="#faq" className="transition-colors hover:text-white">
+                    FAQ
                   </a>
                 </li>
                 <li>

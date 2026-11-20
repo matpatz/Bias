@@ -1,7 +1,5 @@
 # Contributing
 
-Thanks for wanting to contribute! Before you write any code, read through this guide and match the existing conventions.
-
 ## Code Style
 
 The most important rule: **analyze the codebase and copy its flow.** Read how existing modules are written, then mirror that style in your changes.

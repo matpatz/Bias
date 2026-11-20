@@ -138,7 +138,9 @@ export default function Dashboard() {
 
         <main className="min-w-0 flex-1 overflow-y-auto">
           {view === "overview" ? <OverviewView user={user} data={data} /> : null}
-          {view === "studio" ? <StudioView planLabel={planInfo.label} charLimit={planInfo.charLimit} /> : null}
+          {view === "studio" ? (
+            <StudioView planLabel={planInfo.label} charLimit={planInfo.charLimit} onChanged={data.reload} />
+          ) : null}
           {view === "docs" ? <DocsView /> : null}
           {view === "api-keys" ? <ApiKeysView data={data} /> : null}
           {view === "billing" ? <BillingView user={user} data={data} onChanged={data.reload} /> : null}

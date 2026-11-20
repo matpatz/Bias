@@ -208,7 +208,15 @@ function SubOptionControl({
   )
 }
 
-export default function StudioView({ planLabel, charLimit }: { planLabel: string; charLimit: number }) {
+export default function StudioView({
+  planLabel,
+  charLimit,
+  onChanged,
+}: {
+  planLabel: string
+  charLimit: number
+  onChanged?: () => void
+}) {
   const [source, setSource] = useState(initialSource)
   const [output, setOutput] = useState("")
   const [stepOverrides, setStepOverrides] = useState<StepOverridesState>(defaultStepOverrides)
@@ -461,6 +469,9 @@ export default function StudioView({ planLabel, charLimit }: { planLabel: string
       toast.error("Obfuscation failed")
     } finally {
       setActiveJob("idle")
+      // The server records usage for every attempt that reaches the API, so
+      // refresh the dashboard counts (header + Overview) after each one.
+      onChanged?.()
     }
   }
 
