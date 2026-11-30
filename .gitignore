@@ -44,3 +44,10 @@ a.py
 
 # Diagnostic scratch inside web/scripts
 web/scripts/diag-entry.luau
+
+# Third-party samples used for local comparison only - not ours to publish.
+COMPETITORS/
+input-tests/
+
+# Local API smoke script (contains a real API key - never commit).
+misc/api-test.py

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react"
 import {
   ArrowRight,
   BookText,
-  Check,
+  // Check is only used by the commented-out pricing section.
+  // Check,
   ChevronDown,
   Cpu,
   GitBranch,
@@ -21,16 +22,19 @@ import {
 } from "lucide-react"
 
 import { BrandMark } from "@/components/BrandMark"
+import { OUTPUT_SNIPPET } from "@/components/landingOutput"
 import { Button } from "@/components/ui/button"
 import PrivacySettingsLink from "@/components/PrivacySettingsLink"
 import { useAuth } from "@/lib/auth"
 import { cn } from "@/lib/utils"
 
 const docsHref = "#/docs"
+const bannerUrl = `${import.meta.env.BASE_URL}assets/banner.jpg`
 
 const NAV_LINKS = [
   { label: "Features", href: "#features" },
-  { label: "Pricing", href: "#pricing" },
+  // Pricing is disabled while Bias is free.
+  // { label: "Pricing", href: "#pricing" },
   { label: "FAQ", href: "#faq" },
   { label: "Docs", href: docsHref },
   { label: "Dashboard", href: "#/dashboard/overview" },
@@ -116,48 +120,50 @@ const FAQS: FaqItem[] = [
   {
     question: "How is Bias different from Luraph or Ironbrew?",
     answer:
-      "Bias generates a unique VM per build with grouped dispatch buckets, prototype-specific opcode keys, and variable-width field decoding. It also features dual VM modes (Bastion for maximum hardening, Fox for high performance), drop-in macro compatibility, and a dedicated Web API for CI/CD automation.",
+      "It would be a lie to say Bias is better than Luraph or Ironbrew, but our price is unmatched. We guarantee 62 free obfuscations at zero cost. In time, Bias will become stronger with upcoming updates.",
   },
   {
     question: "Is Bias free to use?",
     answer:
-      "Yes. Bias includes a generous free tier with 31 obfuscations per month and a 400,000-character script limit with no credit card required. Paid plans start at $7/month for higher limits and automated Web API access.",
+      "Yes. Bias is free while we are in launch: every account gets 62 obfuscations per month and a 10,000,000-character script limit, with no credit card required.",
   },
 ]
 
-type Plan = {
-  name: string
-  price: number
-  tagline: string
-  features: string[]
-  cta: string
-  highlight?: boolean
-}
-
-const PLANS: Plan[] = [
-  {
-    name: "Free",
-    price: 0,
-    tagline: "Make an account and get started",
-    features: ["31 obfuscations / month", "400,000 character limit", "Top-ups from $0.80"],
-    cta: "Get started",
-  },
-  {
-    name: "Basic",
-    price: 7,
-    tagline: "Perfect for hobbyists and small teams",
-    features: ["Web API", "62 obfuscations / month", "10,000,000 character limit", "Top-ups from $0.30"],
-    cta: "Get Basic",
-    highlight: true,
-  },
-  {
-    name: "Plus",
-    price: 14,
-    tagline: "For high usage users and large teams",
-    features: ["Web API", "80 obfuscations / month", "25,000,000 character limit", "Top-ups from $0.15"],
-    cta: "Get Plus",
-  },
-]
+// Pricing is disabled while Bias is free. Restore this type, the PLANS list, and
+// the pricing section below when paid plans launch.
+// type Plan = {
+//   name: string
+//   price: number
+//   tagline: string
+//   features: string[]
+//   cta: string
+//   highlight?: boolean
+// }
+//
+// const PLANS: Plan[] = [
+//   {
+//     name: "Free",
+//     price: 0,
+//     tagline: "Make an account and get started",
+//     features: ["31 obfuscations / month", "400,000 character limit", "Top-ups from $0.80"],
+//     cta: "Get started",
+//   },
+//   {
+//     name: "Basic",
+//     price: 7,
+//     tagline: "Perfect for hobbyists and small teams",
+//     features: ["Web API", "62 obfuscations / month", "10,000,000 character limit", "Top-ups from $0.30"],
+//     cta: "Get Basic",
+//     highlight: true,
+//   },
+//   {
+//     name: "Plus",
+//     price: 14,
+//     tagline: "For high usage users and large teams",
+//     features: ["Web API", "80 obfuscations / month", "25,000,000 character limit", "Top-ups from $0.15"],
+//     cta: "Get Plus",
+//   },
+// ]
 
 function Brand({ onClick }: { onClick?: () => void }) {
   return (
@@ -278,32 +284,39 @@ export default function LandingPage() {
       </header>
 
       <main>
-        <section className="landing-hero-bg relative flex min-h-[85vh] items-center justify-center overflow-hidden px-6 pt-16">
-          <div className="mx-auto max-w-3xl py-24 text-center">
-            <span className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/70">
-              <Zap className="size-3.5 text-white/60" />
-              Luau Obfuscator for Roblox
-            </span>
-            <h1 className="bg-gradient-to-br from-white via-[oklch(0.967_0.001_286.375)] to-[oklch(0.705_0.015_286.067)] bg-clip-text text-5xl font-semibold leading-[1.05] tracking-tight text-transparent sm:text-6xl">
+        <section className="landing-hero flex items-center justify-center px-6 pt-16">
+          <div
+            className="landing-hero__backdrop"
+            style={{ backgroundImage: `url("${bannerUrl}")` }}
+            aria-hidden="true"
+          />
+
+          <div className="landing-hero__inner mx-auto w-full max-w-3xl text-center">
+            <h1 className="landing-hero__title">
               The most powerful
               <br />
               Luau obfuscator
             </h1>
-            <p className="mx-auto mt-6 max-w-[620px] text-lg text-muted-foreground">
-              Protect Roblox Studio scripts and executor scripts with AST-level VM bytecode virtualization, control-flow flattening, and string encryption. Built natively in Luau.
+
+            <p className="landing-hero__sub mx-auto">
+              Protect Roblox Studio scripts and executor scripts with AST-level VM bytecode virtualization, control-flow
+              flattening, and string encryption. Built natively in Luau.
             </p>
-            <div className="mt-8 flex items-center justify-center gap-3">
-              <Button asChild size="lg" className="h-10 rounded-md px-6 text-sm">
-                <a href={getStartedHref}>
-                  Get started free
-                  <ArrowRight />
-                </a>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="h-10 rounded-md border-white/20 px-6 text-sm">
-                <a href="#features">Explore features</a>
-              </Button>
+
+            <div className="landing-hero__actions">
+              <a href={getStartedHref} className="bias-button bias-button--solid">
+                Get started free
+                <ArrowRight className="size-4" />
+              </a>
+              <a href="#features" className="bias-button bias-button--ghost">
+                Explore features
+              </a>
             </div>
+
+            <p className="landing-hero__note">No credit card required — 62 obfuscations free every month.</p>
           </div>
+
+          <div className="landing-hero__trim" aria-hidden="true" />
         </section>
 
         <section id="features" className="scroll-mt-20 px-6 py-24">
@@ -377,23 +390,20 @@ export default function LandingPage() {
                 <div className="flex items-center justify-between border-b border-white/10 pb-3">
                   <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
                     <span className="size-2.5 rounded-full bg-emerald-500/80" />
-                    Obfuscated Output Architecture
+                    Output
                   </div>
                   <span className="text-xs text-muted-foreground">Luau VM Runtime</span>
                 </div>
-                <div className="mt-4 space-y-2 text-xs font-mono text-white/80">
-                  <p className="text-muted-foreground">-- 1. AST-level constant folding & dead-code pruning</p>
-                  <p className="text-muted-foreground">-- 2. Control-flow flattening with state-machine dispatch</p>
-                  <p className="text-muted-foreground">-- 3. VM bytecode virtualization with unique build VM</p>
-                  <div className="mt-3 rounded bg-black/40 p-3 text-emerald-400">
-                    <code>((function(...)local _VM=&#123;...&#125; return _VM.Run(...)end)(...))</code>
-                  </div>
-                </div>
+                <pre className="mt-4 max-h-64 overflow-hidden whitespace-pre-wrap break-all rounded bg-black/40 p-3 font-mono text-xs leading-relaxed text-emerald-400/90">
+                  {OUTPUT_SNIPPET}
+                </pre>
               </div>
             </div>
           </div>
         </section>
 
+        {/* Pricing is disabled while Bias is free. Restore this section (with the
+            Plan type, PLANS list, and nav/footer links above) when plans launch.
         <section id="pricing" className="scroll-mt-20 px-6 py-24">
           <div className="mx-auto max-w-6xl">
             <div className="mb-12 text-center">
@@ -440,6 +450,7 @@ export default function LandingPage() {
             </div>
           </div>
         </section>
+        */}
 
         <section id="faq" className="scroll-mt-20 border-t border-white/10 px-6 py-24">
           <div className="mx-auto max-w-4xl">
@@ -452,7 +463,7 @@ export default function LandingPage() {
                 Frequently asked questions about Luau obfuscation
               </h2>
               <p className="mx-auto mt-4 max-w-xl text-lg text-muted-foreground">
-                Everything you need to know about protecting your Roblox scripts, VM bytecode virtualization, and pricing.
+                Everything you need to know about protecting your Roblox scripts and VM bytecode virtualization.
               </p>
             </div>
 
@@ -500,11 +511,13 @@ export default function LandingPage() {
                     Features
                   </a>
                 </li>
+                {/* Pricing is disabled while Bias is free.
                 <li>
                   <a href="#pricing" className="transition-colors hover:text-white">
                     Pricing
                   </a>
                 </li>
+                */}
                 <li>
                   <a href="#faq" className="transition-colors hover:text-white">
                     FAQ

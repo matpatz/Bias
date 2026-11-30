@@ -51,10 +51,12 @@ export default function LegalPage() {
                     <span className="text-white/90">Obfuscation content.</span> The Lua source scripts you submit for
                     obfuscation, along with the resulting output. We process this content solely to provide the Service.
                   </li>
+                  {/* Purchasing is disabled while Bias is free.
                   <li>
                     <span className="text-white/90">Transaction &amp; Billing data.</span> Purchase history for plans and top-up
                     tokens, including token counts, purchase amounts, and timestamps.
                   </li>
+                  */}
                   <li>
                     <span className="text-white/90">Usage data.</span> We track obfuscation request counts and character
                     usage to enforce plan limits and display your usage.
@@ -69,7 +71,7 @@ export default function LegalPage() {
               <section>
                 <h3 className="text-base font-semibold text-white">3. How We Use Your Information</h3>
                 <p>
-                  We use your information to: provide and maintain the Service; process transactions and manage your account;
+                  We use your information to: provide and maintain the Service; manage your account;
                   enforce usage limits and plans; secure your account; respond to your requests; and improve, analyze, and protect the Service.
                 </p>
               </section>
@@ -197,6 +199,7 @@ export default function LegalPage() {
                 </ul>
               </section>
 
+              {/* Purchasing is disabled while Bias is free.
               <section>
                 <h3 className="text-base font-semibold text-white">4. Subscriptions, Payments &amp; Refunds</h3>
                 <p>
@@ -205,6 +208,7 @@ export default function LegalPage() {
                   and top-up tokens are final and non-refundable, except where required by mandatory applicable consumer protection law.
                 </p>
               </section>
+              */}
 
               <section>
                 <h3 className="text-base font-semibold text-white">5. Intellectual Property Rights</h3>

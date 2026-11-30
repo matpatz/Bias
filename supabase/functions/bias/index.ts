@@ -45,8 +45,9 @@ const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? ""
 
 // Script size cap. wasmoon (WASM) is fast enough for the full pipeline (incl.
-// Vmify); this just matches the free plan's 400k char limit. Very large scripts
-// may still hit the platform's CPU limit (546 WORKER_RESOURCE_LIMIT).
+// Vmify); this is the server's own budget, tighter than any plan's char limit.
+// Very large scripts may still hit the platform's CPU limit
+// (546 WORKER_RESOURCE_LIMIT).
 const SERVER_MAX_SCRIPT_CHARS = 400_000
 
 const PLANS: Record<
@@ -403,7 +404,9 @@ async function authenticate(request: Request): Promise<{ authed: Authed } | { er
 
   const profileResult = await supabaseFetch(`profiles?select=plan,extra_obfuscations&user_id=eq.${userId}`, { method: "GET" })
   const profile = Array.isArray(profileResult.data) ? (profileResult.data[0] as Record<string, unknown> | undefined) : undefined
-  const plan = typeof profile?.plan === "string" ? profile.plan : "free"
+  // Purchasing is disabled while the site is free, so a missing profile falls
+  // back to the plan every account starts on.
+  const plan = typeof profile?.plan === "string" ? profile.plan : "basic"
   const extraObfuscations = typeof profile?.extra_obfuscations === "number" ? profile.extra_obfuscations : 0
 
   const now = new Date()
@@ -432,7 +435,7 @@ function recordUsage(userId: string): void {
 }
 
 function checkLimits(authed: Authed, source: string): { error?: Response } {
-  const plan = PLANS[authed.plan] ?? PLANS.free
+  const plan = PLANS[authed.plan] ?? PLANS.basic
   const quota = plan.monthly + authed.extraObfuscations
   if (authed.monthUsed >= quota) {
     return { error: json({ error: "Monthly quota reached, or you are being rate limited." }, 429) }
@@ -444,7 +447,7 @@ function checkLimits(authed: Authed, source: string): { error?: Response } {
 }
 
 function enforceUserRateLimit(authed: Authed, action: "obf" | "minify" | "account"): Response | null {
-  const plan = PLANS[authed.plan] ?? PLANS.free
+  const plan = PLANS[authed.plan] ?? PLANS.basic
   const limit =
     action === "obf" ? plan.obfPerMinute : action === "minify" ? plan.minifyPerMinute : ACCOUNT_LIMIT_PER_MINUTE
   const result = userRateLimiter.allow(`${authed.userId}:${action}`, limit, 60_000)
@@ -569,7 +572,7 @@ async function handleAccount(authed: Authed): Promise<Response> {
   } catch {
     // email is best-effort
   }
-  const plan = PLANS[authed.plan] ?? PLANS.free
+  const plan = PLANS[authed.plan] ?? PLANS.basic
   const quota = plan.monthly + authed.extraObfuscations
   const now = new Date()
   const nextMonth = new Date(now.getUTCFullYear(), now.getUTCMonth() + 1, 1).toISOString()

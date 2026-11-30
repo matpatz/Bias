@@ -1,19 +1,23 @@
-import { useEffect, useState } from "react"
 import type { User } from "@supabase/supabase-js"
-import { Check, Coins, Loader2 } from "lucide-react"
-import { toast } from "sonner"
 
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+// Purchasing is commented out while Bias is free. Restore these imports together
+// with the Top Ups and Plans sections and the purchase dialog below.
+// import { useEffect, useState } from "react"
+// import { Check, Coins, Loader2 } from "lucide-react"
+// import { toast } from "sonner"
+// import { Button } from "@/components/ui/button"
+// import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+// import { Input } from "@/components/ui/input"
+// import { Label } from "@/components/ui/label"
+// import { formatCents } from "@/lib/plans"
+// import { buyTopup, listTopups, type TopupRow } from "@/lib/topups"
+
 import type { DashboardData } from "@/lib/dashboardData"
-import { formatCents, PLANS, type PlanName } from "@/lib/plans"
-import { buyTopup, listTopups, type TopupRow } from "@/lib/topups"
+import { PLANS } from "@/lib/plans"
 import { cn } from "@/lib/utils"
 
-/** Hard ceiling on top-up token balance, enforced server-side in buy_topup. */
-const MAX_TOKEN_BALANCE = 2000
+// /** Hard ceiling on top-up token balance, enforced server-side in buy_topup. */
+// const MAX_TOKEN_BALANCE = 2000
 
 function ProgressBar({ used, total }: { used: number; total: number }) {
   const pct = total > 0 ? Math.min(100, Math.round((used / total) * 100)) : 0
@@ -27,65 +31,59 @@ function ProgressBar({ used, total }: { used: number; total: number }) {
   )
 }
 
-export default function BillingView({
-  user,
-  data,
-  onChanged,
-}: {
-  user: User
-  data: DashboardData
-  onChanged: () => void
-}) {
-  const currentPlan = data.plan
-  const planInfo = PLANS[currentPlan]
-  const plans: PlanName[] = ["free", "basic", "plus"]
-
-  const [topups, setTopups] = useState<TopupRow[]>([])
-  const [tokens, setTokens] = useState(1)
-  const [confirming, setConfirming] = useState(false)
-  const [buying, setBuying] = useState(false)
-
-  useEffect(() => {
-    if (!user.id) {
-      return
-    }
-    void listTopups(user.id)
-      .then(setTopups)
-      .catch(() => {
-        /* best-effort */
-      })
-  }, [user.id, data.extraObfuscations])
-
-  const totalPriceCents = tokens * planInfo.tokenPriceCents
+export default function BillingView({ user, data }: { user: User; data: DashboardData }) {
+  const planInfo = PLANS[data.plan]
   const used = data.monthCount
   const quota = data.monthlyQuota
-  const remainingTokens = Math.max(0, MAX_TOKEN_BALANCE - data.extraObfuscations)
-  const maxBuyable = Math.min(100, remainingTokens)
 
-  async function confirmPurchase() {
-    if (tokens < 1) {
-      toast.error("Enter at least 1 token")
-      return
-    }
-    setBuying(true)
-    try {
-      await buyTopup(tokens)
-      toast.success(`Added ${tokens} top-up token${tokens === 1 ? "" : "s"}`)
-      setConfirming(false)
-      onChanged()
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      toast.error(`Purchase failed: ${message}`)
-    } finally {
-      setBuying(false)
-    }
-  }
+  // Purchasing is commented out while Bias is free.
+  // const currentPlan = data.plan
+  // const plans: PlanName[] = ["free", "basic", "plus"]
+  //
+  // const [topups, setTopups] = useState<TopupRow[]>([])
+  // const [tokens, setTokens] = useState(1)
+  // const [confirming, setConfirming] = useState(false)
+  // const [buying, setBuying] = useState(false)
+  //
+  // useEffect(() => {
+  //   if (!user.id) {
+  //     return
+  //   }
+  //   void listTopups(user.id)
+  //     .then(setTopups)
+  //     .catch(() => {
+  //       /* best-effort */
+  //     })
+  // }, [user.id, data.extraObfuscations])
+  //
+  // const totalPriceCents = tokens * planInfo.tokenPriceCents
+  // const remainingTokens = Math.max(0, MAX_TOKEN_BALANCE - data.extraObfuscations)
+  // const maxBuyable = Math.min(100, remainingTokens)
+  //
+  // async function confirmPurchase() {
+  //   if (tokens < 1) {
+  //     toast.error("Enter at least 1 token")
+  //     return
+  //   }
+  //   setBuying(true)
+  //   try {
+  //     await buyTopup(tokens)
+  //     toast.success(`Added ${tokens} top-up token${tokens === 1 ? "" : "s"}`)
+  //     setConfirming(false)
+  //     onChanged()
+  //   } catch (error) {
+  //     const message = error instanceof Error ? error.message : String(error)
+  //     toast.error(`Purchase failed: ${message}`)
+  //   } finally {
+  //     setBuying(false)
+  //   }
+  // }
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
       <div>
-        <h1 className="text-xl font-semibold text-white">Billing</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Manage your plan, usage, and top-ups.</p>
+        <h1 className="text-xl font-semibold text-white">Usage</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Your plan and this month's obfuscation usage.</p>
       </div>
 
       {/* Current plan + usage */}
@@ -99,6 +97,7 @@ export default function BillingView({
               script
             </p>
           </div>
+          {/* Purchasing is disabled while Bias is free.
           <div className="text-right text-sm text-muted-foreground">
             <p>
               Balance: <span className="font-semibold text-white/90">{data.extraObfuscations} token</span>
@@ -106,6 +105,7 @@ export default function BillingView({
             </p>
             <p className="mt-0.5 text-xs">resets at the end of the month</p>
           </div>
+          */}
         </div>
 
         <div className="mt-4 border-t border-white/10 pt-4">
@@ -123,7 +123,8 @@ export default function BillingView({
         </div>
       </div>
 
-      {/* Top Ups */}
+      {/* Top ups are disabled while Bias is free. Restore this block (and the
+          matching imports/state above) to sell tokens again.
       <div className="mt-8 rounded-xl border border-white/10 bg-card p-6">
         <div className="flex items-center gap-2">
           <Coins className="size-5 text-white/70" />
@@ -184,8 +185,9 @@ export default function BillingView({
           </div>
         ) : null}
       </div>
+      */}
 
-      {/* Plans */}
+      {/* Plan upgrades are disabled while Bias is free.
       <h2 className="mt-10 text-sm font-semibold uppercase tracking-wide text-white/70">Plans</h2>
       <div className="mt-3 grid gap-4 sm:grid-cols-3">
         {plans.map((plan) => {
@@ -230,8 +232,9 @@ export default function BillingView({
           )
         })}
       </div>
+      */}
 
-      {/* Purchase confirmation */}
+      {/* Purchase confirmation is disabled while Bias is free.
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
@@ -253,6 +256,7 @@ export default function BillingView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      */}
     </div>
   )
 }

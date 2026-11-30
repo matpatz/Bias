@@ -5,9 +5,11 @@ import { DEFAULT_VM_MODE, VM_MODES, optionChoiceHelp, optionChoices } from "./bi
 describe("VM modes", () => {
   it("reads the modes the engine ships", () => {
     expect(VM_MODES.map((mode) => mode.name)).toEqual(["Bastion", "Fox"])
-    expect(DEFAULT_VM_MODE).toBe("Bastion")
-    expect(VM_MODES.find((mode) => mode.name === "Fox")?.performanceMode).toBe(true)
-    expect(VM_MODES.find((mode) => mode.name === "Bastion")?.performanceMode).toBe(false)
+    // The default is data: whatever Config.json names has to be one of the modes.
+    expect(VM_MODES.map((mode) => mode.name)).toContain(DEFAULT_VM_MODE)
+    // Each mode names the VM module set the engine resolves, so the two stay in step.
+    expect(VM_MODES.find((mode) => mode.name === "Fox")?.profile).toBe("Fox")
+    expect(VM_MODES.find((mode) => mode.name === "Bastion")?.profile).toBe("Bastion")
     for (const mode of VM_MODES) {
       // The Studio shows the description under the dropdown, so every mode
       // needs one or the control explains nothing.

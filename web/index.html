@@ -21,9 +21,9 @@
     <meta property="og:site_name" content="Bias" />
     <meta property="og:title" content="Bias — Luau Obfuscator for Roblox | Protect Your Scripts" />
     <meta property="og:description" content="Protect your Roblox scripts with VM-based bytecode virtualization, control-flow flattening, string encryption, and anti-tamper. The most powerful Luau obfuscator — free to start." />
-    <meta property="og:image" content="https://usebias.win/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image" content="https://usebias.win/assets/banner.jpg" />
+    <meta property="og:image:width" content="1920" />
+    <meta property="og:image:height" content="1455" />
     <meta property="og:image:alt" content="Bias — Luau Obfuscator for Roblox" />
     <meta property="og:locale" content="en_US" />
 
@@ -31,13 +31,36 @@
     <meta name="twitter:site" content="@usebias" />
     <meta name="twitter:title" content="Bias — Luau Obfuscator for Roblox | Protect Your Scripts" />
     <meta name="twitter:description" content="The most powerful Luau obfuscator for Roblox. VM bytecode virtualization, control-flow flattening, string encryption, anti-tamper. Free tier available." />
-    <meta name="twitter:image" content="https://usebias.win/og-image.png" />
+    <meta name="twitter:image" content="https://usebias.win/assets/banner.jpg" />
 
-    <!-- Branding comes from public/assets/logo.png (660x660); relative so the
+    <!-- Branding comes from public/assets/zamazenta.png; relative so the
          build also works from a subpath or straight off disk. -->
-    <link rel="icon" type="image/png" href="assets/logo.png" />
-    <link rel="apple-touch-icon" href="assets/logo.png" />
+    <link rel="icon" type="image/png" href="assets/zamazenta.png" />
+    <link rel="apple-touch-icon" href="assets/zamazenta.png" />
     <link rel="manifest" href="/site.webmanifest" />
+
+    <style>
+      /* Keep the ad banner visible at the bottom of the screen on every page. */
+      #ad-banner {
+        position: fixed;
+        left: 50%;
+        bottom: 0;
+        z-index: 60;
+        max-width: 100vw;
+        overflow: hidden;
+        transform: translateX(-50%);
+        line-height: 0;
+      }
+      #ad-banner > * {
+        display: block;
+      }
+      @media (max-width: 500px) {
+        #ad-banner {
+          transform: translateX(-50%) scale(0.82);
+          transform-origin: bottom center;
+        }
+      }
+    </style>
 
     <script type="application/ld+json">
     [
@@ -49,12 +72,12 @@
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Web",
         "description": "Bias is a Luau obfuscator for Roblox that protects Studio scripts and executor scripts using bytecode virtualization, control-flow flattening, string encryption, and anti-tamper technology.",
-        "screenshot": "https://usebias.win/og-image.png",
+        "screenshot": "https://usebias.win/assets/banner.jpg",
         "offers": {
           "@type": "Offer",
           "price": "0",
           "priceCurrency": "USD",
-          "description": "Free tier with 31 obfuscations per month"
+          "description": "Free to use — 62 obfuscations per month"
         },
         "featureList": [
           "Bytecode virtualization — compiles Luau into a unique generated VM",
@@ -98,7 +121,7 @@
             "name": "Is Bias free to use?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Bias has a free tier with 31 obfuscations per month and a 400,000-character script limit. Paid plans start at $7/month for higher limits and Web API access."
+              "text": "Yes. Bias is free to use, with 62 obfuscations per month and a 10,000,000-character script limit. No credit card required."
             }
           },
           {
@@ -122,7 +145,7 @@
             "name": "How is Bias different from Luraph or Ironbrew?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Bias generates a unique VM per build so every output is different and cannot be targeted by static deobfuscators. It also ships a macro system for pipeline control and the only dedicated Web API in the Luau obfuscator space."
+              "text": "It would be a lie to say Bias is better than Luraph or Ironbrew, but our price is unmatched. We guarantee 62 free obfuscations at zero cost. In time, Bias will become stronger with upcoming updates."
             }
           }
         ]
@@ -137,16 +160,18 @@
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
 
-    <!-- 468x60 banner ad -->
-    <script>
-      atOptions = {
-        'key' : '34800bdda25a3c1be207a7de2e13f662',
-        'format' : 'iframe',
-        'height' : 60,
-        'width' : 468,
-        'params' : {}
-      };
-    </script>
-    <script src="https://bauval.org/22/34800bdda25a3c1be207a7de2e13f662"></script>
+    <!-- 468x60 banner ad, pinned to the bottom of the viewport -->
+    <div id="ad-banner">
+      <script>
+        atOptions = {
+          'key' : '34800bdda25a3c1be207a7de2e13f662',
+          'format' : 'iframe',
+          'height' : 60,
+          'width' : 468,
+          'params' : {}
+        };
+      </script>
+      <script src="https://bauval.org/22/34800bdda25a3c1be207a7de2e13f662"></script>
+    </div>
   </body>
 </html>

@@ -39,11 +39,16 @@ local SecurityPresets = {
 	},
 }
 
--- VM modes pick the emission strategy and the hardening features it is willing
--- to pay for. They are user facing data: `VmModes.Available` defines them,
+-- VM modes pick the VM implementation and the hardening features it is willing to
+-- pay for. They are user facing data: `VmModes.Available` defines them,
 -- `Steps.Vmify.Mode` names the one to use, and `VmModes.Default` catches an
 -- unknown or missing name so a bad value can never fail the run. Callers that
 -- need to reject a bad name (the API) ask `IsVmMode` first.
+--
+-- A mode names a `Profile`, which is the module set under
+-- `Modules/VmCompiler/Profiles`, and may carry `Overrides` for the hardening
+-- numbers that profile reads. A mode never decides which steps run: the user's
+-- `Steps` toggles are theirs, whatever VM is picked.
 
 local function CopyTable(Source: table): table
 	local Copy = {}
@@ -125,14 +130,14 @@ function Config:FixConfig(UserConfig: table)
 	-- normalised first, so the config that reports back is the config that ran.
 	UserConfig.Steps.Vmify.Mode = Config:GetVmModeName(UserConfig.Steps.Vmify.Mode)
 	local VmMode = Config:GetVmMode(UserConfig.Steps.Vmify.Mode)
-	UserConfig.Compiler.PerformanceMode = VmMode.PerformanceMode
+	UserConfig.Compiler.Profile = VmMode.Profile
 
 	-- The preset plus the mode's overrides, resolved once per run so every
 	-- consumer reads the same table. It lives under Security because it is the
 	-- security level's value plus this run's mode: DeveloperSettings holds the
 	-- values the build ships with and is never written to.
 	local VmSecurity = CopyTable(SecurityPreset.VmSecurity)
-	for Key, Value in next, VmMode.Overrides do
+	for Key, Value in next, VmMode.Overrides or {} do
 		VmSecurity[Key] = Value
 	end
 	UserConfig.Security.VmSecurity = VmSecurity

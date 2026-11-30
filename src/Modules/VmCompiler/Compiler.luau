@@ -13,7 +13,7 @@ local table_create = table.create
 local table_insert = table.insert
 local table_remove = table.remove
 
-function Compiler.New(): Compiler
+function Compiler.New(Profile: table): Compiler
 	return setmetatable({
 		Protos = {},
 		NextProto = 0,
@@ -21,6 +21,7 @@ function Compiler.New(): Compiler
 		CodeMetadata = {},
 		MacroMetadata = {},
 		CompileOptions = CompilerOptions.Normalize(nil),
+		Profile = Profile,
 	}, Compiler)
 end
 
@@ -285,90 +286,36 @@ end
 
 function Compiler:CompileBinary(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
 	local OpcodeIndex = ExpressionNode.operator
-	local OperatorMap = {
-		["+"]=Opcodes.ADD, ["-"]=Opcodes.SUB, ["*"]=Opcodes.MUL, ["/"]=Opcodes.DIV, ["//"]=Opcodes.IDIV,
-		["%"]=Opcodes.MOD, ["^"]=Opcodes.POW, [".."]=Opcodes.CONCAT,
-		["=="]=Opcodes.EQ, ["~="]=Opcodes.NE, ["<"]=Opcodes.LT, ["<="]=Opcodes.LE,
-		[">"]=Opcodes.LT, [">="]=Opcodes.LE,
+	local OperatorNames = {
+		["+"]="ADD", ["-"]="SUB", ["*"]="MUL", ["/"]="DIV", ["//"]="IDIV",
+		["%"]="MOD", ["^"]="POW", [".."]="CONCAT",
+		["=="]="EQ", ["~="]="NE", ["<"]="LT", ["<="]="LE",
+		[">"]="LT", [">="]="LE",
 	}
-	local MicroOpMap = {
-		["+"]="IMPL_ADD", ["-"]="IMPL_SUB", ["*"]="IMPL_MUL", ["/"]="IMPL_DIV",
-		["%"]="IMPL_MOD", ["^"]="IMPL_POW", [".."]="IMPL_CONCAT",
-		["=="]="IMPL_EQ", ["~="]="IMPL_NE", ["<"]="IMPL_LT", ["<="]="IMPL_LE",
-		[">"]="IMPL_LT", [">="]="IMPL_LE",
-	}
-	local OpcodeMapped = OperatorMap[OpcodeIndex]
-	if not OpcodeMapped then
+	local Operator = OperatorNames[OpcodeIndex]
+	if not Operator then
 		error("VmCompiler: unsupported binary op: " .. OpcodeIndex)
 	end
 	local Swapped = (OpcodeIndex == ">" or OpcodeIndex == ">=")
-	local MosBinOpMap = {
-		["+"]="MOS_ADD", ["-"]="MOS_SUB", ["*"]="MOS_MUL", ["/"]="MOS_DIV",
-		["%"]="MOS_MOD", ["^"]="MOS_POW", [".."]="MOS_CAT",
-		["=="]="MOS_EQ", ["~="]="MOS_NE", ["<"]="MOS_LT", ["<="]="MOS_LE",
-		[">"]="MOS_LT", [">="]="MOS_LE",
-	}
-	local MicroOpName = MicroOpMap[OpcodeIndex]
-	local MosOpName = MosBinOpMap[OpcodeIndex]
-	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
-	local Roll = math_random(1, 3)
-	local UseMicroStream = MicroOpName ~= nil and not self.CompileOptions.PerformanceMode and Roll == 1
-	local UseMicroStack = (not UseMicroStream) and MosEnabled and MosOpName ~= nil and Roll == 2
 	local LeftRegister = CompileOperandIntoPlace(self, Protocol, ScopeData, ExpressionNode.left)
 	local RightRegister = CompileOperandIntoPlace(self, Protocol, ScopeData, ExpressionNode.right)
-	if UseMicroStream then
-		local FirstOperand = Swapped and RightRegister or LeftRegister
-		local SecondOperand = Swapped and LeftRegister or RightRegister
-		Protocol:Emit(Opcodes.LOAD_TMP, 0, FirstOperand)
-		Protocol:Emit(Opcodes[MicroOpName], 0, 0, SecondOperand)
-		Protocol:Emit(Opcodes.STORE_TMP, Destination)
-	elseif UseMicroStack then
-		local FirstOperand = Swapped and RightRegister or LeftRegister
-		local SecondOperand = Swapped and LeftRegister or RightRegister
-		Protocol:Emit(Opcodes.MOS_LOAD, FirstOperand)
-		Protocol:Emit(Opcodes.MOS_LOAD, SecondOperand)
-		Protocol:Emit(Opcodes[MosOpName])
-		Protocol:Emit(Opcodes.MOS_STORE, Destination)
-	else
-		if Swapped then
-			Protocol:Emit(OpcodeMapped, Destination, RightRegister, LeftRegister)
-		else
-			Protocol:Emit(OpcodeMapped, Destination, LeftRegister, RightRegister)
-		end
+	if Swapped then
+		LeftRegister, RightRegister = RightRegister, LeftRegister
 	end
-	return Destination
+	return self.Profile.EmitBinary(self, Protocol, Operator, Destination, LeftRegister, RightRegister)
 end
 
 function Compiler:CompileUnary(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
 	local OpcodeIndex = ExpressionNode.operator
-	local UnaryMicroOpMap = {
-		["-"]="IMPL_UNM", ["not"]="IMPL_NOT", ["~"]="IMPL_BNOT", ["#"]="IMPL_LEN",
+	local OperatorNames = {
+		["-"]="UNM", ["not"]="NOT", ["~"]="BNOT", ["#"]="LEN",
 	}
-	local UnarySingleOpMap = {
-		["-"]=Opcodes.UNM, ["not"]=Opcodes.NOT, ["~"]=Opcodes.BNOT, ["#"]=Opcodes.LEN,
-	}
-	local MosUnaryOpMap = {
-		["-"]="MOS_UNM", ["not"]="MOS_NOT", ["~"]="MOS_BNOT", ["#"]="MOS_LEN",
-	}
-	local MicroOpName = UnaryMicroOpMap[OpcodeIndex]
-	local MosOpName = MosUnaryOpMap[OpcodeIndex]
-	local MosEnabled = self.VmSecurity and self.VmSecurity.MicroOpcodeStream and not self.CompileOptions.PerformanceMode
-	local Roll = math_random(1, 3)
-	local UseMicroStream = MicroOpName ~= nil and not self.CompileOptions.PerformanceMode and Roll == 1
-	local UseMicroStack = (not UseMicroStream) and MosEnabled and MosOpName ~= nil and Roll == 2
+	local Operator = OperatorNames[OpcodeIndex]
+	if not Operator then
+		error("VmCompiler: unsupported unary op: " .. OpcodeIndex)
+	end
 	local ArgumentRegister = CompileOperandIntoPlace(self, Protocol, ScopeData, ExpressionNode.argument)
-	if UseMicroStream then
-		Protocol:Emit(Opcodes.LOAD_TMP, 0, ArgumentRegister)
-		Protocol:Emit(Opcodes[MicroOpName], 0)
-		Protocol:Emit(Opcodes.STORE_TMP, Destination)
-	elseif UseMicroStack then
-		Protocol:Emit(Opcodes.MOS_LOAD, ArgumentRegister)
-		Protocol:Emit(Opcodes[MosOpName])
-		Protocol:Emit(Opcodes.MOS_STORE, Destination)
-	elseif UnarySingleOpMap[OpcodeIndex] then
-		Protocol:Emit(UnarySingleOpMap[OpcodeIndex], Destination, ArgumentRegister)
-	else error("VmCompiler: unsupported unary op: " .. OpcodeIndex) end
-	return Destination
+	return self.Profile.EmitUnary(self, Protocol, Operator, Destination, ArgumentRegister)
 end
 
 function Compiler:CompileTable(Protocol: table, ScopeData: table, ExpressionNode: table, Destination: number): number
@@ -975,9 +922,6 @@ function Compiler:CompileFunctionBody(Protocol: table, FunctionNode: table?)
 end
 
 function Compiler:InjectFakeInstructions(Protocol: table)
-    if self.CompileOptions.PerformanceMode then
-		return
-    end
     if not self.VmSecurity.InjectFakeInstructions or self.VmSecurity.FakeInstructionCount <= 0 then
     	return
     end
@@ -1135,9 +1079,6 @@ end
 -- back to the instruction after the original site. Original instruction positions are kept
 -- 1:1 so existing jump targets stay valid.
 function Compiler:TrampolineCalls(Protocol: table)
-	if self.CompileOptions.PerformanceMode then
-		return
-	end
 	local JumpRounds = self.VmSecurity and self.VmSecurity.CallJumpRounds or 0
 	if JumpRounds <= 0 then
 		return

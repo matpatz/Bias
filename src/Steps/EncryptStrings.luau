@@ -158,7 +158,22 @@ local function xor_encode(StringValue: string, Key: number): string
 	return table_concat(Characters)
 end
 
-local DecoderSource = [=[
+-- The alphabet is the one piece of the decoder a reader can lift out of the
+-- output in one go, and it is exactly what a static decode starts from. Emitting
+-- it as a single string literal hands that over; emitting it as a table of short
+-- fragments joined at runtime means the reader has to reassemble it from the
+-- program text instead of copying one literal.
+local AlphabetFragmentLength = 11
+
+local function alphabet_expression(Value: string, ConcatName: string?): string
+	local Fragments = {}
+	for Index = 1, #Value, AlphabetFragmentLength do
+		Fragments[#Fragments + 1] = '"' .. string_sub(Value, Index, Index + AlphabetFragmentLength - 1) .. '"'
+	end
+	return (ConcatName or "table.concat") .. "({" .. table_concat(Fragments, ", ") .. "})"
+end
+
+local DecoderTemplate = [=[
 local function XorDecode(EncodedString, Key)
     local Source = buffer.fromstring(EncodedString)
     local Target = buffer.create(#EncodedString)
@@ -174,7 +189,7 @@ local function MojibakeDecode(EncodedString)
 	end
 	return table.concat(Characters)
 end
-local Base85Alphabet = "]=] .. Alphabet .. [=["
+local Base85Alphabet = __BIAS_ALPHABET__
 local function DecompressString(CompressedString, OriginalLength)
     local Input = buffer.fromstring(CompressedString)
     local Output = buffer.create(OriginalLength)
@@ -263,6 +278,10 @@ local function Decode85Range(EncodedString, StartPosition, Length)
     return Result
 end
 ]=]
+
+local DecoderSource = DecoderTemplate:gsub("__BIAS_ALPHABET__", function()
+	return alphabet_expression(Alphabet)
+end)
 
 local function is_node(Value: any): boolean
     return type(Value) == "table" and type(Value.type) == "string"
@@ -439,5 +458,6 @@ EncryptStrings.DecoderSource = DecoderSource
 -- so both sides stay on the same alphabet.
 EncryptStrings.Base85Alphabet = Alphabet
 EncryptStrings.Alphabet = Alphabet
+EncryptStrings.AlphabetExpression = alphabet_expression
 
 return EncryptStrings

@@ -2,7 +2,7 @@ local CompilerOptions = {}
 
 local DefaultOptions = {
 	OptimizationLevel = 2,
-	PerformanceMode = false,
+	Profile = "Bastion",
 	Strict = true,
 	DebugLevel = 0,
 	TypeInfoLevel = 0,
@@ -82,6 +82,9 @@ function CompilerOptions.Normalize(UserOptions: table?): table
 	Result.MaxRegisters = math.max(1, math.floor(tonumber(Result.MaxRegisters) or 16384))
 	Result.MaxInstructions = math.max(1, math.floor(tonumber(Result.MaxInstructions) or 1000000))
 	Result.Strict = Result.Strict == true
+	if type(Result.Profile) ~= "string" then
+		Result.Profile = DefaultOptions.Profile
+	end
 	Result.FoldConstants = Result.FoldConstants ~= false and Result.OptimizationLevel >= 2
 	Result.FuseInstructions = Result.FuseInstructions ~= false and Result.OptimizationLevel >= 1
 	return Result

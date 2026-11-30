@@ -1,5 +1,6 @@
--- VM mode tests: Bastion is the hardening-first default, Fox trades hardening
--- for the performance runtime. Both must run the same programs identically.
+-- VM mode tests: Bastion is the hardening-first default, Fox is a separate VM
+-- module set that trades hardening for the performance runtime. Both must run the
+-- same programs identically, and picking one must never change which steps run.
 
 local frktest = require("@frktest/frktest")
 local test = frktest.test
@@ -9,6 +10,7 @@ local Fs = require("@lune/fs")
 local Helpers = require("./helpers")
 local Config = require("../src/Modules/Config")
 local VmCompiler = require("../src/Modules/VmCompiler/Main")
+local Profiles = require("../src/Modules/VmCompiler/Profile")
 
 local UserConfig = Config:GetConfig("Default")
 
@@ -62,13 +64,11 @@ end
 
 return function()
 	test.suite("vm modes", function()
-		test.case("resolves known modes and falls back to Bastion", function()
-			local Bastion = Config:GetVmMode("Bastion")
-			check.is_true(Bastion.PerformanceMode == false)
-			check.equal(0, #Bastion.Overrides)
-			local Fox = Config:GetVmMode("Fox")
-			check.is_true(Fox.PerformanceMode == true)
-			check.equal(0, Fox.Overrides.FakeInstructionCount)
+		test.case("names the profile each mode runs", function()
+			check.equal("Bastion", Config:GetVmMode("Bastion").Profile)
+			check.equal("Fox", Config:GetVmMode("Fox").Profile)
+			check.equal("Bastion", Profiles.Resolve("Bastion").Name)
+			check.equal("Fox", Profiles.Resolve("Fox").Name)
 		end)
 
 		test.case("lists the available modes", function()
@@ -79,72 +79,98 @@ return function()
 		end)
 
 		test.case("falls back to the default mode for an unknown name", function()
+			local DefaultMode = Config:GetVmModeName(nil)
 			check.is_true(Config:IsVmMode("Bastion"))
 			check.is_true(not Config:IsVmMode("NotAMode"))
 			check.is_true(not Config:IsVmMode(nil))
 			check.equal("Fox", Config:GetVmModeName("Fox"))
-			check.equal("Bastion", Config:GetVmModeName("NotAMode"))
-			check.is_true(Config:GetVmMode("NotAMode").PerformanceMode == false)
+			check.equal(DefaultMode, Config:GetVmModeName("NotAMode"))
+			check.equal(DefaultMode, Profiles.Resolve("NotAMode").Name)
+			check.equal(DefaultMode, Profiles.Resolve(nil).Name)
 		end)
 
 		test.case("normalises an unknown mode in the config", function()
+			local DefaultMode = Config:GetVmModeName(nil)
 			local PreviousMode = UserConfig.Steps.Vmify.Mode
 			UserConfig.Steps.Vmify.Mode = "NotAMode"
 			Config:FixConfig(UserConfig)
-			check.equal("Bastion", UserConfig.Steps.Vmify.Mode)
+			check.equal(DefaultMode, UserConfig.Steps.Vmify.Mode)
 			UserConfig.Steps.Vmify.Mode = PreviousMode
 			Config:FixConfig(UserConfig)
 			check.equal(PreviousMode, UserConfig.Steps.Vmify.Mode)
 		end)
 
-		test.case("Fox turns the hardening features it cannot pay for off", function()
-			local FoxSecurity = with_vm_mode("Fox", function()
+		test.case("FixConfig turns a mode into a profile", function()
+			with_vm_mode("Fox", function()
 				Config:FixConfig(UserConfig)
-				check.is_true(UserConfig.Compiler.PerformanceMode == true)
-				return UserConfig.Security.VmSecurity
+				check.equal("Fox", UserConfig.Compiler.Profile)
 			end)
-			check.is_true(FoxSecurity.EncryptBytecode == false)
-			check.is_true(FoxSecurity.InjectFakeInstructions == false)
-			check.equal(0, FoxSecurity.FakeInstructionCount)
-			check.equal(0, FoxSecurity.OpcodeAliasCount)
-			check.is_true(FoxSecurity.MicroOpcodeStream == false)
-			check.equal(0, FoxSecurity.CallJumpRounds)
-			check.equal(1, FoxSecurity.DispatcherBuckets)
+			with_vm_mode("Bastion", function()
+				Config:FixConfig(UserConfig)
+				check.equal("Bastion", UserConfig.Compiler.Profile)
+				check.is_true(UserConfig.Security.VmSecurity.EncryptBytecode == true)
+				check.is_true(UserConfig.Security.VmSecurity.InjectFakeInstructions == true)
+				check.is_true(UserConfig.Security.VmSecurity.MicroOpcodeStream == true)
+			end)
 		end)
 
-		test.case("Bastion keeps the security level's hardening switches", function()
+		-- The user owns the step toggles. Picking a VM must not quietly disable the
+		-- protections the pipeline runs before it.
+		test.case("a mode never changes which steps are enabled", function()
 			Config:FixConfig(UserConfig)
-			check.is_true(UserConfig.Security.VmSecurity.EncryptBytecode == true)
-			check.is_true(UserConfig.Security.VmSecurity.InjectFakeInstructions == true)
-			check.is_true(UserConfig.Security.VmSecurity.MicroOpcodeStream == true)
-			check.is_true(UserConfig.Compiler.PerformanceMode == false)
+			local Before = {}
+			for Name, Step in next, UserConfig.Steps do
+				if type(Step) == "table" and Step.Enabled ~= nil then
+					Before[Name] = Step.Enabled
+				end
+			end
+			with_vm_mode("Fox", function()
+				Config:FixConfig(UserConfig)
+				for Name, Enabled in next, Before do
+					check.equal(Enabled, UserConfig.Steps[Name].Enabled)
+				end
+			end)
+			with_vm_mode("Bastion", function()
+				Config:FixConfig(UserConfig)
+				for Name, Enabled in next, Before do
+					check.equal(Enabled, UserConfig.Steps[Name].Enabled)
+				end
+			end)
 		end)
 
-		test.case("performance runtime drops grouped dispatch", function()
+		test.case("Fox emits its own runtime", function()
+			local FoxOutput = compile_pretty("print(1)", { Profile = "Fox" })
+			check.equal(nil, FoxOutput:find("OpcodeBuckets", 1, true))
+			check.equal(nil, FoxOutput:find("EnvProxy", 1, true))
+			check.equal(nil, FoxOutput:find("FakeState", 1, true))
+			check.equal(nil, FoxOutput:find("DeriveOperandOrder", 1, true))
+			check.not_nil(FoxOutput:find("local RealEnv = getfenv()", 1, true))
+			check.not_nil(FoxOutput:find("InstructionBuffer[5](Registers, InstructionBuffer, Frame)", 1, true))
+		end)
+
+		test.case("Bastion keeps the hardened runtime", function()
 			local Default = compile_pretty("print(1)")
 			check.not_nil(Default:find("OpcodeBuckets", 1, true))
-			check.equal(nil, Default:find("Instruction[5] = OpcodeHandlers[Instruction[1]]", 1, true))
-			local Performance = compile_pretty("print(1)", { PerformanceMode = true })
-			check.equal(nil, Performance:find("OpcodeBuckets", 1, true))
-			check.not_nil(Performance:find("Instruction[5] = OpcodeHandlers[Instruction[1]]", 1, true))
+			check.not_nil(Default:find("EnvProxy", 1, true))
+			check.not_nil(Default:find("DeriveOperandOrder", 1, true))
+			check.not_nil(Default:find("OpcodeHandler(Registers, InstructionBuffer, WorkingSet, MicroStack, Frame)", 1, true))
+			check.equal(nil, Default:find("InstructionBuffer[5](Registers, InstructionBuffer, Frame)", 1, true))
 		end)
 
-		test.case("each mode emits its own decoder", function()
+		test.case("the two VMs produce different code for the same program", function()
 			local Default = compile_pretty('print("Constant", 3)')
-			check.not_nil(Default:find("local function DeriveOperandOrder", 1, true))
-			check.not_nil(Default:find("local ProxyMeta = {}", 1, true))
-			local Performance = compile_pretty('print("Constant", 3)', { PerformanceMode = true })
-			check.equal(nil, Performance:find("DeriveOperandOrder", 1, true))
-			check.equal(nil, Performance:find("ProxyMeta", 1, true))
-			check.not_nil(Performance:find('string.gmatch(Encoded, "([^,]+)")', 1, true))
+			local Fox = compile_pretty('print("Constant", 3)', { Profile = "Fox" })
+			check.is_true(Default ~= Fox)
+			check.equal("Constant\t3", Helpers.RunSource(Default)[1])
+			check.equal("Constant\t3", Helpers.RunSource(Fox)[1])
 		end)
 
-		test.case("performance runtime writes an unshuffled instruction stream", function()
+		test.case("Fox writes an unshuffled instruction stream", function()
 			local Source = "local Value = 2 + 3\nprint(Value)"
-			local Performance = Helpers.Silently(function()
-				return VmCompiler.Compile(Source, { PerformanceMode = true })
+			local Fox = Helpers.Silently(function()
+				return VmCompiler.Compile(Source, { Profile = "Fox" })
 			end)
-			check.equal("5", Helpers.RunSource(Performance)[1])
+			check.equal("5", Helpers.RunSource(Fox)[1])
 			check.equal("5", Helpers.RunSource(compile_pretty(Source))[1])
 		end)
 	end)

@@ -8,8 +8,8 @@
   "theme_color": "#0f0f0f",
   "icons": [
     {
-      "src": "assets/logo.png",
-      "sizes": "660x660",
+      "src": "assets/zamazenta.png",
+      "sizes": "349x400",
       "type": "image/png"
     }
   ]

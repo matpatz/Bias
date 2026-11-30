@@ -61,34 +61,23 @@ return [=[
     }
   },
   "VmModes": {
-    "Comment": "User selectable VMs. Steps.Vmify.Mode picks one; Default is used when the picked name is unknown.",
+    "Comment": "User selectable VMs. Steps.Vmify.Mode picks one; Default is used when the picked name is unknown. Profile names the VM module set under src/Modules/VmCompiler/Profiles.",
     "Default": "Bastion",
     "Available": {
       "Bastion": {
         "Description": "Default hardening-first VM.",
-        "PerformanceMode": false,
+        "Profile": "Bastion",
         "Overrides": {}
       },
       "Fox": {
-        "Description": "Performance-first VM. Weaker against reversal.",
-        "PerformanceMode": true,
-        "Overrides": {
-          "DispatcherBuckets": 1,
-          "TimingCanaries": false,
-          "InjectFakeInstructions": false,
-          "EncryptBytecode": false,
-          "FakeInstructionCount": 0,
-          "OpcodeAliasCount": 0,
-          "MicroOpcodeStream": false,
-          "StringCompression": false,
-          "ScaleTemplate": 0,
-          "CallJumpRounds": 0
-        }
+        "Description": "Performance-first VM with its own runtime. Much weaker against reversal.",
+        "Profile": "Fox"
       }
     }
   },
   "Compiler": {
     "OptimizationLevel": 2,
+    "Profile": "Bastion",
     "Strict": true,
     "DebugLevel": 0,
     "TypeInfoLevel": 0,
@@ -201,6 +190,10 @@ return [=[
       "Configural": false,
       "Enabled": true,
       "Count": 10
+    },
+    "PromptInjection": {
+      "Configural": false,
+      "Enabled": true
     },
     "Watermark": {
       "Configural": false,

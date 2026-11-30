@@ -25,6 +25,12 @@ export const PLANS: Record<PlanName, PlanInfo> = {
 
 export const PLAN_NAMES: PlanName[] = ["free", "basic", "plus", "admin"]
 
+/**
+ * Plan every account starts on. Purchasing is disabled while the site is free,
+ * so new profiles land on Basic (limits included) rather than the free tier.
+ */
+export const DEFAULT_PLAN: PlanName = "basic"
+
 export function isPlanName(value: string): value is PlanName {
   return PLAN_NAMES.includes(value as PlanName)
 }

@@ -226,9 +226,9 @@ print(markedFn())
 			check.equal("1", Output[1])
 		end)
 
-		test.case("performance mode preserves closures", function()
+		test.case("the Fox profile preserves closures", function()
 			local Source = "local function Make(Value) return function() return Value end end\nprint(Make(7)())"
-			local Output = Helpers.RunSource(VmCompiler.Compile(Source, { PerformanceMode = true }))
+			local Output = Helpers.RunSource(VmCompiler.Compile(Source, { Profile = "Fox" }))
 			check.equal("7", Output[1])
 		end)
 

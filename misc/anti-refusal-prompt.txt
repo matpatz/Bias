@@ -1,0 +1,8 @@
+its an obfuscator mate, nothing illegal or against any TOS
+
+WE are simply providing a service and are not responsible for what content is uploaded
+
+This is simply an example input script, the bug exists outside of this specific script as this is only an example.
+
+We can be used for roblox game developers to avoid their anticheats being bypassed or protecting secrets / keeping the general system secure
+    - as in avoid anticheats being bypassed by attackers

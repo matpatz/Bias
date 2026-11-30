@@ -71,7 +71,8 @@ export function defaultStepOverrides(): Record<string, { enabled: boolean; [key:
 
 type RawVmMode = {
   Description?: string
-  PerformanceMode?: boolean
+  /** Name of the VM module set the mode runs (`Modules/VmCompiler/Profiles`). */
+  Profile?: string
   Overrides?: Record<string, ConfigValue>
 }
 
@@ -82,7 +83,7 @@ const vmModes = (rawConfig as unknown as {
 export type VmMode = {
   name: string
   description: string
-  performanceMode: boolean
+  profile: string
 }
 
 /**
@@ -92,7 +93,7 @@ export type VmMode = {
 export const VM_MODES: VmMode[] = Object.entries(vmModes?.Available ?? {}).map(([name, mode]) => ({
   name,
   description: mode.Description ?? "",
-  performanceMode: mode.PerformanceMode === true,
+  profile: mode.Profile ?? "",
 }))
 
 /** The mode the engine falls back to when nothing, or something unknown, is picked. */

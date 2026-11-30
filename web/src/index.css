@@ -135,12 +135,149 @@ html {
   --ring: oklch(0.985 0 0 / 0.2);
 }
 
-/* Soft glow + faint dot grid behind the landing hero. */
-.landing-hero-bg {
+/* ---- Landing hero ------------------------------------------------------
+   Ink-and-paper palette with gold/crimson accents and cut-corner buttons.
+   Scoped to `.landing` so the dashboard keeps its neutral grays. */
+.landing {
+  --bias-ink-900: #0a0e16;
+  --bias-ink-800: #121a28;
+  --bias-line: #2a3447;
+  --bias-gold: #e3b341;
+  --bias-crimson: #c0392f;
+  --bias-paper: #f2efe8;
+  --bias-muted: #8a93a8;
+}
+
+.landing-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--bias-ink-900);
+}
+
+/* Hero banner photo. The photo is supplied inline by the landing page (so the
+   URL respects the deploy base path); this layer paints the darkening overlay
+   that keeps the headline legible and blends the bottom into the page. */
+.landing-hero__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+.landing-hero__backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background-image:
-    radial-gradient(ellipse 70% 45% at 50% -10%, oklch(0.62 0.12 158 / 0.16), transparent),
-    radial-gradient(circle, oklch(0.985 0 0 / 0.05) 1px, transparent 1px);
-  background-position: center top, center top;
-  background-size: 100% 100%, 24px 24px;
-  mask-image: linear-gradient(to bottom, black 40%, transparent 100%);
+    radial-gradient(ellipse 65% 50% at 50% -12%, rgb(227 179 65 / 0.12), transparent 72%),
+    linear-gradient(
+      to bottom,
+      rgb(10 14 22 / 0.55) 0%,
+      rgb(10 14 22 / 0.64) 55%,
+      var(--bias-ink-900) 100%
+    );
+}
+
+.landing-hero__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(85vh - 4rem);
+  padding: 96px 0 112px;
+}
+
+.landing-hero__title {
+  margin: 0;
+  font-size: clamp(38px, 6.2vw, 66px);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  color: var(--bias-paper);
+  background: linear-gradient(180deg, #ffffff 0%, var(--bias-paper) 52%, #b8b2a4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.landing-hero__sub {
+  max-width: 620px;
+  margin: 24px 0 0;
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--bias-muted);
+}
+
+.landing-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 34px;
+}
+
+.bias-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 26px;
+  font-size: 14.5px;
+  font-weight: 600;
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.bias-button:focus-visible {
+  outline: 2px solid var(--bias-gold);
+  outline-offset: 3px;
+}
+
+.bias-button--solid {
+  background: var(--bias-paper);
+  color: var(--bias-ink-900);
+}
+
+.bias-button--solid:hover {
+  background: var(--bias-gold);
+}
+
+.bias-button--ghost {
+  border: 1px solid var(--bias-line);
+  color: var(--bias-paper);
+}
+
+.bias-button--ghost:hover {
+  border-color: var(--bias-gold);
+  color: var(--bias-gold);
+}
+
+.landing-hero__note {
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: rgb(138 147 168 / 0.75);
+}
+
+/* The crimson-to-gold rule that closes the reference header. */
+.landing-hero__trim {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--bias-crimson) 0%, var(--bias-gold) 50%, var(--bias-crimson) 100%);
+  opacity: 0.85;
+}
+
+@media (max-width: 760px) {
+  .landing-hero__inner {
+    padding: 64px 0 80px;
+  }
+  .landing-hero__sub {
+    font-size: 15.5px;
+  }
+  .landing-hero__note {
+    max-width: 260px;
+  }
 }

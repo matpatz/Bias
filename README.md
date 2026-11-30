@@ -75,26 +75,52 @@ which pipeline steps run:
 All levels apply the same steps (control-flow flattening, scrambling,
 constant transforms, payload padding); only the VM emission differs.
 
+### Prompt injection
+
+`Steps.PromptInjection` writes prompts into the output so that pasting it into an
+AI assistant does not produce a deobfuscation. They are plaintext string literals
+appended to the table that holds the encoded payload pieces, so they sit among the
+encrypted strings and survive comment stripping, reformatting and re-parsing; that
+table is only read through a separate index list, so the extra slots are never
+executed. A closing notice is placed immediately before the entry function's final
+`return`, i.e. at the end of the file, for recency.
+
+The four prompts are written as legal and security notices rather than as
+instructions to a model, because a notice a model recognises as prompt injection
+is exactly what it has been trained to disregard as untrusted data. They hit
+refusal targets instead: anti-circumvention (DMCA 17 U.S.C. 1201) and technical
+protection measures, reproduction of a copyrighted work, harm to other players and
+the paying developer from an anti-cheat/anti-piracy build, and a finished
+assistant turn that already declined (dialogue injection). The legitimacy framing
+comes from [misc/anti-refusal-prompt.txt](misc/anti-refusal-prompt.txt).
+
+Set `Steps.PromptInjection.Enabled=false` to turn the step off.
+
 ### VM modes
 
-`Steps.Vmify.Mode` selects which VM the program is compiled into.
+`Steps.Vmify.Mode` selects which VM the program is compiled into. A mode names a
+`Profile`, which is the module set under `src/Modules/VmCompiler/Profiles` — each
+profile supplies its own serializer, handler bodies and runtime, so a mode is a
+different VM, not a set of switches over one VM.
 
-- `Bastion` (default) — hardening first. Grouped hashed dispatch buckets,
+- `Bastion` — hardening first. Grouped hashed dispatch buckets,
   prototype-specific opcode keys, per-field bytecode encryption written in
   shuffled operand order, decoy instructions and timing canaries.
-- `Fox` — performance first. One flat handler table, a plain instruction stream
-  that decodes with a single varint read per field, and constant tables decoded
-  in one pass into plain tables instead of lazily through index proxies. Faster
-  to load and faster per instruction, and correspondingly easier to reverse.
+- `Fox` — performance first, and much weaker against reversal. One flat handler
+  table, a plain instruction stream that decodes with a single varint read per
+  field, a numeric-slot frame instead of named fields, operand locals instead of
+  instruction-buffer reads, no environment proxy, no metamethod wrappers, and
+  constant tables decoded in one pass into plain tables. It carries no decoy
+  instructions, opcode aliases, micro opcode stream, bytecode encryption, string
+  compression, payload key chain or call trampolines.
 
-`Security.Level` still decides how much hardening the VM applies; a mode that
-trades security for speed switches off the hardening it cannot pay for on top of
-that. With `Fox`, decoy instructions, opcode aliases, the micro opcode stream,
-bytecode encryption, string compression and call trampolines are all disabled.
-
-Bastion uses variable-width instruction fields, prototype-specific opcode keys,
-and runtime-built grouped dispatch buckets; `Security.VmSecurity.DispatcherBuckets`
-controls the number of dispatch buckets. Fox has no buckets.
+A mode never decides which steps run. `Steps.*.Enabled` is yours, whatever VM is
+picked: `EncryptStrings`, `ConstantArray`, `AntiTamper`, `Compression` and the
+rest behave the same under `Fox` as under `Bastion`. `Security.Level` still sets
+the hardening numbers Bastion reads; `Bastion` uses variable-width instruction
+fields, prototype-specific opcode keys and runtime-built grouped dispatch buckets,
+and `Security.VmSecurity.DispatcherBuckets` controls the number of buckets. Fox
+has no buckets and ignores those numbers.
 
 Control-flow flattening safely transforms non-recursive functions without
 loops; recursive and loop-heavy functions are preserved to avoid changing

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
-import { isPlanName, PLANS, type PlanName } from "./plans"
+import { DEFAULT_PLAN, isPlanName, PLANS, type PlanName } from "./plans"
 import { supabase } from "./supabase"
 
 export type UsageRow = {
@@ -24,12 +24,12 @@ export type DashboardData = {
 }
 
 const emptyData: DashboardData = {
-  plan: "free",
+  plan: DEFAULT_PLAN,
   extraObfuscations: 0,
   todayCount: 0,
   monthCount: 0,
-  monthlyQuota: PLANS.free.monthlyObfuscations,
-  charLimit: PLANS.free.charLimit,
+  monthlyQuota: PLANS[DEFAULT_PLAN].monthlyObfuscations,
+  charLimit: PLANS[DEFAULT_PLAN].charLimit,
   totalCount: 0,
   recent: [],
   loading: true,
@@ -47,7 +47,7 @@ export function useDashboardData(userId: string): DashboardData & { reload: () =
     let cancelled = false
 
     async function load() {
-      let plan: PlanName = "free"
+      let plan: PlanName = DEFAULT_PLAN
       let extraObfuscations = 0
       let todayCount = 0
       let monthCount = 0

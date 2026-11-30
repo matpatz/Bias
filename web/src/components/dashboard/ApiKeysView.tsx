@@ -126,7 +126,7 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
         </div>
         <Button
           onClick={() =>
-            isFree ? toast("API keys are available on Basic and Plus plans — upgrade to create one.") : setShowCreate(true)
+            isFree ? toast("API keys require a Basic or Plus plan.") : setShowCreate(true)
           }
           className="shrink-0"
         >
@@ -138,7 +138,7 @@ export default function ApiKeysView({ data }: { data: DashboardData }) {
       {isFree ? (
         <div className="mt-3 rounded-lg border border-white/10 bg-card px-2.5 py-2 text-xs text-muted-foreground">
           API keys require a <span className="text-white/80">Basic</span> or <span className="text-white/80">Plus</span>{" "}
-          plan — upgrade in Billing to create one.
+          plan.
         </div>
       ) : null}
 

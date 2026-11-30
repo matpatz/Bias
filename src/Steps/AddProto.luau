@@ -61,7 +61,7 @@ local function build_builtin_path_source(DataName: string, ResolvedName: string)
         "local Sub, Byte, Char, Find = (\"\").sub, (\"\").byte, (\"\").char, (\"\").find",
         "local Environment = getfenv()",
         "local Concat = Environment[Char(116, 97, 98, 108, 101)][Char(99, 111, 110, 99, 97, 116)]",
-        "local Alphabet = \"" .. EncryptStrings.Base85Alphabet .. "\"",
+        "local Alphabet = " .. EncryptStrings.AlphabetExpression(EncryptStrings.Base85Alphabet, "Concat"),
         "local Lookup = {}",
         "for Index = 1, #Alphabet do Lookup[Byte(Alphabet, Index)] = Index - 1 end",
         "local function " .. DecodeBuiltinPathsName .. "(Encoded)",

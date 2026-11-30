@@ -28,6 +28,10 @@ print = OriginalPrint
 local UserConfig = Config:GetConfig("Default")
 if UserConfig.Debug then
 	UserConfig.Debug.TempFiles = false
+	-- The suite runs under Lune, which has no `workspace`, so a build made here
+	-- has to read its clock from os.clock. This is a property of the harness, not
+	-- of the build the config ships; the local Config.json can say either.
+	UserConfig.Debug.LuneCompatibility = true
 end
 UserConfig.Security.Level = "Balanced"
 -- A correctly armed AntiTamper refuses to run anywhere that is not Roblox, and

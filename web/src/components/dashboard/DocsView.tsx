@@ -299,8 +299,10 @@ async function bias(op: string, body: object) {
               <tbody>
                 <ApiRow k="id" v="Unique account id." />
                 <ApiRow k="email" v="Account email." />
-                <ApiRow k="plan" v={<>Active plan: name, maxScriptChars, monthlyQuota, tokenPriceCents, allowedOptions.</>} />
+                <ApiRow k="plan" v={<>Active plan: name, maxScriptChars, monthlyQuota, allowedOptions.</>} />
+                {/* Purchasing is disabled while Bias is free.
                 <ApiRow k="tokens" v="Top-up tokens credited to this month's quota." />
+                */}
                 <ApiRow k="usage" v={<>This month's usage: used, quota, obfuscationCount, resetsAt.</>} />
               </tbody>
             </table>
@@ -494,16 +496,18 @@ const account = await res.json();`}</CodeBlock>
             <p>
               Each plan sets a monthly obfuscation quota and a short-window rate limit. Obfuscation counts against both;
               minify is only rate limited. When you hit a limit you get <code className="text-white/80">429</code>, with
-              a <code className="text-white/80">Retry-After</code> header on the rate-limit case. Top-up tokens add
-              extra obfuscations to the current month's quota, and each plan also caps the character limit per script.
+              a <code className="text-white/80">Retry-After</code> header on the rate-limit case. Each plan also caps the
+              character limit per script.
             </p>
           </Prose>
           <div className="mt-2 overflow-hidden rounded-lg border border-white/10 bg-card">
             <table className="w-full text-left">
               <tbody>
+                {/* Pricing is disabled while Bias is free; every account is on Basic.
                 <ApiRow k="Free" v="31 obfuscations / month · 400,000 character limit" />
-                <ApiRow k="Basic" v="62 obfuscations / month · 10,000,000 character limit" />
                 <ApiRow k="Plus" v="80 obfuscations / month · 25,000,000 character limit" />
+                */}
+                <ApiRow k="Basic" v="62 obfuscations / month · 10,000,000 character limit" />
               </tbody>
             </table>
           </div>
@@ -546,10 +550,12 @@ function LegalTab() {
                   <span className="text-white/90">Obfuscation content.</span> The Lua source scripts you submit for
                   obfuscation, along with the resulting output. We process this content solely to provide the Service.
                 </li>
+                {/* Purchasing is disabled while Bias is free.
                 <li>
                   <span className="text-white/90">Transaction & Billing data.</span> Purchase history for plans and top-up
                   tokens, including token counts, purchase amounts, and timestamps.
                 </li>
+                */}
                 <li>
                   <span className="text-white/90">Usage data.</span> We track obfuscation request counts and character
                   usage to enforce plan limits and display your usage.
@@ -564,8 +570,8 @@ function LegalTab() {
             <section>
               <h4 className="text-base font-semibold text-white">3. How We Use Your Information</h4>
               <p>
-                We use your information to: provide and maintain the Service; process transactions and manage your account;
-                enforce usage limits and plans; secure your account; respond to your requests; and improve, analyze, and protect the Service.
+                We use your information to: provide and maintain the Service; manage your account; enforce usage
+                limits and plans; secure your account; respond to your requests; and improve, analyze, and protect the Service.
               </p>
             </section>
 
@@ -692,6 +698,7 @@ function LegalTab() {
               </ul>
             </section>
 
+            {/* Purchasing is disabled while Bias is free.
             <section>
               <h4 className="text-base font-semibold text-white">4. Subscriptions, Payments & Refunds</h4>
               <p>
@@ -700,6 +707,7 @@ function LegalTab() {
                 and top-up tokens are final and non-refundable, except where required by mandatory applicable consumer protection law.
               </p>
             </section>
+            */}
 
             <section>
               <h4 className="text-base font-semibold text-white">5. Intellectual Property Rights</h4>

@@ -30,7 +30,7 @@ const NAV: { view: DashboardView; label: string; icon: typeof LayoutDashboard; h
   { view: "studio", label: "Studio", icon: Terminal, href: "#/dashboard/studio" },
   { view: "docs", label: "Docs", icon: BookText, href: "#/dashboard/docs" },
   { view: "api-keys", label: "API Keys", icon: KeyRound, href: "#/dashboard/api-keys" },
-  { view: "billing", label: "Billing", icon: CreditCard, href: "#/dashboard/billing" },
+  { view: "billing", label: "Usage", icon: CreditCard, href: "#/dashboard/billing" },
   { view: "settings", label: "Settings", icon: Settings, href: "#/dashboard/settings" },
 ]
 
@@ -143,7 +143,7 @@ export default function Dashboard() {
           ) : null}
           {view === "docs" ? <DocsView /> : null}
           {view === "api-keys" ? <ApiKeysView data={data} /> : null}
-          {view === "billing" ? <BillingView user={user} data={data} onChanged={data.reload} /> : null}
+          {view === "billing" ? <BillingView user={user} data={data} /> : null}
           {view === "settings" ? <SettingsView user={user} data={data} /> : null}
         </main>
       </div>
