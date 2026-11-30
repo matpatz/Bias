@@ -7,4 +7,7 @@ compatibility_date = "2025-01-01"
 
 [assets]
 directory = "./dist"
+# The Worker serves the app itself (`env.ASSETS.fetch`), which needs the binding
+# declared; run_worker_first sends every request to the script.
+binding = "ASSETS"
 run_worker_first = true
